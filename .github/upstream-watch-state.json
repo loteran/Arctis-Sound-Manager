@@ -1,7 +1,7 @@
 {
   "dbus-next": "0.2.3",
   "distrobox": "1.8.2.6",
-  "ggoled": "45d3b42d21e3f97b0d58f1475887e409c7c26fb9",
+  "ggoled": "a50083dfec03ab90ab33253d0d2b39b0d06fdc05",
   "headsetcontrol": "bfe7376734bf996b23afdd3dad536b7216c04b1a",
   "headsetcontrol-release": "4.3.0",
   "kernel-hid-arctis": "fe2ec83746e501645709761605c2464a44fd2929",
