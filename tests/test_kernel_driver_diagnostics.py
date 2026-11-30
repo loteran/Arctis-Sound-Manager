@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import patch, MagicMock
 
 import pytest
 import usb.core
@@ -344,7 +344,8 @@ class TestBehaviourUnchanged:
         cfg.name = "Test Headset"
         dev = self._mock_dev(0x1038, 0x12e0)
 
-        with caplog.at_level(logging.ERROR):
+        with caplog.at_level(logging.ERROR), \
+                patch("arctis_sound_manager.core._installed_udev_rules", return_value=None):
             result = CoreEngine.kernel_detach(engine, dev, cfg)
 
         assert result is False

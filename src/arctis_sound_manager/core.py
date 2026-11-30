@@ -124,6 +124,82 @@ _USB_PERMISSION_RETRY_DELAYS = (1.0, 2.0, 4.0, 8.0, 15.0, 30.0)
 # its own, and the dialog the user is looking at stops being the only way out.
 _USB_PERMISSION_WATCH_INTERVAL = 30.0
 
+
+# usb.core.Device objects whose libusb handle has been disposed (#435).
+#
+# Disposing closes the handle, but the libusb_device itself is only freed by
+# the last libusb_unref_device(), which pyusb issues from a finalizer. For a
+# device that has left the bus, that last unref used to land whenever Python
+# happened to collect the object — typically while deallocating an asyncio
+# task that still held it in a local — and libusb 1.0.x segfaulted there four
+# times in two weeks on a Nova 5 dongle that kept re-enumerating. Keeping the
+# object referenced means that free never happens behind our back. The cost is
+# a few hundred bytes per re-enumeration; entries for devices still on the bus
+# (libusb's own device list keeps those alive anyway) are dropped once the
+# list grows, so a dongle cycling for days does not grow it without bound.
+_RETIRED_USB_DEVICES: list[Any] = []
+_RETIRED_USB_DEVICES_SOFT_CAP = 64
+try:
+    # Interpreter shutdown clears module globals and would run those
+    # finalizers after all, in no particular order with libusb_exit(). One
+    # extra reference keeps the list itself out of that teardown.
+    import ctypes as _ctypes
+    _ctypes.pythonapi.Py_IncRef(_ctypes.py_object(_RETIRED_USB_DEVICES))
+except Exception:  # noqa: BLE001 — best effort, e.g. on a PyPy build
+    pass
+
+
+def _usb_device_still_attached(device: Any) -> bool:
+    try:
+        return Path(f"/dev/bus/usb/{int(device.bus):03d}/{int(device.address):03d}").exists()
+    except Exception:  # noqa: BLE001 — unknown means keep it
+        return False
+
+
+def _installed_udev_rules() -> str | None:
+    """Path of the installed ASM udev rules file, or None when there is none."""
+    from arctis_sound_manager.constants import UDEV_RULES_PATHS
+    for path in UDEV_RULES_PATHS:
+        if Path(path).is_file():
+            return path
+    return None
+
+
+def _eacces_cause_hint(remedy: str) -> str:
+    """Why an EACCES on detach most likely happened, for the error log (#435).
+
+    With the rules on disk, "the rules are missing" sends the user to fix
+    something that is not broken. The usual cause then is a dongle whose
+    interfaces failed to come up (kernel log: "can't add hid device: -110"),
+    or udev not having applied the rules to this device node yet.
+    """
+    rules = _installed_udev_rules()
+    if rules is None:
+        return ("udev rules are missing or have not been applied to the "
+                "currently-attached device. " + remedy)
+    return (f"The udev rules are installed ({rules}), so the device most likely "
+            "is not answering (look for \"can't add hid device: -110\" in "
+            "`journalctl -k`) or udev has not applied the rules to it yet. "
+            "ASM keeps retrying on its own; if this persists, replug the dongle.")
+
+
+def _usb_permission_retry_pending(engine: Any) -> bool:
+    """Whether a permission retry timer is armed and has not fired yet (#435)."""
+    # vars(): engines built without __init__ (tests) have no deadline.
+    due = vars(engine).get('_usb_permission_retry_due', 0.0)
+    return isinstance(due, float) and time.monotonic() < due
+
+
+def retire_usb_device(device: Any) -> None:
+    """Keep a disposed usb.core.Device alive for the rest of the process (#435)."""
+    if device is None or any(d is device for d in _RETIRED_USB_DEVICES):
+        return
+    _RETIRED_USB_DEVICES.append(device)
+    if len(_RETIRED_USB_DEVICES) > _RETIRED_USB_DEVICES_SOFT_CAP:
+        _RETIRED_USB_DEVICES[:] = [
+            d for d in _RETIRED_USB_DEVICES if not _usb_device_still_attached(d)
+        ]
+
 # Extra tokens a profile's update_sequence can use, for commands that carry a
 # byte derived from the setting rather than the setting itself. The Nova Pro
 # Omni's mic noise reduction needs both: an on/off byte telling the firmware
@@ -2652,7 +2728,12 @@ class CoreEngine:
                 # resume. (issue #76)
                 event_loop = asyncio.get_event_loop()
                 now = event_loop.time()
-                if not self._rescan_in_flight and (now - last_rescan) >= RESCAN_INTERVAL_S:
+                # While a permission retry is pending it owns the retries,
+                # with its own back-off: rescanning on top of it re-opened and
+                # disposed a hung dongle every couple of seconds (#435).
+                if (not self._rescan_in_flight
+                        and not _usb_permission_retry_pending(self)
+                        and (now - last_rescan) >= RESCAN_INTERVAL_S):
                     last_rescan = now
                     self._rescan_in_flight = True
                     event_loop.run_in_executor(None, self._rescan_for_device)
@@ -5130,15 +5211,15 @@ class CoreEngine:
                     self.logger.error(
                         "USB access denied while detaching the kernel driver for %s "
                         "(0x%04x:0x%04x) on interface %d (currently held by driver=%s). "
-                        "udev rules are missing or "
-                        "have not been applied to the currently-attached device. "
-                        "Try one of: 1) replug the dongle, "
-                        "2) `sudo asm-cli udev reload-rules`, "
-                        "3) reinstall ASM via your distro package so the rules go "
-                        "to /etc/udev/rules.d/. The GUI will offer a one-click fix "
-                        "if it's open. The daemon will keep running.",
+                        "%s The daemon will keep running.",
                         config.name, usb_device.idVendor, usb_device.idProduct, interface,
                         self._interface_kernel_driver(usb_device, interface),
+                        _eacces_cause_hint(
+                            "Try one of: 1) replug the dongle, "
+                            "2) `sudo asm-cli udev reload-rules`, "
+                            "3) reinstall ASM via your distro package so the rules go "
+                            "to /etc/udev/rules.d/. The GUI will offer a one-click fix "
+                            "if it's open."),
                     )
                     continue
                 else:
@@ -5508,6 +5589,13 @@ class CoreEngine:
         permission flag stays down while attempts remain, so the GUI is only
         told about a genuine, lasting permission problem.
         """
+        if _usb_permission_retry_pending(self):
+            # A retry is already scheduled. Every failed acquisition comes
+            # here — the periodic rescan, each udev event — and each used to
+            # arm another timer chain of its own, so the back-off below never
+            # held: a hung dongle was re-opened every couple of seconds (#435).
+            self.logger.debug("USB access denied — a retry is already scheduled")
+            return
         budget = len(_USB_PERMISSION_RETRY_DELAYS)
         if self._usb_permission_attempt >= budget:
             # Out of fast retries: tell the user, and keep trying anyway. The
@@ -5537,11 +5625,17 @@ class CoreEngine:
             )
 
         def _retry() -> None:
+            self._usb_permission_retry_due = 0.0
+            if getattr(self, '_device_ready', False) is True:
+                # Acquired in the meantime (udev event, rescan): re-running
+                # detection would only release and re-claim a working handle.
+                return
             try:
                 self.configure_virtual_sinks()
             except Exception as e:  # never kill the timer thread
                 self.logger.warning("USB permission retry failed: %r", e)
 
+        self._usb_permission_retry_due = time.monotonic() + delay
         timer = threading.Timer(delay, _retry)
         timer.daemon = True
         timer.start()
@@ -5702,14 +5796,14 @@ class CoreEngine:
             self.permission_error = True
             self.logger.error(
                 "USB access denied while %s the kernel driver for %s "
-                "(0x%04x:0x%04x) on interface %d. udev rules are missing or "
-                "have not been applied to the currently-attached device. "
-                "Try one of: 1) replug the dongle, "
-                "2) `sudo udevadm control --reload-rules && sudo udevadm trigger`, "
-                "3) reinstall ASM via your distro package (deb / rpm / AUR) so "
-                "the udev rules are written to /etc/udev/rules.d/. "
+                "(0x%04x:0x%04x) on interface %d. %s "
                 "Skipping this device — the daemon will keep running.",
                 action, config.name, usb_device.idVendor, usb_device.idProduct, interface,
+                _eacces_cause_hint(
+                    "Try one of: 1) replug the dongle, "
+                    "2) `sudo udevadm control --reload-rules && sudo udevadm trigger`, "
+                    "3) reinstall ASM via your distro package (deb / rpm / AUR) so "
+                    "the udev rules are written to /etc/udev/rules.d/."),
             )
         else:
             self.logger.error(
@@ -6112,6 +6206,7 @@ class CoreEngine:
             # Under the lock, so a release on the pyudev thread cannot run
             # while the reset is still in flight on this handle (#374).
             usb.util.dispose_resources(device)
+            retire_usb_device(device)
             if self.usb_device is device:
                 self.usb_device = None
         await asyncio.sleep(_USB_RESET_SETTLE_S)
@@ -6182,6 +6277,7 @@ class CoreEngine:
             usb.util.dispose_resources(self.usb_device)
             self.logger.info("Stale USB handle released via dispose_resources")
         finally:
+            retire_usb_device(self.usb_device)
             self.usb_device = None
 
     def _send_shutdown_commands(self) -> None:
@@ -6265,6 +6361,7 @@ class CoreEngine:
                     usb.util.dispose_resources(self.usb_device)
                 except usb.core.USBError as e:
                     self.logger.warning(f"Error disposing USB resources on teardown: {e}")
+                retire_usb_device(self.usb_device)
             self.usb_device = None
             self.device_config = None
             self.device_status = None

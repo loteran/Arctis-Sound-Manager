@@ -35,6 +35,8 @@ def engine():
 
 def _schedule(engine) -> float:
     """Run one scheduling pass and return the delay it asked the timer for."""
+    # The previous timer has fired by the time the next failure comes in.
+    vars(engine).pop('_usb_permission_retry_due', None)
     with patch.object(_core.threading, "Timer") as timer:
         _core.CoreEngine._schedule_usb_permission_retry(engine)
         if not timer.called:

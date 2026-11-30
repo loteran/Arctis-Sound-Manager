@@ -34,7 +34,12 @@ def engine() -> MagicMock:
     # Set explicitly: an unset attribute on a MagicMock is truthy, which would
     # make the engine think the slow watch is already armed.
     eng._usb_permission_watching = False
-    eng._schedule_usb_permission_retry = lambda: CoreEngine._schedule_usb_permission_retry(eng)
+    # Each call stands for a failure after the previous timer has fired: drop
+    # the deadline a real timer clears when it runs (#435 one-pending guard).
+    def _schedule():
+        vars(eng).pop('_usb_permission_retry_due', None)
+        CoreEngine._schedule_usb_permission_retry(eng)
+    eng._schedule_usb_permission_retry = _schedule
     return eng
 
 
