@@ -319,6 +319,10 @@ device:
     # Pro's; brightness 0x85 takes 1-10, so 0 cannot switch the panel off.
     frame_report_size: 1036
     min_brightness: 1
+    # GG sends reload_display (0x95) only at shutdown and brightness only on
+    # a change. Resending them every refresh put the knob back on volume,
+    # out of ChatMix (#433).
+    keepalive: false
 
   # What the base station already has, read before device_init pushes
   # anything: only settings the user never chose here take these values

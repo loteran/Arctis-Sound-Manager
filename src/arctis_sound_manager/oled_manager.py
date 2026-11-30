@@ -194,6 +194,12 @@ class OledManager:
         # passed to ctrl_transfer is recomputed per-packet in _send_oled_packet.
         self._oled_frame_report_type: int = (self._oled_wvalue >> 8) & 0xFF
         self._reload_on_exit: bool = bool(oled_cfg is not None and oled_cfg.reload_on_exit)
+        # See OledConfig.keepalive (#433). Without it, the screen is handed
+        # back once when ASM lets go of it, and the brightness is written only
+        # when it changes.
+        self._keepalive: bool = oled_cfg.keepalive if oled_cfg is not None else True
+        self._handed_back: bool = False
+        self._brightness_sent: int | None = None
 
         if oled_cfg is not None and oled_cfg.protocol == 'siberia_840':
             self._protocol = SiberiaOledProtocol(
@@ -356,6 +362,13 @@ class OledManager:
     def set_brightness(self, level: int) -> None:
         packet = self._protocol.build_brightness_packet(level)
         self._send_oled_packet(packet, control=True)
+        self._brightness_sent = level
+
+    def _keep_brightness(self, level: int) -> None:
+        """The refresh loop's brightness write: every cycle where the panel
+        needs it kept awake, otherwise only when the level changed (#433)."""
+        if self._keepalive or level != self._brightness_sent:
+            self.set_brightness(level)
 
     def _go_dark(self) -> None:
         """Turn the panel off: brightness 0, or a black frame where 0 is refused.
@@ -374,6 +387,7 @@ class OledManager:
 
     def _take_screen(self) -> None:
         """Send the protocol's preamble before a frame, when it is due."""
+        self._handed_back = False
         preamble = self._protocol.build_preamble_packets()
         if not preamble:
             return
@@ -390,6 +404,7 @@ class OledManager:
 
     def _hand_back_screen(self) -> None:
         self._send_oled_packet(self._protocol.build_return_to_ui_packet(), control=True)
+        self._handed_back = True
         with self._preamble_lock:
             self._preamble_at = 0.0
 
@@ -826,14 +841,17 @@ class OledManager:
 
                 if not self._screen_off:
                     if not gs.oled_custom_display:
-                        self._hand_back_screen()
+                        # Every cycle only where the firmware needs it (Nova
+                        # Pro); elsewhere once, after ASM drew (#433).
+                        if self._keepalive or not self._handed_back:
+                            self._hand_back_screen()
                         # timeout=0 means "never sleep": re-assert brightness every cycle
                         # to prevent the DAC firmware's own ~60s screen-off from firing.
                         if timeout == 0:
-                            self.set_brightness(gs.oled_brightness)
+                            self._keep_brightness(gs.oled_brightness)
                     else:
                         self.update_display(activity=False)
-                        self.set_brightness(gs.oled_brightness)
+                        self._keep_brightness(gs.oled_brightness)
             except Exception as e:
                 logger.warning("OLED refresh error: %s", e)
 

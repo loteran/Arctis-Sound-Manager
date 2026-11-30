@@ -341,6 +341,12 @@ class OledConfig:
     # False until the layout has been seen right on real hardware: the screen
     # is then left to the device, since a wrong guess draws noise (#305).
     verified: bool = True
+    # Re-send return-to-UI and the brightness on every refresh. The Nova Pro
+    # needs it: its firmware puts the panel to sleep after ~60 s otherwise
+    # (#31). The Nova Elite family must not get it: GG sends reload_display
+    # only at shutdown and brightness only when it changes, and every resend
+    # puts the station's knob back on volume, out of ChatMix (#433).
+    keepalive: bool = True
 
 
 @dataclass
@@ -794,6 +800,7 @@ class DeviceConfiguration:
                 protocol=raw_oled.get('protocol', 'nova'),
                 packing=raw_oled.get('packing', 'column_msb'),
                 verified=bool(raw_oled.get('verified', True)),
+                keepalive=bool(raw_oled.get('keepalive', True)),
             )
         else:
             self.oled = None
