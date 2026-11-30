@@ -10,7 +10,7 @@
   "kernel-release": "v7.3",
   "kernel-usb-audio": "5a6fcabe156e91c6ef2435a74f2d16e6dd39f7c7",
   "libusb": "v1.0.30",
-  "linux-arctis-manager": "265619b9490ad78d3d8ef85a8a0bd6e05db476bb",
+  "linux-arctis-manager": "7c46a5942443f7da6e7b8cde8ee98e3e6c556f1e",
   "pipewire": "1.6.12",
   "pulsectl": "24.12.0",
   "pyside6": "6.12.0",
