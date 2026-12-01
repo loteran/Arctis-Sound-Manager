@@ -191,6 +191,98 @@ class OledRenderer:
         if fill_w > 0:
             draw.rectangle([x + 1, y + 1, x + fill_w, y + height - 2], fill=1)
 
+    @staticmethod
+    def _draw_battery_h(
+        draw: "ImageDraw.ImageDraw", x: int, y: int, height: int, percent: int
+    ) -> int:
+        """Horizontal battery outline filled left to right. Returns its width.
+
+        The headset battery in the top row stands upright; the spare one lies
+        on its side, so the two read as different batteries at a glance.
+        """
+        h = max(5, height)
+        w = h * 2
+        tip_w = 2
+        draw.rectangle([x, y, x + w - 1, y + h - 1], outline=1, fill=0)
+        tip_y = y + h // 4
+        draw.rectangle([x + w, tip_y, x + w + tip_w - 1, y + h - 1 - h // 4], fill=1)
+        fill_w = int((w - 4) * max(0, min(100, percent)) / 100)
+        if fill_w > 0:
+            draw.rectangle([x + 2, y + 2, x + 1 + fill_w, y + h - 3], fill=1)
+        return w + tip_w
+
+    @staticmethod
+    def anc_label(anc_mode: str) -> str:
+        """Text for the ANC row, '' for a mode the screen has no word for.
+
+        Device files disagree on the middle state's name ('transparent' on the
+        Nova Pro, 'transparency' on the Elite); both mean the same switch.
+        """
+        mode = anc_mode.strip().lower() if isinstance(anc_mode, str) else ""
+        if mode == "on":
+            return "ANC: On"
+        if mode in ("transparent", "transparency"):
+            return "ANC: Transparency"
+        if mode == "off":
+            return "ANC: Off"
+        return ""
+
+    @staticmethod
+    def spare_battery_text(percent: int) -> str:
+        """'--' at level 0, the percentage otherwise.
+
+        The base station answers 0 both for an empty slot and for a flat
+        battery in it (no presence flag in 06 b0 or 06 b7), so "0%" would
+        claim a battery that may not be there. "--" is true either way; a
+        battery that is in the slot charges past 0 within minutes.
+        """
+        return "--" if percent == 0 else f"{percent}%"
+
+    @classmethod
+    def anc_short_label(cls, anc_mode: str) -> str:
+        """The ANC text for the narrow space beside the temperature."""
+        return {"ANC: On": "ANC on", "ANC: Off": "ANC off",
+                "ANC: Transparency": "Transp."}.get(cls.anc_label(anc_mode), "")
+
+    def _weather_side_items(
+        self, weather: "WeatherData | None", order: "list[str]",
+        show_weather_city: bool, sz_weather_tmp: int,
+        spare_percent: int, sz_spare: int, anc_mode: str, sz_anc: int,
+    ) -> "list[tuple[str, str, int, int]]":
+        """Spare battery and ANC placed right of the temperature, or [].
+
+        The weather row is an icon and a temperature on the left and, when the
+        city is hidden, nothing on the right. That space takes the spare
+        battery and the ANC mode stacked, saving two body rows on a panel that
+        is already full. All or nothing: if they do not fit beside the
+        temperature (width) or within the row (height), they keep their own
+        rows. Items are (kind, text, width, height).
+        """
+        if weather is None or 'weather' not in order:
+            return []
+        if show_weather_city and weather.city:
+            return []
+        items: list[tuple[str, str, int, int]] = []
+        if spare_percent >= 0:
+            text = self.spare_battery_text(spare_percent)
+            icon_w = max(5, sz_spare - 1) * 2 + 2
+            w = icon_w + 3 + self._measure_text_pixels(_load_font(sz_spare), text)
+            items.append(("spare", text, w, sz_spare))
+        short = self.anc_short_label(anc_mode)
+        if short:
+            w = self._measure_text_pixels(_load_font(sz_anc), short)
+            items.append(("anc", short, w, sz_anc))
+        if not items:
+            return []
+        temp_w = int(_load_font(sz_weather_tmp).getlength(f"{weather.temp:g}{weather.unit_label}"))
+        left_w = _ICON_SIZE + 4 + temp_w
+        if left_w + 6 + max(i[2] for i in items) > self.WIDTH - 1:
+            return []
+        row_h = max(_ICON_SIZE, sz_weather_tmp)
+        if sum(i[3] for i in items) + 3 * (len(items) - 1) > row_h:
+            return []
+        return items
+
     def _draw_weather_icon_id(self, draw: ImageDraw.ImageDraw, x: int, y: int, icon_id: int) -> None:
         s = _ICON_SIZE
         cx, cy = x + s // 2, y + s // 2
@@ -229,7 +321,7 @@ class OledRenderer:
             pts = [(cx + 2, cy + 3), (cx - 3, cy + 9), (cx + 1, cy + 9), (cx - 4, y + s - 1)]
             draw.line(pts, fill=1, width=3)
 
-    _DEFAULT_DISPLAY_ORDER = ['sonar_mode', 'profile', 'eq', 'eq_chat', 'media', 'weather']
+    _DEFAULT_DISPLAY_ORDER = ['sonar_mode', 'profile', 'eq', 'eq_chat', 'media', 'spare_battery', 'anc', 'weather']
 
     @staticmethod
     def _measure_text_pixels(font: "ImageFont.FreeTypeFont", text: str) -> int:
@@ -300,6 +392,10 @@ class OledRenderer:
         font_sizes: "dict[str, int] | None" = None,
         eq_scroll_offset: int = 0,
         profile_scroll_offset: int = 0,
+        show_spare_battery: bool = False,
+        spare_battery_percent: int = -1,
+        show_anc: bool = False,
+        anc_mode: str = "",
     ) -> "tuple[Image.Image, int]":
         """Render all content at natural height.
 
@@ -318,6 +414,8 @@ class OledRenderer:
         sz_eq_chat    = max(7, min(30, fs.get('eq_chat',      8)))
         sz_sonar_mode = max(7, min(30, fs.get('sonar_mode',    8)))
         sz_media      = max(7, min(30, fs.get('media',         8)))
+        sz_spare      = max(7, min(30, fs.get('spare_battery', 8)))
+        sz_anc        = max(7, min(30, fs.get('anc',           8)))
 
         font_time    = _load_font(sz_time)
         font_battery = _load_font(sz_battery)
@@ -326,6 +424,20 @@ class OledRenderer:
         font_wtmp    = _load_font(sz_weather_tmp)
         font_eq_chat  = _load_font(sz_eq_chat)
         font_media    = _load_font(sz_media)
+        font_spare    = _load_font(sz_spare)
+        font_anc      = _load_font(sz_anc)
+        anc_text      = self.anc_label(anc_mode) if show_anc else ""
+        # No reading, no row: a device without a spare battery reports -1.
+        spare_shown   = show_spare_battery and spare_battery_percent >= 0
+        side_items    = self._weather_side_items(
+            weather, order, show_weather_city, sz_weather_tmp,
+            spare_battery_percent if spare_shown else -1, sz_spare,
+            anc_mode if anc_text else "", sz_anc,
+        )
+        side_kinds    = {item[0] for item in side_items}
+        # What moved beside the temperature no longer gets a row of its own.
+        spare_row     = spare_shown and "spare" not in side_kinds
+        anc_row       = bool(anc_text) and "anc" not in side_kinds
         font_small   = self._font  # city / labels always small
 
         natural_h = self._natural_height(
@@ -338,6 +450,8 @@ class OledRenderer:
             sz_sonar_mode=sz_sonar_mode, sz_eq_chat=sz_eq_chat,
             display_order=order,
             show_weather_city=show_weather_city,
+            spare_shown=spare_row, sz_spare=sz_spare,
+            anc_shown=anc_row, sz_anc=sz_anc,
         )
         buf_h = max(self.HEIGHT, natural_h)
 
@@ -425,6 +539,20 @@ class OledRenderer:
                     else:
                         temp_w = int(font_wtmp.getlength(temp_str))
                         draw.text((_ICON_SIZE + 4 + temp_w + 4, y + sz_weather_tmp - 8), city, font=font_small, fill=1)
+                if side_items:
+                    # Right-aligned, stacked, centred on the row.
+                    stack_h = sum(i[3] for i in side_items) + 3 * (len(side_items) - 1)
+                    sy = y + max(0, (icon_h - stack_h) // 2)
+                    for kind, text, w, h in side_items:
+                        sx = self.WIDTH - 1 - w
+                        if kind == "spare":
+                            icon_h_s = max(5, sz_spare - 1)
+                            icon_w = self._draw_battery_h(draw, sx, sy + 1, icon_h_s,
+                                                          spare_battery_percent)
+                            draw.text((sx + icon_w + 3, sy), text, font=font_spare, fill=1)
+                        else:
+                            draw.text((sx, sy), text, font=font_anc, fill=1)
+                        sy += h + 3
                 y += self._weather_row_height(weather, show_weather_city, sz_weather_tmp) + 1
             elif element == 'sonar_mode':
                 # The EQ-mode badge is now drawn on the time row (right of the
@@ -438,6 +566,20 @@ class OledRenderer:
                 # push the elements below it off the panel.
                 draw.text((1 - media_scroll_offset, y), now_playing, font=font_media, fill=1)
                 y += sz_media + 3
+            elif element == 'spare_battery' and spare_row:
+                # The battery charging in the base station's slot, not the one
+                # in the headset (that one owns the top row).
+                label = "Spare:"
+                draw.text((1, y), label, font=font_spare, fill=1)
+                icon_x = 1 + int(font_spare.getlength(label)) + 4
+                icon_h = max(5, sz_spare - 1)
+                icon_w = self._draw_battery_h(draw, icon_x, y + 1, icon_h, spare_battery_percent)
+                draw.text((icon_x + icon_w + 4, y), self.spare_battery_text(spare_battery_percent),
+                          font=font_spare, fill=1)
+                y += sz_spare + 3
+            elif element == 'anc' and anc_row:
+                draw.text((1, y), anc_text, font=font_anc, fill=1)
+                y += sz_anc + 3
 
         return image, header_h
 
@@ -476,6 +618,8 @@ class OledRenderer:
         show_media: bool = False, now_playing: str = "", sz_media: int = 8,
         display_order: "list[str] | None" = None,
         show_weather_city: bool = False,
+        spare_shown: bool = False, sz_spare: int = 8,
+        anc_shown: bool = False, sz_anc: int = 8,
     ) -> int:
         y = 1
         if show_time or show_battery:
@@ -498,6 +642,10 @@ class OledRenderer:
                 y += sz_eq_chat + 3
             elif element == 'media' and show_media and now_playing:
                 y += sz_media + 3
+            elif element == 'spare_battery' and spare_shown:
+                y += sz_spare + 3
+            elif element == 'anc' and anc_shown:
+                y += sz_anc + 3
         return y
 
     def render_splash_image(self) -> bytes:

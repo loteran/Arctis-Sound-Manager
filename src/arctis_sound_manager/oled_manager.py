@@ -524,6 +524,16 @@ class OledManager:
         # "Offline" throws away the only thing the user asked to see. The home
         # page already draws this distinction; the screen did not.
         has_battery = battery >= 0
+        # The spare battery charging in the base station's slot. It sits in the
+        # base, so its reading stays good while the headset is off.
+        try:
+            spare_battery = int(parsed.get("charge_slot_battery_charge", -1))
+        except (TypeError, ValueError):
+            spare_battery = -1
+        # The ANC mode is the headset's: with the headset off the base only
+        # remembers the last one, so the row goes rather than show a stale mode.
+        anc_raw = parsed.get("noise_cancelling") if connected else None
+        anc_mode = anc_raw if isinstance(anc_raw, str) else ""
 
         device_config = self._core.device_config
         active_profile = profile_manager.active_profile_name() or (
@@ -597,6 +607,10 @@ class OledManager:
             eq_chat_preset=eq_chat_preset,
             show_media=gs.oled_show_media,
             now_playing=now_playing,
+            show_spare_battery=getattr(gs, "oled_show_spare_battery", False),
+            spare_battery_percent=spare_battery,
+            show_anc=getattr(gs, "oled_show_anc", False),
+            anc_mode=anc_mode,
             display_order=gs.oled_display_order,
             font_sizes={
                 'time':         gs.oled_font_time,
@@ -606,6 +620,8 @@ class OledManager:
                 'eq':           gs.oled_font_eq,
                 'eq_chat':      gs.oled_font_eq_chat,
                 'media':        gs.oled_font_media,
+                'spare_battery': getattr(gs, "oled_font_spare_battery", 8),
+                'anc':          getattr(gs, "oled_font_anc", 8),
                 'sonar_mode':   gs.oled_font_sonar_mode,
                 'weather_temp': gs.oled_font_weather_temp,
             },

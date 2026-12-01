@@ -516,6 +516,11 @@ class GeneralSettings(JsonSerializable):
     oled_show_eq_chat: bool = False
     oled_show_media: bool = True
     oled_show_weather_city: bool = True
+    # Off by default: two more rows push the rest of a full panel into the
+    # scroll. Only drawn on devices that report the value (Nova Pro Wireless,
+    # Nova Pro Omni, Nova Elite).
+    oled_show_spare_battery: bool = False
+    oled_show_anc: bool = False
 
     # Darken the OLED while the desktop session is locked or idle (burn-in)
     oled_off_when_away: bool = True
@@ -534,6 +539,8 @@ class GeneralSettings(JsonSerializable):
     oled_font_eq: int = 8
     oled_font_eq_chat: int = 8
     oled_font_media: int = 8
+    oled_font_spare_battery: int = 8
+    oled_font_anc: int = 8
     oled_font_sonar_mode: int = 8
     oled_font_weather_temp: int = 20
 
@@ -628,9 +635,11 @@ class GeneralSettings(JsonSerializable):
         ConfigSetting('oled_show_eq_chat', SettingType.TOGGLE, False, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }),
         ConfigSetting('oled_show_media', SettingType.TOGGLE, True, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }),
         ConfigSetting('oled_show_weather_city', SettingType.TOGGLE, True, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }),
+        ConfigSetting('oled_show_spare_battery', SettingType.TOGGLE, False, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }),
+        ConfigSetting('oled_show_anc', SettingType.TOGGLE, False, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }),
     ]
 
-    _DEFAULT_DISPLAY_ORDER = ['sonar_mode', 'profile', 'eq', 'eq_chat', 'media', 'weather']
+    _DEFAULT_DISPLAY_ORDER = ['sonar_mode', 'profile', 'eq', 'eq_chat', 'media', 'spare_battery', 'anc', 'weather']
 
     def __init__(self, **kwargs):
         self.oled_display_order = list(self._DEFAULT_DISPLAY_ORDER)
