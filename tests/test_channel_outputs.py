@@ -161,3 +161,37 @@ def test_setting_a_channel_tells_the_daemon_to_apply_it(outputs_file, dbus_calls
     co.set_channel_output("game", "bluez_output.earbuds")
 
     assert dbus_calls == [True]
+
+
+# ── which headset names the default entry ───────────────────────────────────
+
+
+def _headsets():
+    return [
+        _sink("alsa_output.usb-SteelSeries_Arctis_7+-00.analog-stereo",
+              description="Arctis 7+"),
+        _sink("alsa_output.usb-SteelSeries_Arctis_Nova_Pro_Wireless-00.analog-stereo",
+              description="Arctis Nova Pro Wireless"),
+    ]
+
+
+def test_default_entry_names_the_active_headset(monkeypatch):
+    """Two SteelSeries headsets plugged in: the default entry must name the
+    one the daemon feeds, not whichever PipeWire listed first."""
+    monkeypatch.setattr(co, "_active_headset_sink",
+                        "alsa_output.usb-SteelSeries_Arctis_Nova_Pro_Wireless-00.analog-stereo")
+    assert co.channel_output_options(_headsets())[0] == ("", "Arctis Nova Pro Wireless")
+
+
+def test_default_entry_falls_back_to_the_first_headset(monkeypatch):
+    """Before the daemon has said which sink is active."""
+    monkeypatch.setattr(co, "_active_headset_sink", "")
+    assert co.channel_output_options(_headsets())[0] == ("", "Arctis 7+")
+
+
+def test_set_active_headset_sink(monkeypatch):
+    monkeypatch.setattr(co, "_active_headset_sink", "")
+    co.set_active_headset_sink("x")
+    assert co._active_headset_sink == "x"
+    co.set_active_headset_sink(None)
+    assert co._active_headset_sink == ""

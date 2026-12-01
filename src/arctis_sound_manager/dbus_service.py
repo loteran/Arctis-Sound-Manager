@@ -399,6 +399,9 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
             }
             # Expose device identification for the GUI (headset page, telemetry)
             settings['device_name'] = device_state.get_device_name()
+            # The headset sink ASM feeds, so GUI pickers can name the right
+            # device when more than one SteelSeries headset is plugged in.
+            settings['physical_out'] = device_state.get_physical_out_game()
             settings['vendor_id']   = f"0x{self.core_engine.device_config.vendor_id:04x}"
             settings['product_id']  = (
                 f"0x{self.core_engine.usb_device.idProduct:04x}"

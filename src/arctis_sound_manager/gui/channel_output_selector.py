@@ -48,6 +48,9 @@ class ChannelOutputSelector(QWidget):
     """A plain "send this channel's audio to…" combo, bound to one channel."""
 
     target_changed = Signal(str)
+    # The list or its labels changed (a device came or went) without the
+    # selection changing: anything echoing current_label() must re-read it.
+    labels_changed = Signal()
 
     def __init__(self, channel: str, parent=None):
         super().__init__(parent)
@@ -108,6 +111,7 @@ class ChannelOutputSelector(QWidget):
         if devices != self._devices:
             self._devices = devices
             self._rebuild_combo()
+            self.labels_changed.emit()
 
         current = load_channel_outputs().get(self._channel, "")
         if current != self._current:

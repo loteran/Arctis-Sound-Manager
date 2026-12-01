@@ -119,3 +119,21 @@ def test_a_change_made_elsewhere_is_picked_up_on_refresh(selector):
     selector.refresh()
 
     assert selector._combo.currentData() == "alsa_output.pci-hdmi"
+
+
+def test_a_renamed_default_entry_is_announced(selector, monkeypatch):
+    """The headset unplugged or swapped: the selection stays on "" but its
+    label changes, and the Channels page echoes that label under each card.
+    Without a signal it kept the name of a headset that was gone."""
+    seen = []
+    selector.labels_changed.connect(lambda: seen.append(selector.current_label()))
+    monkeypatch.setattr(cos.ChannelOutputSelector, "_available", lambda self: [
+        ("", "Arctis 7+"),
+        ("bluez_output.earbuds", "HUAWEI FreeBuds 6"),
+        ("alsa_output.pci-hdmi", "Q95A"),
+    ])
+    selector.refresh()
+    assert seen == ["Arctis 7+"]
+
+    selector.refresh()  # nothing changed: no signal
+    assert seen == ["Arctis 7+"]

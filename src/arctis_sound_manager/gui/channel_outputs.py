@@ -21,6 +21,16 @@ logger = logging.getLogger(__name__)
 
 CHANNEL_OUTPUTS_FILE = Path.home() / ".config" / "arctis_manager" / "channel_output_devices.json"
 
+# The sink the daemon actually feeds (GetSettings' 'physical_out'). The GUI
+# learns it from its periodic settings poll; until then it is "".
+_active_headset_sink = ""
+
+
+def set_active_headset_sink(sink_name: str) -> None:
+    """Tell the pickers which headset sink is the active device's."""
+    global _active_headset_sink
+    _active_headset_sink = sink_name or ""
+
 
 def load_channel_outputs() -> dict:
     if CHANNEL_OUTPUTS_FILE.exists():
@@ -101,12 +111,18 @@ def channel_output_options(sinks) -> list[tuple[str, str]]:
     # when a second headset is connected and neither row says which one this
     # is. Falls back to the generic label only when the headset is absent,
     # where there is no name to give.
-    headset = next(
-        (s for s in sinks
-         if is_external_output_sink(s, allow_headset=True)
-         and not is_external_output_sink(s)),
-        None,
-    )
+    #
+    # *Which* headset: the one the daemon feeds. With two SteelSeries devices
+    # plugged in, the first one in PipeWire's order used to win, so the
+    # default entry could name a headset ASM was not using at all (an Arctis
+    # 7+ dongle beside an active Nova Pro Wireless read "Arctis 7+" under
+    # every channel). The first SteelSeries sink is only the fallback for
+    # before the daemon has said which one it is.
+    headsets = [s for s in sinks
+                if is_external_output_sink(s, allow_headset=True)
+                and not is_external_output_sink(s)]
+    headset = next((s for s in headsets if s.name == _active_headset_sink),
+                   headsets[0] if headsets else None)
     default_label = (_label(headset) if headset is not None
                      else I18n.translate("ui", "headset_output"))
     return [("", default_label)] + [(s.name, _label(s)) for s in physical]
