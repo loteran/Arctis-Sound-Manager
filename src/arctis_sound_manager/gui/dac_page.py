@@ -56,8 +56,8 @@ _ORDERABLE_ITEMS = [
     ('eq',          'oled_show_eq',          'oled_show_eq',          'oled_font_eq',             8),
     ('eq_chat',     'oled_show_eq_chat',     'oled_show_eq_chat',     'oled_font_eq_chat',        8),
     ('media',       'oled_show_media',       'oled_show_media',       'oled_font_media',          8),
-    ('spare_battery', 'oled_show_spare_battery', 'oled_show_spare_battery', 'oled_font_spare_battery', 8),
-    ('anc',         'oled_show_anc',         'oled_show_anc',         'oled_font_anc',            8),
+    ('spare_battery', 'oled_show_spare_battery', 'oled_show_spare_battery', 'oled_font_spare_battery', 10),
+    ('anc',         'oled_show_anc',         'oled_show_anc',         'oled_font_anc',           10),
     ('weather',     'weather_enabled',       'weather_enabled',       'oled_font_weather_temp',  20),
 ]
 

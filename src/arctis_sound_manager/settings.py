@@ -539,8 +539,10 @@ class GeneralSettings(JsonSerializable):
     oled_font_eq: int = 8
     oled_font_eq_chat: int = 8
     oled_font_media: int = 8
-    oled_font_spare_battery: int = 8
-    oled_font_anc: int = 8
+    # 10, not 8 like the text rows: at 8 this face draws 5 px tall digits,
+    # which the panel turns into an unreadable smudge.
+    oled_font_spare_battery: int = 10
+    oled_font_anc: int = 10
     oled_font_sonar_mode: int = 8
     oled_font_weather_temp: int = 20
 

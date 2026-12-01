@@ -248,7 +248,7 @@ class OledRenderer:
         self, weather: "WeatherData | None", order: "list[str]",
         show_weather_city: bool, sz_weather_tmp: int,
         spare_percent: int, sz_spare: int, anc_mode: str, sz_anc: int,
-    ) -> "list[tuple[str, str, int, int]]":
+    ) -> "list[tuple[str, str, int, int, int]]":
         """Spare battery and ANC placed right of the temperature, or [].
 
         The weather row is an icon and a temperature on the left and, when the
@@ -256,32 +256,53 @@ class OledRenderer:
         battery and the ANC mode stacked, saving two body rows on a panel that
         is already full. All or nothing: if they do not fit beside the
         temperature (width) or within the row (height), they keep their own
-        rows. Items are (kind, text, width, height).
+        rows. Items are (kind, text, width, height, top).
+
+        Heights are the glyphs' visible height, not the font size: this face
+        leaves 2-3 empty pixels above its digits, and stacking by font size
+        threw that space away twice, which is what kept the text small enough
+        to be hard to read. *top* is that empty band, to draw the glyph with
+        its visible top where the layout put it.
         """
         if weather is None or 'weather' not in order:
             return []
         if show_weather_city and weather.city:
             return []
-        items: list[tuple[str, str, int, int]] = []
+        items: list[tuple[str, str, int, int, int]] = []
         if spare_percent >= 0:
+            font = _load_font(sz_spare)
             text = self.spare_battery_text(spare_percent)
-            icon_w = max(5, sz_spare - 1) * 2 + 2
-            w = icon_w + 3 + self._measure_text_pixels(_load_font(sz_spare), text)
-            items.append(("spare", text, w, sz_spare))
+            top, bottom = font.getbbox("0")[1], font.getbbox("0")[3]
+            icon_w = self._side_battery_height(bottom - top) * 2 + 2
+            w = icon_w + 3 + self._measure_text_pixels(font, text)
+            items.append(("spare", text, w, bottom - top, top))
         short = self.anc_short_label(anc_mode)
         if short:
-            w = self._measure_text_pixels(_load_font(sz_anc), short)
-            items.append(("anc", short, w, sz_anc))
+            font = _load_font(sz_anc)
+            top, bottom = font.getbbox("A")[1], font.getbbox("A")[3]
+            w = self._measure_text_pixels(font, short)
+            items.append(("anc", short, w, bottom - top, top))
         if not items:
             return []
         temp_w = int(_load_font(sz_weather_tmp).getlength(f"{weather.temp:g}{weather.unit_label}"))
         left_w = _ICON_SIZE + 4 + temp_w
-        if left_w + 6 + max(i[2] for i in items) > self.WIDTH - 1:
+        if left_w + 4 + max(i[2] for i in items) > self.WIDTH - 1:
             return []
         row_h = max(_ICON_SIZE, sz_weather_tmp)
-        if sum(i[3] for i in items) + 3 * (len(items) - 1) > row_h:
+        if self._side_stack_height(items) > row_h:
             return []
         return items
+
+    _SIDE_GAP = 4
+
+    @classmethod
+    def _side_stack_height(cls, items) -> int:
+        return sum(i[3] for i in items) + cls._SIDE_GAP * (len(items) - 1)
+
+    @staticmethod
+    def _side_battery_height(glyph_h: int) -> int:
+        """The lying battery beside the temperature: a little under the digits."""
+        return max(5, glyph_h - 2)
 
     def _draw_weather_icon_id(self, draw: ImageDraw.ImageDraw, x: int, y: int, icon_id: int) -> None:
         s = _ICON_SIZE
@@ -414,8 +435,8 @@ class OledRenderer:
         sz_eq_chat    = max(7, min(30, fs.get('eq_chat',      8)))
         sz_sonar_mode = max(7, min(30, fs.get('sonar_mode',    8)))
         sz_media      = max(7, min(30, fs.get('media',         8)))
-        sz_spare      = max(7, min(30, fs.get('spare_battery', 8)))
-        sz_anc        = max(7, min(30, fs.get('anc',           8)))
+        sz_spare      = max(7, min(30, fs.get('spare_battery', 10)))
+        sz_anc        = max(7, min(30, fs.get('anc',           10)))
 
         font_time    = _load_font(sz_time)
         font_battery = _load_font(sz_battery)
@@ -541,18 +562,18 @@ class OledRenderer:
                         draw.text((_ICON_SIZE + 4 + temp_w + 4, y + sz_weather_tmp - 8), city, font=font_small, fill=1)
                 if side_items:
                     # Right-aligned, stacked, centred on the row.
-                    stack_h = sum(i[3] for i in side_items) + 3 * (len(side_items) - 1)
+                    stack_h = self._side_stack_height(side_items)
                     sy = y + max(0, (icon_h - stack_h) // 2)
-                    for kind, text, w, h in side_items:
+                    for kind, text, w, h, top in side_items:
                         sx = self.WIDTH - 1 - w
                         if kind == "spare":
-                            icon_h_s = max(5, sz_spare - 1)
-                            icon_w = self._draw_battery_h(draw, sx, sy + 1, icon_h_s,
-                                                          spare_battery_percent)
-                            draw.text((sx + icon_w + 3, sy), text, font=font_spare, fill=1)
+                            icon_h_s = self._side_battery_height(h)
+                            icon_w = self._draw_battery_h(draw, sx, sy + (h - icon_h_s) // 2,
+                                                          icon_h_s, spare_battery_percent)
+                            draw.text((sx + icon_w + 3, sy - top), text, font=font_spare, fill=1)
                         else:
-                            draw.text((sx, sy), text, font=font_anc, fill=1)
-                        sy += h + 3
+                            draw.text((sx, sy - top), text, font=font_anc, fill=1)
+                        sy += h + self._SIDE_GAP
                 y += self._weather_row_height(weather, show_weather_city, sz_weather_tmp) + 1
             elif element == 'sonar_mode':
                 # The EQ-mode badge is now drawn on the time row (right of the
@@ -618,8 +639,8 @@ class OledRenderer:
         show_media: bool = False, now_playing: str = "", sz_media: int = 8,
         display_order: "list[str] | None" = None,
         show_weather_city: bool = False,
-        spare_shown: bool = False, sz_spare: int = 8,
-        anc_shown: bool = False, sz_anc: int = 8,
+        spare_shown: bool = False, sz_spare: int = 10,
+        anc_shown: bool = False, sz_anc: int = 10,
     ) -> int:
         y = 1
         if show_time or show_battery:

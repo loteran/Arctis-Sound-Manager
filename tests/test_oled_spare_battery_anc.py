@@ -85,7 +85,7 @@ def test_natural_height_counts_the_new_rows():
         show_spare_battery=True, spare_battery_percent=50,
         show_anc=True, anc_mode="transparent",
     )
-    assert image.height == 1 + (8 + 3) * 2
+    assert image.height == 1 + (10 + 3) * 2  # default size 10 for both rows
 
 
 def test_manager_passes_both_values(monkeypatch):
@@ -194,3 +194,14 @@ def test_spare_level_zero_reads_as_dashes(percent, text):
 
 def test_spare_level_zero_is_still_drawn():
     assert _lit(_render(show_spare_battery=True, spare_battery_percent=0)) > 0
+
+
+def test_default_sizes_fit_beside_a_negative_temperature():
+    """Size 10 (readable digits) still fits next to '-3.5°C'."""
+    assert _side(weather=_weather(temp=-3.5), sz_spare=10, sz_anc=10) == ["spare", "anc"]
+
+
+def test_new_settings_default_to_readable_sizes():
+    gs = GeneralSettings()
+    assert gs.oled_font_spare_battery == 10
+    assert gs.oled_font_anc == 10
