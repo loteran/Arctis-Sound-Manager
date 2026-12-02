@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.13" date="2026-12-02">
+      <description>
+        <p>Spare battery and ANC mode on the base station screen (#438). Two new OLED elements on the DAC page, off by default, for the Nova Pro Wireless, Nova Pro Omni and Nova Elite: the battery charging in the base's slot ("--" when the slot is empty or the battery flat — the base reports both the same way) and the headset's ANC mode. With the weather city hidden, they sit beside the temperature. Contributed by @lordrasmus. Three new Sonar game presets from SteelSeries GG 125: Gears of War: E-Day, Moon Sweepers and STAR WARS Zero Company. Nova Elite and Nova Pro Omni: ChatMix on the base no longer flips back to volume (#433). ASM handed the screen back to the base and rewrote the brightness every few seconds, which reset the knob's mode; these bases now get it once, as SteelSeries GG does. The Nova Pro Wireless keeps its periodic refresh. Reported by @Mitchell-Lewis.</p>
+      </description>
+    </release>
     <release version="1.7.12" date="2026-11-28">
       <description>
         <p>The window no longer crashes at start-up (#432). Since 1.7.11 the settings could arrive while the window was still being built, most likely when Clips is not installed, and the app stopped with "'QMainApp' object has no attribute '_built_pages'". Settings that arrive that early are now applied once the window is ready. Reported by @ApollonGorilla2. Translations for the 1.7.11 features (Events card, left/right volume, earbud battery, themes and more) in French, Spanish, German, Finnish, Italian, Norwegian, Portuguese, Swedish and Turkish.</p>
@@ -199,11 +204,6 @@
     <release version="1.4.29" date="2026-09-27">
       <description>
         <p>An EQ preset picker on each Channels card. Game, Chat, Media, Aux. A read-only "DAC wheel" gauge on the Master card, next to its. Four new Sonar game presets from SteelSeries GG 120.0.0.</p>
-      </description>
-    </release>
-    <release version="1.4.28" date="2026-09-24">
-      <description>
-        <p>A software ChatMix bar on the Channels page. It balances Chat. A Master card for the headset's own physical output. The hardware. "Redirect audio on connect" can now send the system default to Game or.</p>
       </description>
     </release>
   </releases>
