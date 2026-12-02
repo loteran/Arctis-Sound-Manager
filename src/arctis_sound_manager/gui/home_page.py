@@ -958,7 +958,7 @@ class AudioCard(QWidget):
             # label; only the former changes the saved device. The Output
             # selector exposes them as separate signals, the per-channel ones
             # only have target_changed.
-            for signal_name in ("target_changed", "live_target_changed"):
+            for signal_name in ("target_changed", "live_target_changed", "labels_changed"):
                 signal = getattr(picker, signal_name, None)
                 if signal is not None:
                     # Queued: the combo updates its text after emitting
@@ -2323,6 +2323,8 @@ class HomePage(QWidget):
         # went on showing as connected (with the no-headset mode's status).
         self._last_device_name = settings.get("device_name", "") or ""
         self._generic_device = settings.get("generic_device")
+        from arctis_sound_manager.gui.channel_outputs import set_active_headset_sink
+        set_active_headset_sink(settings.get("physical_out", ""))
 
     # ── Update notification ────────────────────────────────────────────────────
 
