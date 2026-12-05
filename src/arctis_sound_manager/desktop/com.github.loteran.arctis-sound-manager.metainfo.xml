@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.15" date="2026-12-06">
+      <description>
+        <p>True Passthrough on the Output channel. With Passthrough ticked, the sound of any application goes to the external output exactly as it is: no EQ hop, no downmix, and Dolby/DTS bitstreams (AC3, E-AC3, TrueHD, DTS-HD) reach the TV or receiver untouched. Media players are routed straight to the device, and an HDMI output left stuck in passthrough after a film is reset so the Output channel is not silent. Multichannel external outputs. HDMI and other external outputs are no longer left on their stereo profile: ASM picks the widest one the device offers (5.1/7.1), so a 5.1 game or film keeps its channels. The external_max_channels setting (on by default) turns it off. Per-application pins follow the device when its profile changes. The headset is no longer left muted after ASM restarts or stops. The delayed unmute was killed along with the daemon; it now runs outside the service and fires on time, and anything still muted is unmuted at the next start.</p>
+      </description>
+    </release>
     <release version="1.7.14" date="2026-12-05">
       <description>
         <p>ASM repairs the sound when PipeWire stops answering. After a few failed checks it restarts the audio effects service (filter-chain), then WirePlumber if that is not enough — never PipeWire itself, at most twice an hour. A "Sound is not responding" banner on the Home page offers a Repair button, and the auto_repair_audio setting turns the automatic part off. Health strip on the Home page: PipeWire, audio effects, USB transport (libusb or hidraw) and headset at a glance. Tray › Maintenance › Report a problem now captures what is playing at that moment and the recent routing log, so a report shows the problem while it happens (#444).</p>
@@ -199,11 +204,6 @@
     <release version="1.4.31" date="2026-09-29">
       <description>
         <p>asm-cli status shows the headset state: battery, power, mic and. Drag an application onto a channel card to move it, from its icon on. New documentation pages: SteelSeries headsets on Linux, one page per.</p>
-      </description>
-    </release>
-    <release version="1.4.30" date="2026-09-27">
-      <description>
-        <p>Applications are shown as icons under each channel slider, centred. A redesigned, fully themed mixer. Sliders and the ChatMix bar use. The EQ preset and output device pickers on each channel card open a.</p>
       </description>
     </release>
   </releases>
