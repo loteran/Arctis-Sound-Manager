@@ -34,17 +34,17 @@ class LoopbacksMixin:
     # "no sound".
     _REBUILD_HUSH_S = 3.0
 
-    def _hush_tools(self, need_setsid: bool = False):
-        """Absolute pactl (and setsid) paths, or None when the hush must be
-        skipped: never mute what we cannot unmute. Logged once."""
+    def _hush_tools(self, need_systemd_run: bool = False):
+        """Absolute pactl (and systemd-run) paths, or None when the hush must
+        be skipped: never mute what we cannot unmute. Logged once."""
         pactl = shutil.which("pactl")
-        setsid = shutil.which("setsid") if need_setsid else True
-        if pactl and setsid:
-            return pactl, (setsid if need_setsid else None)
+        sysrun = shutil.which("systemd-run") if need_systemd_run else True
+        if pactl and sysrun:
+            return pactl, (sysrun if need_systemd_run else None)
         if not getattr(self, "_hush_tools_warned", False):
             self._hush_tools_warned = True
             self.logger.warning("pactl%s not found — output hush while rebuilding disabled",
-                                "/setsid" if need_setsid else "")
+                                "/systemd-run" if need_systemd_run else "")
         return None
 
     def _write_hush_state(self, devices) -> None:
@@ -59,7 +59,17 @@ class LoopbacksMixin:
             self.logger.debug("hush state file update failed: %r", exc)
 
     def _recover_hushed_outputs(self) -> None:
-        """At startup: unmute what a killed/crashed previous run left muted."""
+        """At startup: unmute what a killed/crashed/stopped previous run left
+        muted. The state file is the only proof ASM (and not the user) muted
+        a device, so it is the only thing recovered.
+
+        A device is dropped from the state file only once it reads back as
+        unmuted. At daemon start PipeWire/the USB device may still be
+        re-enumerating, so the unmute can fail; deleting the file regardless
+        left the headset muted for good. Devices that did not take are adopted
+        into ``_hushed`` instead: the rebuild hush that follows then sees them
+        as already ours (not "muted by someone else") and its timer retries
+        the unmute."""
         path = _hush_state_file()
         try:
             devices = json.loads(path.read_text())
@@ -69,7 +79,11 @@ class LoopbacksMixin:
             devices = []
         tools = self._hush_tools()
         if tools is None:
-            return
+            return  # keep the file: a later start with pactl can still repair
+        if not hasattr(self, "_hushed"):
+            self._hushed, self._hush_timer = set(), None
+        pending: set[str] = set()
+        done: list[str] = []
         for dev in devices if isinstance(devices, list) else []:
             if not isinstance(dev, str) or not dev:
                 continue
@@ -77,15 +91,27 @@ class LoopbacksMixin:
                 # posix_spawn path (issue #123): absolute exe, close_fds=False.
                 subprocess.run([tools[0], "set-sink-mute", dev, "0"],
                                capture_output=True, timeout=2, close_fds=False)
+                state = subprocess.run([tools[0], "get-sink-mute", dev],
+                                       capture_output=True, text=True, timeout=2,
+                                       close_fds=False).stdout
+                if "yes" in state or "no" not in state:
+                    raise RuntimeError("still muted or sink absent")
+                done.append(dev)
             except Exception:  # noqa: BLE001
-                self.logger.warning("could not unmute %s left muted by a previous run", dev)
-        if devices:
-            self.logger.info("recovered outputs left muted by a previous run: %s",
-                             ", ".join(str(d) for d in devices))
-        try:
-            path.unlink(missing_ok=True)
-        except Exception:  # noqa: BLE001
-            pass
+                pending.add(dev)
+                self.logger.warning("could not unmute %s left muted by a previous run; will retry", dev)
+        if done:
+            self.logger.info("recovered outputs left muted by a previous run: %s", ", ".join(done))
+        if pending:
+            self._hushed |= pending
+            self._write_hush_state(self._hushed)
+            loop = getattr(self, "_main_event_loop", None)
+            if loop is not None:
+                if getattr(self, "_hush_timer", None) is not None:
+                    self._hush_timer.cancel()
+                self._hush_timer = loop.call_later(self._REBUILD_HUSH_S, self._unhush_outputs)
+            return
+        self._write_hush_state(self._hushed)  # empty set removes the file
 
     def _hush_outputs_while_rebuilding(self, devices: set[str]) -> None:
         """Mute the output devices for the length of a chain rebuild.
@@ -133,7 +159,12 @@ class LoopbacksMixin:
             except Exception:  # noqa: BLE001 — a device we cannot mute plays the crackle
                 continue
         self._hushed |= newly
-        self._write_hush_state(self._hushed)
+        # Only rewrite the record when this call muted something. With nothing
+        # new, writing would shrink it: after a shutdown hush the devices are
+        # muted by us but no longer in _hushed (handed to the timer), and an
+        # empty write would delete the only recovery record.
+        if newly:
+            self._write_hush_state(self._hushed)
         if not self._hushed:
             return
         if self._hush_timer is not None:
@@ -146,15 +177,31 @@ class LoopbacksMixin:
 
     def _hush_outputs_for_shutdown(self) -> None:
         """Tearing the chain down on the way out crackles just like building
-        it. This process will not be around to unmute, so the unmute is left
-        to a detached shell that fires after the window; a daemon starting in
-        the meantime mutes again for its own rebuild and unmutes after."""
+        it. This process will not be around to unmute, so the unmute is handed
+        to a transient systemd user timer that fires after the window.
+
+        It must NOT be a detached child (setsid/nohup): the unit runs with
+        KillMode=control-group, so systemd kills every process of the cgroup
+        when the daemon stops, the "sleep; unmute" shell included, and the
+        headset stayed muted forever. systemd-run asks the user manager to
+        start the job, so it lives outside the unit's cgroup. Two safety nets:
+        the state file stays on disk (the next start's recovery unmutes), and
+        if the timer cannot be created the devices are unmuted right away
+        instead of being left muted. A rebuild hush still pending at stop is
+        folded in (its devices are in ``_hushed``), so that case is covered
+        too."""
         if not hasattr(self, "_hushed"):
             self._hushed, self._hush_timer = set(), None
+        # stop() can run twice (SIGTERM handler + normal exit): the second
+        # call would see our own mute as "muted by someone else" and must not
+        # touch anything.
+        if getattr(self, "_shutdown_hushed", False):
+            return
+        self._shutdown_hushed = True
         if self._hush_timer is not None:
             self._hush_timer.cancel()
             self._hush_timer = None
-        if self._hush_tools(need_setsid=True) is None:
+        if self._hush_tools(need_systemd_run=True) is None:
             return  # cannot schedule the unmute: do not mute at all
         try:
             devices = {device_state.get_physical_out_game(),
@@ -168,31 +215,50 @@ class LoopbacksMixin:
             self._hush_timer = None
         if not hushed:
             return
-        tools = self._hush_tools(need_setsid=True)
+        tools = self._hush_tools(need_systemd_run=True)
         if tools is None:
             return
-        pactl, setsid = tools
+        pactl, sysrun = tools
         sh = shutil.which("sh") or "/bin/sh"
         state = _hush_state_file()
         cmds = "; ".join(f"{shlex.quote(pactl)} set-sink-mute {shlex.quote(dev)} 0"
                          for dev in sorted(hushed))
-        script = f"sleep {self._REBUILD_HUSH_S:g}; {cmds}; rm -f {shlex.quote(str(state))}"
+        # Drop the state file only if it is still the one this run wrote: a
+        # daemon started meanwhile owns its own (newer) state.
+        mine = shlex.quote(json.dumps(sorted(hushed)))
+        sq = shlex.quote(str(state))
+        script = f'{cmds}; [ "$(cat {sq} 2>/dev/null)" = {mine} ] && rm -f {sq}; true'
         try:
-            # setsid as argv[0] detaches without start_new_session, which
-            # would force fork(); absolute exe + close_fds=False keeps this
-            # on the posix_spawn path (issue #123). The state file stays until
-            # the script has unmuted, so a kill meanwhile is still repaired.
-            subprocess.Popen(
-                [setsid, sh, "-c", script], close_fds=False,
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL)
+            # Absolute exe + close_fds=False keeps this on the posix_spawn
+            # path (issue #123). systemd-run returns as soon as the timer is
+            # queued, so waiting for it is cheap.
+            res = subprocess.run(
+                [sysrun, "--user", "--quiet", "--collect",
+                 # Default AccuracySec=1min lets systemd coalesce the timer
+                 # far past the 3 s window (seen: 7-20 s muted).
+                 "--timer-property=AccuracySec=100ms",
+                 f"--on-active={self._REBUILD_HUSH_S:g}", sh, "-c", script],
+                capture_output=True, timeout=2, close_fds=False)
+            if getattr(res, "returncode", 0) != 0:
+                raise RuntimeError(f"systemd-run exited {res.returncode}")
         except Exception:  # noqa: BLE001
-            self.logger.warning("could not schedule the unmute of %s", ", ".join(sorted(hushed)))
+            self.logger.warning("could not schedule the unmute of %s; unmuting now",
+                                ", ".join(sorted(hushed)))
+            failed = set()
+            for dev in sorted(hushed):
+                try:
+                    subprocess.run([pactl, "set-sink-mute", dev, "0"],
+                                   capture_output=True, timeout=2, close_fds=False)
+                except Exception:  # noqa: BLE001
+                    failed.add(dev)
+            # Anything still muted stays in the state file for the next start.
+            self._write_hush_state(failed)
 
     def _unhush_outputs(self) -> None:
         self._hush_timer = None
         hushed, self._hushed = getattr(self, "_hushed", set()), set()
         tools = self._hush_tools() if hushed else None
+        failed: set[str] = set()
         for dev in hushed:
             try:
                 if tools is None:
@@ -200,8 +266,10 @@ class LoopbacksMixin:
                 subprocess.run([tools[0], "set-sink-mute", dev, "0"],
                                capture_output=True, timeout=2, close_fds=False)
             except Exception:  # noqa: BLE001
+                failed.add(dev)
                 self.logger.warning("could not unmute %s after the rebuild", dev)
-        self._write_hush_state(set())
+        # A device that would not unmute stays recorded: the next start repairs it.
+        self._write_hush_state(failed)
         if hushed:
             self.logger.info("chain rebuilt — outputs unmuted: %s", ", ".join(sorted(hushed)))
 
