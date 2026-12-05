@@ -1400,7 +1400,7 @@ def test_flap_window_is_60_seconds():
     import re
     from pathlib import Path
     core_text = (Path(__file__).parent.parent /
-                 "src" / "arctis_sound_manager" / "core.py").read_text()
+                 "src" / "arctis_sound_manager" / "core_watchdog.py").read_text()
     # Should find "_FLAP_WINDOW: float = 60.0"
     assert re.search(r"_FLAP_WINDOW\s*:\s*float\s*=\s*60\.0", core_text), (
         "_FLAP_WINDOW should be 60.0 (raised from 30.0 for issue #88 Correctif 3)"

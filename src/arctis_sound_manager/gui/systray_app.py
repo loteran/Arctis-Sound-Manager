@@ -619,6 +619,15 @@ class QSystrayApp(QBaseDesktopApp):
             self._menu_action_refs.append(_a_regen)
             _a_regen.triggered.connect(self._on_regenerate_audio_configs)
 
+            # Not service actions: they stay enabled without a service manager.
+            _a_report = _maint_menu.addAction(I18n.translate('ui', 'report_problem_now'))
+            self._menu_action_refs.append(_a_report)
+            _a_report.triggered.connect(self._on_report_problem_now)
+
+            _a_probe = _maint_menu.addAction(I18n.translate('ui', 'probe_menu'))
+            self._menu_action_refs.append(_a_probe)
+            _a_probe.triggered.connect(self._on_open_probe_assistant)
+
             if not sc.manager_available():
                 # No systemctl/dinitctl at all — grey the entries out instead of
                 # letting them fail silently when clicked.
@@ -822,6 +831,31 @@ class QSystrayApp(QBaseDesktopApp):
             _do,
             'restart_audio_engine_progress', 'restart_audio_engine_done', 'restart_audio_engine_failed',
         )
+
+    def _on_report_problem_now(self) -> None:
+        """Snapshot the live audio state, then open the report dialog with it.
+
+        The snapshot is taken here, at click time and before the dialog builds
+        its text, so the report shows what was playing while the problem was
+        happening instead of an idle system (#444).
+        """
+        try:
+            from arctis_sound_manager.bug_reporter import collect_live_snapshot
+            from arctis_sound_manager.gui.report_dialog import ReportBugDialog
+            snapshot = collect_live_snapshot()
+            self._report_dialog = ReportBugDialog(live_snapshot=snapshot)
+            self._report_dialog.show()
+        except Exception as e:
+            self.logger.error('Report a problem now failed: %s', e, exc_info=True)
+
+    def _on_open_probe_assistant(self) -> None:
+        """Open the "Help map your headset" probe assistant."""
+        try:
+            from arctis_sound_manager.gui.probe_dialog import ProbeDialog
+            self._probe_dialog = ProbeDialog(status=self.last_device_status or None)
+            self._probe_dialog.show()
+        except Exception as e:
+            self.logger.error('Probe assistant failed: %s', e, exc_info=True)
 
     def _on_restart_asm(self) -> None:
         def _do() -> bool:

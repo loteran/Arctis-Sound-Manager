@@ -1333,7 +1333,98 @@ def collect_system_info() -> dict:
     return info
 
 
-def format_bug_report(traceback_str: Optional[str] = None) -> str:
+# ── Live snapshot ("Report a problem now") ───────────────────────────────────
+# A report built after the problem went away shows an idle system (#444).  The
+# tray entry takes this snapshot at click time and hands it to the report, so
+# what was playing and how it was routed at that moment is what gets reported.
+
+# Daemon/router log lines worth keeping: anything about routing decisions.
+_ROUTING_LOG_RE = re.compile(r'redirect|move|default|link', re.IGNORECASE)
+
+
+class LiveSnapshot:
+    """State captured at one instant: playing streams + recent routing logs."""
+
+    def __init__(self, taken_at: str, playing: str, routing_log: str):
+        self.taken_at = taken_at
+        self.playing = playing
+        self.routing_log = routing_log
+
+    def header(self) -> str:
+        return f'**Taken while the problem was happening: {self.taken_at}**'
+
+    def short(self) -> str:
+        """Compact variant for the GitHub URL body (no log excerpt)."""
+        return '\n'.join([self.header(), '', '## Playing right now', self.playing, ''])
+
+    def full(self) -> str:
+        lines = [self.header(), '', '## Playing right now', self.playing, '']
+        if self.routing_log:
+            lines += [
+                '## Routing log (last lines mentioning Redirect/move/default/link)',
+                '```', self.routing_log, '```', '',
+            ]
+        return '\n'.join(lines)
+
+
+def _describe_playing(pulse) -> str:
+    """Playback streams + default sink, read from a connected pulsectl client.
+
+    *pulse* is anything exposing sink_input_list(), sink_list() and
+    server_info() the way pulsectl.Pulse does (kept injectable for tests).
+    """
+    sinks = {s.index: s.name for s in pulse.sink_list()}
+    default = getattr(pulse.server_info(), 'default_sink_name', None) or 'unknown'
+    out = [f'- **Default sink**: `{default}`']
+    inputs = pulse.sink_input_list()
+    if not inputs:
+        out.append('- (no playback stream at all)')
+    for si in inputs:
+        props = getattr(si, 'proplist', None) or {}
+        app = (props.get('application.name') or props.get('media.name')
+               or getattr(si, 'name', None) or '?')
+        sink = sinks.get(si.sink, f'#{si.sink}')
+        state = 'corked' if getattr(si, 'corked', 0) else 'running'
+        out.append(f'- `{app}` -> `{sink}` ({state})')
+    return '\n'.join(out)
+
+
+def _playing_now() -> str:
+    """What is playing right now; never raises."""
+    try:
+        import pulsectl
+        with pulsectl.Pulse('arctis-sound-manager-report') as pulse:
+            return _describe_playing(pulse)
+    except Exception as e:
+        fallback = _run_out(['pactl', 'list', 'sink-inputs', 'short'])
+        default = _run_out(['pactl', 'get-default-sink']) or 'unknown'
+        body = fallback or f'(playback streams unavailable: {e!r})'
+        return f'- **Default sink**: `{default}`\n```\n{body}\n```'
+
+
+def filter_routing_log(text: str, limit: int = 50) -> str:
+    """Last *limit* lines of *text* mentioning routing activity."""
+    hits = [ln for ln in text.splitlines() if _ROUTING_LOG_RE.search(ln)]
+    return '\n'.join(hits[-limit:])
+
+
+def _routing_log() -> str:
+    raw = _run_out(['journalctl', '--user', '-u', 'arctis-manager.service',
+                    '-n', '1000', '--no-pager', '--output=short'], timeout=5.0)
+    return filter_routing_log(raw)
+
+
+def collect_live_snapshot() -> LiveSnapshot:
+    """Snapshot the playing streams and routing logs *now*."""
+    return LiveSnapshot(
+        taken_at=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        playing=_playing_now(),
+        routing_log=_routing_log(),
+    )
+
+
+def format_bug_report(traceback_str: Optional[str] = None,
+                      live_snapshot: Optional[LiveSnapshot] = None) -> str:
     info = collect_system_info()
 
     lines = [
@@ -1354,6 +1445,13 @@ def format_bug_report(traceback_str: Optional[str] = None) -> str:
         f'- **Gamescope session**: {info.get("gamescope_session", "?")}',
         '',
     ]
+
+    # What is playing at this very moment.  Without an explicit snapshot the
+    # section is still taken now, so every report states how audio is routed.
+    if live_snapshot is not None:
+        lines += [live_snapshot.full()]
+    else:
+        lines += ['## Playing right now', _playing_now(), '']
 
     # Gamescope / Game Mode section — only when detected, so regular desktop
     # reports stay uncluttered.
@@ -1757,7 +1855,8 @@ def format_bug_report(traceback_str: Optional[str] = None) -> str:
 
 
 def format_bug_report_short(traceback_str: Optional[str] = None,
-                            attachment_path: Optional[Path] = None) -> str:
+                            attachment_path: Optional[Path] = None,
+                            live_snapshot: Optional[LiveSnapshot] = None) -> str:
     """Compact issue-body version of the report — fits in GitHub's URL params.
 
     The full report (USB tree, udev rules content, sinks, wpctl, journalctl)
@@ -1784,6 +1883,9 @@ def format_bug_report_short(traceback_str: Optional[str] = None,
         ', '.join(f'{k}={v}' for k, v in libs.items() if not v.startswith('(')),
         '',
     ]
+
+    if live_snapshot is not None:
+        lines += [live_snapshot.short()]
 
     if traceback_str:
         # Last 30 lines is enough to identify the failing frame; the full
@@ -1818,14 +1920,15 @@ def format_bug_report_short(traceback_str: Optional[str] = None,
     return '\n'.join(lines)
 
 
-def write_full_report_to_file(traceback_str: Optional[str] = None) -> Path:
+def write_full_report_to_file(traceback_str: Optional[str] = None,
+                              live_snapshot: Optional[LiveSnapshot] = None) -> Path:
     """Write the full bug report (the heavy one) to a temp-ish path the user
     can drag-and-drop into the GitHub issue editor. Returns the path."""
     target_dir = Path.home() / '.cache' / 'arctis-sound-manager' / 'reports'
     target_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
     path = target_dir / f'bug-report-{stamp}.md'
-    path.write_text(format_bug_report(traceback_str), encoding='utf-8')
+    path.write_text(format_bug_report(traceback_str, live_snapshot), encoding='utf-8')
     return path
 
 

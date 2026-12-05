@@ -187,6 +187,30 @@ class ArctisManagerDbusStatusService(ServiceInterface):
         DbusManager._watch_status, only when that payload changed."""
         return payload
 
+    @method('GetHealth')
+    def get_health(self) -> 's': # type: ignore
+        return self.health_json()
+
+    @method('RepairAudio')
+    async def repair_audio(self) -> 's': # type: ignore
+        """Restart filter-chain then WirePlumber now (never PipeWire),
+        bypassing the automatic repair's cooldown and hourly limit."""
+        try:
+            health = self.core_engine.get_audio_health()
+            result = await asyncio.get_running_loop().run_in_executor(None, health.repair_now)
+        except Exception as e:  # noqa: BLE001
+            result = {"ok": False, "steps": [], "error": repr(e)}
+        return json.dumps(result)
+
+    @signal('HealthChanged')
+    def health_changed(self, payload: str) -> 's': # type: ignore
+        """Carries the new GetHealth payload. Emitted by
+        DbusManager._watch_health, only when it changed."""
+        return payload
+
+    def health_json(self) -> str:
+        return self.core_engine.audio_health_json()
+
     def status_json(self) -> str:
         """GetStatus's payload. Separate from the D-Bus method because
         dbus_next's @method wrapper drops the return value when called from
@@ -1033,6 +1057,7 @@ class DbusManager:
         self.log.info(f"D-Bus name {DBUS_BUS_NAME!r} acquired ({reply.name}).")
 
         self._status_watch = asyncio.create_task(self._watch_status(status_interface))
+        self._health_watch = asyncio.create_task(self._watch_health(status_interface))
 
     # The status is refreshed by threads deep in core.py, from several code
     # paths. Diffing the payload here, once a second, catches every one of
@@ -1052,6 +1077,19 @@ class DbusManager:
             except Exception as e:
                 self.log.debug(f"StatusChanged watcher: {e!r}")
             await asyncio.sleep(self.STATUS_WATCH_INTERVAL)
+
+    async def _watch_health(self, status_interface: 'ArctisManagerDbusStatusService') -> None:
+        last: str | None = None
+        while not getattr(self, '_stopping', False):
+            try:
+                current = status_interface.health_json()
+                if current != last:
+                    if last is not None:
+                        status_interface.health_changed(current)
+                    last = current
+            except Exception as e:
+                self.log.debug(f"HealthChanged watcher: {e!r}")
+            await asyncio.sleep(2.0)
 
     async def wait_for_stop(self) -> None:
         while not getattr(self, '_stopping', False):

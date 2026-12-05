@@ -5,6 +5,7 @@
 import asyncio
 import json
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from time import sleep
 
@@ -22,8 +23,45 @@ from arctis_sound_manager.constants import (DBUS_BUS_NAME,
                                             DBUS_STATUS_OBJECT_PATH)
 
 
+def call_status_method(member: str, timeout: float = 5.0) -> dict | None:
+    """Blocking call of a no-argument JSON method on the daemon's STATUS interface.
+
+    Returns the decoded dict, or None when the daemon is unreachable, does not
+    implement *member* (older daemon) or answers something that is not a JSON
+    object. Never raises and never logs above debug: callers use None to
+    degrade silently (e.g. hide the health strip).
+    """
+    async def _call() -> dict | None:
+        bus = None
+        try:
+            bus = await asyncio.wait_for(MessageBus().connect(), timeout=timeout)
+            reply = await asyncio.wait_for(bus.call(Message(
+                destination=DBUS_BUS_NAME,
+                path=DBUS_STATUS_OBJECT_PATH,
+                interface=DBUS_STATUS_INTERFACE_NAME,
+                member=member,
+                message_type=MessageType.METHOD_CALL,
+            )), timeout=timeout)
+            if reply is None or reply.message_type == MessageType.ERROR:
+                return None
+            data = json.loads(reply.body[0])
+            return data if isinstance(data, dict) else None
+        except Exception as e:
+            logging.getLogger('DbusWrapper').debug('%s unavailable: %s', member, e)
+            return None
+        finally:
+            if bus is not None:
+                try:
+                    bus.disconnect()
+                except Exception:
+                    pass
+    return asyncio.run(_call())
+
+
 class DbusWrapper(QObject):
     sig_status = Signal(object)
+    # GetHealth payload (dict), or None when the daemon has no GetHealth.
+    sig_health = Signal(object)
     sig_settings = Signal(object)
     # Emitted with True the first time a request succeeds, and with False when
     # a streak of consecutive failures suggests the daemon is no longer
@@ -61,6 +99,47 @@ class DbusWrapper(QObject):
         if hasattr(self, '_stopping'):
             del self._stopping
         self._executor.submit(self.request_status_thread, frequency_seconds=0 if one_time else frequency_seconds)
+
+    # Health polling runs on its own daemon thread rather than the shared
+    # 4-worker executor: the status/settings pollers already occupy workers
+    # for the whole GUI lifetime and a third endless loop could starve one-shot
+    # calls queued behind them.
+    _HEALTH_RETRY_WITHOUT_METHOD_SECONDS = 30
+
+    def request_health(self, frequency_seconds: int = 2) -> None:
+        """Poll GetHealth and emit sig_health (None if the daemon lacks it)."""
+        if getattr(self, '_health_thread', None) is not None and self._health_thread.is_alive():
+            return
+        self._health_stop = threading.Event()
+        self._health_thread = threading.Thread(
+            target=self._health_loop, args=(frequency_seconds, self._health_stop),
+            name='asm-health-poll', daemon=True)
+        self._health_thread.start()
+
+    def stop_health(self) -> None:
+        stop = getattr(self, '_health_stop', None)
+        if stop is not None:
+            stop.set()
+
+    def _health_loop(self, frequency_seconds: int, stop: threading.Event) -> None:
+        while not stop.is_set():
+            data = call_status_method('GetHealth')
+            try:
+                self.sig_health.emit(data)
+            except RuntimeError:
+                return  # wrapper already deleted on the Qt side
+            stop.wait(frequency_seconds if data is not None
+                      else self._HEALTH_RETRY_WITHOUT_METHOD_SECONDS)
+
+    @staticmethod
+    def request_repair_audio(callback) -> None:
+        """Call RepairAudio (can take ~10 s) off the UI thread; callback(dict)
+        receives {'ok', 'steps', 'error'} and runs on that worker thread."""
+        def _run() -> None:
+            result = call_status_method('RepairAudio', timeout=40.0)
+            callback(result if result is not None
+                     else {'ok': False, 'steps': [], 'error': 'unavailable'})
+        threading.Thread(target=_run, name='asm-repair-audio', daemon=True).start()
 
     def request_settings(self, one_time = False, frequency_seconds: int = 1) -> None:
         if hasattr(self, '_stopping'):

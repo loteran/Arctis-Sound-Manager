@@ -54,8 +54,12 @@ class ReportBugDialog(QDialog):
         traceback_str: Optional[str] = None,
         is_crash: bool = False,
         parent=None,
+        live_snapshot=None,
     ):
         super().__init__(parent)
+        # State captured at click time by the tray's "Report a problem now";
+        # reused for every report variant so they all show the same moment.
+        self._live_snapshot = live_snapshot
         self._is_crash = is_crash
         self._traceback = traceback_str
         self._report_path = None  # set when the user clicks "Open issue"
@@ -123,7 +127,7 @@ class ReportBugDialog(QDialog):
             f"  font-family: monospace; font-size: 9pt; padding: 8px;"
             f"}}"
         )
-        self._editor.setPlainText(format_bug_report(traceback_str))
+        self._editor.setPlainText(format_bug_report(traceback_str, self._live_snapshot))
         layout.addWidget(self._editor, stretch=1)
 
         # ── Status line shown after the report file is written ──────────────
@@ -215,10 +219,10 @@ class ReportBugDialog(QDialog):
     def _write_full_report_with_description(self) -> None:
         """Write the full diagnostic to disk with the user's description
         prepended. Stored in self._report_path."""
-        body = format_bug_report(self._traceback)
+        body = format_bug_report(self._traceback, self._live_snapshot)
         prefix = self._user_description_block()
         full = prefix + body if prefix else body
-        target = write_full_report_to_file(self._traceback)
+        target = write_full_report_to_file(self._traceback, self._live_snapshot)
         if prefix:
             target.write_text(full, encoding='utf-8')
         self._report_path = target
@@ -261,7 +265,8 @@ class ReportBugDialog(QDialog):
             return
 
         title = I18n.translate('ui', 'crash_report_title') if self._is_crash else I18n.translate('ui', 'bug_report_title')
-        short = self._user_description_block() + format_bug_report_short(self._traceback, attachment_path=None)
+        short = self._user_description_block() + format_bug_report_short(
+            self._traceback, attachment_path=None, live_snapshot=self._live_snapshot)
 
         self._auto_btn.setEnabled(False)
         self._auto_btn.setText(I18n.translate('ui', 'uploading'))
@@ -297,6 +302,7 @@ class ReportBugDialog(QDialog):
         title = I18n.translate('ui', 'crash_report_title') if self._is_crash else I18n.translate('ui', 'bug_report_title')
         short = self._user_description_block() + format_bug_report_short(
             self._traceback, attachment_path=self._report_path,
+            live_snapshot=self._live_snapshot,
         )
         url = github_issue_url(title, body=short)
 

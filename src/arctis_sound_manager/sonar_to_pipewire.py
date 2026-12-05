@@ -37,74 +37,140 @@ from arctis_sound_manager.eq_types import EqBand, PW_LABEL
 
 _log = logging.getLogger(__name__)
 
-
-# ── Link-permission fallback (issue #203) ───────────────────────────────────
-# The channel EQ nodes are declared Audio/Sink/Internal so they stay out of
-# every output picker: they are ASM's plumbing, not somewhere a user picks.
-# Only the Output channel is a real Audio/Sink, because a routing pin has to be
-# able to name it.
-#
-# On a session that starts ASM's clients restricted — SteamOS through Distrobox
-# is the reported case (issue #203, same family as #181) — PipeWire refuses the
-# cross-client link from pw-loopback into an Internal node, while the identical
-# link into an Audio/Sink node succeeds. Measured on a normal Arch/KDE session,
-# the Internal link works, so this is a property of the session's permissions
-# and not of the class: flipping every install to Audio/Sink would put three
-# plumbing nodes in everyone's output picker to fix a case most people do not
-# have.
-#
-# So the class stays Internal, and a channel is degraded to Audio/Sink only
-# after PipeWire has actually refused its link on permissions, repeatedly. The
-# decision is remembered here so the next conf regeneration keeps it.
-_LINK_FALLBACK_FILE = "link_permission_fallback.json"
-
-
-def _link_fallback_path() -> Path:
-    return Path.home() / ".config" / "arctis_manager" / _LINK_FALLBACK_FILE
-
-
-def link_permission_fallback_channels() -> set[str]:
-    """Channels already degraded to a pickable Audio/Sink. Never raises."""
-    try:
-        raw = json.loads(_link_fallback_path().read_text())
-    except (OSError, ValueError):
-        return set()
-    if not isinstance(raw, list):
-        return set()
-    return {c for c in raw if isinstance(c, str)}
-
-
-def mark_link_permission_fallback(channel: str) -> bool:
-    """Remember that *channel* needs a pickable class. True if newly added."""
-    channels = link_permission_fallback_channels()
-    if channel in channels:
-        return False
-    channels.add(channel)
-    path = _link_fallback_path()
-    tmp = path.with_name(path.name + ".tmp")
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(sorted(channels), f, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        tmp.replace(path)
-    except OSError as exc:
-        _log.warning("could not record the link-permission fallback: %s", exc)
-        return False
-    _log.warning(
-        "channel '%s': PipeWire keeps refusing the loopback link into its EQ "
-        "node on permissions. Regenerating it as a pickable Audio/Sink so the "
-        "channel can carry audio at all; it will now show up in output pickers.",
-        channel,
-    )
-    return True
-
-
-def _media_class_for(channel: str) -> str:
-    if channel == "output" or channel in link_permission_fallback_channels():
-        return "Audio/Sink"
-    return "Audio/Sink/Internal"
+# Pure code split into sonar_pw_* modules; re-exported so every existing
+# `sonar_to_pipewire.name` access / import keeps working.
+from arctis_sound_manager.sonar_pw_diff import (  # noqa: F401
+    _BQ_HEADER_RE,
+    _BQ_CONTROL_RE,
+    _LADSPA_HEADER_RE,
+    _LADSPA_INLINE_RE,
+    _LADSPA_CONTROL_RE,
+    _LADSPA_KV_RE,
+    _ladspa_control_diff,
+    diff_filter_conf,
+    _HESUVI_GAIN_LINE_RE,
+    _HESUVI_PLATE_LINE_RE,
+    _HESUVI_HEADER_LINE_PREFIX,
+    _DOWNMIX_MIXER_LINE_RE,
+    _MIXER_GAIN_RE,
+    diff_hesuvi_controls,
+)
+from arctis_sound_manager.sonar_pw_eq_blocks import (  # noqa: F401
+    _LINK_FALLBACK_FILE,
+    _link_fallback_path,
+    link_permission_fallback_channels,
+    _media_class_for,
+    _CONF_VERSION,
+    _channel_node_description,
+    _conf_version_header,
+    eq_headroom_db,
+    _sc4m_node,
+    _BAND_SLOTS,
+    _BAND_SLOT_STEP,
+    _RACK_TYPES,
+    _GAIN_STAGE,
+    _unity_band,
+    _band_slot_rack,
+    _label,
+    _link_to_ladspa,
+    _link_from_ladspa,
+    _link_ladspa,
+    _LADSPA_AUDIO_PORTS,
+    _bypass_conf,
+)
+from arctis_sound_manager.sonar_pw_hesuvi_graph import (  # noqa: F401
+    _downmix_input_node,
+    _downmix_output_node,
+    _levels_input_node,
+    _levels_output_node,
+    _DOWNMIX_GAINS,
+    _HESUVI_CHANNELS,
+    _HESUVI_CONVOLVERS,
+    _HESUVI_COPY_CONV_LINKS,
+    _HESUVI_CONV_MIX_LINKS,
+    _downmix_module,
+    _levels_module,
+    _STREAM_MIX_CONF_NAME,
+    _STREAM_MIX_LAYOUT,
+    _STREAM_MIX_INPUTS,
+)
+from arctis_sound_manager.sonar_pw_confparse import (  # noqa: F401
+    mark_link_permission_fallback,
+    _PLUGIN_REF_RE,
+    _conf_has_bare_ladspa,
+    _CONF_VERSION_RE,
+    _HESUVI_HEADER_RE,
+    _HESUVI_BOOST_RE,
+    _conf_is_outdated,
+    _HESUVI_GAINS_RE,
+    _hesuvi_gains_segment,
+    _hesuvi_conf_has_gain_drift,
+    _hesuvi_conf_has_spatial_drift,
+    _hesuvi_conf_has_boost_drift,
+    _hesuvi_suffix,
+    _hesuvi_input_node,
+    _ASM_CONF_NAMES,
+    _current_env_versions,
+    _dinit_crash_loop_settled,
+    _backup_conf,
+    _eq_state_path,
+    _load_eq_state,
+    _micro_state_path,
+    _sanitize_nr_subproc,
+    _load_micro_state,
+    _WRITTEN_TARGET_RE,
+    _CONF_CHANNELS_RE,
+    _CONF_POSITION_RE,
+    _restore_missing_target,
+    _target_already_written,
+    _conf_layout,
+    _live_apply_hesuvi,
+    _MICRO_OUTPUT_NAME,
+    ensure_stream_mix_links,
+)
+from arctis_sound_manager.sonar_pw_settings import (  # noqa: F401
+    _load_spatial_pct,
+    CHANNEL_GAIN_MIN_DB,
+    CHANNEL_GAIN_MAX_DB,
+    _load_channel_gains,
+    _SURROUND,
+    _SURROUND_MEDIA,
+    _SPATIAL_BASE,
+    _streamer_mode_enabled,
+    _hesuvi_conf_name,
+    _hesuvi_output_node,
+    _DEFAULT_HRIR_ID,
+    _get_physical_out,
+    _get_device_name,
+    _CHANNEL_CHANNELS,
+    _CHANNEL_POSITION,
+    _CHANNEL_TARGET,
+    _EXT_OUTPUT_POSITIONS,
+    _read_external_output_setting,
+    _output_setting_snapshot_path,
+    _read_output_setting_snapshot,
+    _MACRO_PARAMS,
+    _SMART_PRESETS,
+    _BAND_FREQ_RANGE,
+    _BAND_Q_RANGE,
+    _BAND_GAIN_RANGE,
+    _clamp_finite,
+    _node_block,
+    _is_active,
+    _link,
+    _VIRTUAL_SINKS,
+    _PLAYBACK_BLOCK_RE,
+    _AUTO_SPATIAL_ENGAGE_S,
+    _spatial_now,
+    _HESUVI_OUTPUT_NAME,
+    _HESUVI_OUTPUT_NAME_MEDIA,
+    _CHAT_OUTPUT_NAME,
+    _OUTPUT_EQ_OUTPUT_NAME,
+    _CONF_TARGET_RE,
+    _OUTPUT_FALLBACK_GRACE_S,
+    _MICRO_CAPTURE_NAME,
+    _get_micro_input_source_setting,
+)
 
 
 def _ladspa_plugin_ref(name_pattern: str, resolved: str | None = None) -> str | None:
@@ -214,244 +280,6 @@ def _deepfilter_plugin_ref() -> str | None:
     return _ladspa_plugin_ref("libdeep_filter_ladspa*.so", resolved=_find_best_deepfilter_ladspa())
 
 
-_PLUGIN_REF_RE = re.compile(r"plugin\s*=\s*(\S+)")
-
-
-def _conf_has_bare_ladspa(content: str) -> bool:
-    """True if a generated filter-chain config references a LADSPA plugin by
-    bare name (no path separator) rather than an absolute path.
-
-    A bare name (e.g. ``plugin = plate_1423``) is what the pre-#100 container
-    fallback wrote; it fails to dlopen on a host that lacks the plugin and takes
-    the whole module — HeSuVi — down. Detecting it lets the config repair pass
-    regenerate the conf so it picks up the staged ~/.ladspa absolute path.
-
-    Every ``plugin =`` in a generated conf belongs to a ladspa node — builtin
-    nodes carry a ``label`` and no plugin — so the value alone is the test.
-    Requiring ``type = ladspa`` on the *same line* used to miss the nodes this
-    module writes across two lines (``dfn`` and ``rnnoise``, see
-    generate_sonar_micro_conf), which meant a micro chain referencing them by
-    bare name was never seen as stale and never regenerated: exactly the #100
-    failure this function exists to catch, still open for the one channel whose
-    nodes happen to be formatted differently.
-    """
-    for line in content.splitlines():
-        if line.lstrip().startswith("#"):
-            continue  # the header comments mention plugins by name on purpose
-        match = _PLUGIN_REF_RE.search(line)
-        if match:
-            token = match.group(1).strip()
-            if token and not token.startswith("/"):
-                return True
-    return False
-
-
-# ── Generated-config versioning ─────────────────────────────────────────────
-#
-# Every filter-chain .conf this module writes carries an
-# "# ASM-CONF-VERSION: <n>" line in its header, right under the standard
-# "Auto-generated by Arctis Sound Manager" comment. check_and_fix_stale_configs()
-# compares that marker against _CONF_VERSION and regenerates any file whose
-# marker is missing or lower, so an upgrade that changes what a conf *contains*
-# actually reaches users who already have an older conf sitting on disk.
-#
-# Bump _CONF_VERSION whenever a change alters the *shape* of a generated
-# conf — a node added/removed/reordered/retyped, a link changed, a new
-# processing stage inserted, playback/capture props gaining or losing a
-# field, etc. Do NOT bump it for changes that only alter the *values* written
-# into an already-existing node (Freq/Q/Gain literals, a target string, a
-# comment) — those are picked up the next time the conf is regenerated for
-# any other reason and don't need every existing user's conf force-rewritten.
-#
-# Scope — read before extending this:
-# The marker is written into EVERY generated conf, but an outdated marker is
-# only a *regeneration trigger* for the HeSuVi surround conf. That one is
-# rebuilt losslessly from sonar_spatial_audio.json, so regenerating it costs
-# the user nothing. The Sonar EQ and micro confs are different: their repair
-# path in check_and_fix_stale_configs()/ensure_sonar_eq_configs() now prefers
-# a lossless rebuild too (CHA-7) — from the last-applied state this module
-# snapshots itself (_save_eq_state/_load_eq_state for game/chat/media/output,
-# _save_micro_state/_load_micro_state for micro, both written the moment a
-# conf is actually generated, not by the GUI) — but it can still fall back to
-# a flat *bypass* conf when no such snapshot exists yet, e.g. a channel that
-# was never Applied. A version bump alone is not a reason to force that risk
-# on every existing conf on every upgrade, so it stays out of the trigger set
-# for these confs even now that the common case rebuilds losslessly.
-#
-# History:
-#   1 — baseline. Introduced after v1.2.5 added a LADSPA limiter node to the
-#       HeSuVi surround chain (generate_hesuvi_conf) but users upgrading from
-#       1.2.4 kept their pre-limiter conf forever: none of the existing
-#       staleness checks in check_and_fix_stale_configs() ever matched it, so
-#       the fix was silently inert for every existing install. This mechanism
-#       exists so that class of bug can't recur.
-#   2 — issue #169: the Media channel gained its OWN HeSuVi chain
-#       (sink-virtual-surround-7.1-hesuvi-media.conf) so Game and Media carry
-#       independent Immersion/Distance. Bumping forces the daemon to rebuild
-#       the (still un-suffixed) Game conf once so both chains are regenerated
-#       from their per-channel JSON — lossless, sourced from sonar_spatial_audio*.json.
-#   3 — the EQ and micro confs now emit a fixed rack of band slots (see
-#       _band_slot_rack) instead of one node per active band, so adding,
-#       deleting or disabling a band is a control change rather than a new
-#       graph. Node count and order changed → a shape change by the rule
-#       above. Note this does not force those confs to be rewritten (see the
-#       Scope note): they are regenerated by the GUI on the next EQ edit,
-#       which pays the last restart the old shape will ever cost.
-#   4 — issue #180: every playback.props of an output chain gained
-#       node.passive, so the chain (and the headset it feeds) can suspend when
-#       nothing is playing. A props field added → a shape change by the rule
-#       above. This one needs more than the marker, though: the marker only
-#       triggers regeneration for the HeSuVi conf, and the EQ confs cannot be
-#       regenerated without flattening the user's bands. A single non-passive
-#       node anywhere in the chain keeps the headset awake, so an EQ conf left
-#       untouched would make the whole fix inert — exactly the failure mode
-#       this mechanism exists to prevent. _ensure_passive_playback() therefore
-#       repairs those in place, inserting the one missing line and touching
-#       nothing else.
-# 5: the boost stage carries the curve's headroom (largest positive band
-#    gain), so a conf baked before it lets a hot source drive the HeSuVi
-#    limiter flat out. Regenerated from saved state on the next start.
-# 6: Game/Media/Aux take real 7.1 now, so the HeSuVi conf gained a second
-#    module: the channel's stereo downmix (see _downmix_module), which the
-#    Spatial-off path uses for a stereo destination instead of dropping
-#    every channel but FL/FR.
-_CONF_VERSION = 6
-
-_CONF_VERSION_RE = re.compile(r"^\s*#\s*ASM-CONF-VERSION:\s*(\d+)\s*$", re.MULTILINE)
-
-# Header line every HeSuVi conf carries: "… Immersion: N%  |  Distance: N%".
-# check_and_fix_stale_configs() reads it back to tell whether the saved
-# Immersion/Distance in sonar_spatial_audio*.json still matches what's baked
-# into the conf on disk — the drift trigger that makes the sliders live (#169).
-_HESUVI_HEADER_RE = re.compile(r"Immersion:\s*(\d+)%\s*\|\s*Distance:\s*(\d+)%")
-
-# Optional trailing header segment "…  |  Boost: N.N dB" (issue #237) — absent
-# on any conf baked with boost_db == 0, which is every conf on disk before
-# this fix and every channel where the user never touched the slider. Kept
-# separate from _HESUVI_HEADER_RE so a boost-less conf's header still matches
-# that regex unchanged.
-_HESUVI_BOOST_RE = re.compile(r"Boost:\s*([\d.]+)\s*dB")
-
-
-def _channel_node_description(channel: str) -> str:
-    """Label shown in system audio pickers for a channel's EQ node.
-
-    Only the Output channel's node is user-visible (the others are declared
-    Audio/Sink/Internal), and it sat in the list as "Sonar Output EQ" — no
-    mention of the headset, next to three siblings that all carry its name.
-    Reported as confusing in #146.
-    """
-    if channel != "output":
-        return f"Sonar {channel.capitalize()} EQ"
-    device = device_state.get_device_name()
-    return f"{device} Output" if device else "Arctis Output"
-
-
-def _conf_version_header() -> str:
-    """The version marker line written into every generated conf's header."""
-    return f"# ASM-CONF-VERSION: {_CONF_VERSION}"
-
-
-def _conf_is_outdated(content: str) -> bool:
-    """True if a generated conf's *content* predates the current _CONF_VERSION.
-
-    True when the ``# ASM-CONF-VERSION:`` marker is absent entirely (every
-    conf written before this mechanism existed — pre-1.2.6 — including the
-    pre-1.2.5 HeSuVi confs missing the limiter node) or when it names any
-    other value than _CONF_VERSION: lower is a later shape change, higher is a
-    develop test build whose shape the release replacing it may not share
-    (the bump can be reverted before shipping). False only when the
-    marker is present and already current, so a stable, up-to-date conf is
-    never rewritten (and never triggers a needless filter-chain restart) just
-    because check_and_fix_stale_configs() ran again.
-    """
-    match = _CONF_VERSION_RE.search(content)
-    if not match:
-        return True
-    try:
-        return int(match.group(1)) != _CONF_VERSION
-    except ValueError:
-        return True
-
-
-def _load_spatial_pct(channel: str) -> tuple[int, int]:
-    """Return the saved ``(immersion_pct, distance_pct)`` for *channel*.
-
-    Reads the same per-channel files the GUI writes — sonar_spatial_audio.json
-    (game) / sonar_spatial_audio_media.json (media). Missing or unparseable
-    files fall back to the 50/50 default used everywhere else in this module.
-    """
-    suffix = "" if channel == "game" else f"_{channel}"
-    path = Path.home() / ".config" / "arctis_manager" / f"sonar_spatial_audio{suffix}.json"
-    try:
-        import json as _json
-        data = _json.loads(path.read_text()) if path.exists() else {}
-        return int(data.get("immersion", 50)), int(data.get("distance", 50))
-    except Exception:
-        return 50, 50
-
-
-# Per-channel virtual-speaker gain (Sonar's virtualSurroundChannels[].gain),
-# applied on top of Immersion in each channel's gain{ch} node. Range kept
-# narrow on the boost side: the stereo mixers sum up to eight convolvers and
-# the output limiter is the only headroom stage.
-CHANNEL_GAIN_MIN_DB = -12.0
-CHANNEL_GAIN_MAX_DB = 6.0
-
-# Optional trailing header segment "…  |  Gains: FL=+0.0 FR=… SR=+0.0",
-# present only when at least one channel gain is non-zero — so every conf
-# baked before this setting existed, and every install that never touches
-# it, keeps its header (and whole conf) byte-identical.
-_HESUVI_GAINS_RE = re.compile(r"Gains:\s*([^\n|]*?)\s*(?:\||$)", re.MULTILINE)
-
-
-def _load_channel_gains(channel: str) -> dict[str, float]:
-    """Return the saved per-virtual-speaker gains (dB) for *channel*.
-
-    Read from ``channel_gains`` in the same sonar_spatial_audio*.json the GUI
-    writes; anything missing, unknown or unparseable reads as 0 dB, and every
-    value is clamped to [CHANNEL_GAIN_MIN_DB, CHANNEL_GAIN_MAX_DB].
-    """
-    suffix = "" if channel == "game" else f"_{channel}"
-    path = Path.home() / ".config" / "arctis_manager" / f"sonar_spatial_audio{suffix}.json"
-    gains = {ch: 0.0 for ch in _HESUVI_CHANNELS}
-    try:
-        import json as _json
-        data = _json.loads(path.read_text()) if path.exists() else {}
-        saved = data.get("channel_gains") or {}
-        if isinstance(saved, dict):
-            for ch in _HESUVI_CHANNELS:
-                try:
-                    val = float(saved.get(ch, 0.0))
-                except (TypeError, ValueError):
-                    continue
-                gains[ch] = round(max(CHANNEL_GAIN_MIN_DB, min(CHANNEL_GAIN_MAX_DB, val)), 1)
-    except Exception:
-        pass
-    return gains
-
-
-def _hesuvi_gains_segment(gains: dict[str, float]) -> str:
-    """The header segment baking *gains*, or "" when they are all 0 dB."""
-    if all(abs(gains.get(ch, 0.0)) < 0.05 for ch in _HESUVI_CHANNELS):
-        return ""
-    values = " ".join(f"{ch}={gains.get(ch, 0.0):+.1f}" for ch in _HESUVI_CHANNELS)
-    return f"  |  Gains: {values}"
-
-
-def _hesuvi_conf_has_gain_drift(content: str, gains: dict[str, float]) -> bool:
-    """True if the conf's baked per-channel gains differ from the saved JSON.
-
-    No ``Gains:`` segment means the conf was baked with every gain at 0 dB, so
-    its absence is drift only when some gain is now non-zero.
-    """
-    expected = _hesuvi_gains_segment(gains)
-    match = _HESUVI_GAINS_RE.search(content)
-    if not match:
-        return expected != ""
-    return expected != f"  |  Gains: {match.group(1)}"
-
-
 def _hesuvi_conf_has_speakers_drift(content: str, channel: str) -> bool:
     """True if the levels baked in the downmix or the surround-levels stage no
     longer match the mode / on-off switch (markers in the header line)."""
@@ -460,26 +288,6 @@ def _hesuvi_conf_has_speakers_drift(content: str, channel: str) -> bool:
     segments = {seg.strip() for seg in header.split("|")}
     return (("Speakers" in segments) != (_speaker_mode_gains(channel) is not None)
             or ("Levels" in segments) != (_passthrough_level_gains(channel) is not None))
-
-
-def _hesuvi_conf_has_spatial_drift(
-    content: str, immersion_pct: int, distance_pct: int
-) -> bool:
-    """True if the conf's baked Immersion/Distance differ from the saved JSON.
-
-    The header carries the two percentages verbatim; if it's missing (older
-    conf shape) or the numbers no longer match the current
-    sonar_spatial_audio*.json, the conf is stale and must be regenerated. This
-    is the trigger that makes a slider move actually reach the running
-    filter-chain (#169) instead of only landing in the JSON file.
-    """
-    match = _HESUVI_HEADER_RE.search(content)
-    if not match:
-        return True
-    return (
-        int(match.group(1)) != int(immersion_pct)
-        or int(match.group(2)) != int(distance_pct)
-    )
 
 
 def _hesuvi_boost_db(channel: str) -> float:
@@ -497,36 +305,7 @@ def _hesuvi_boost_db(channel: str) -> float:
     return max(-12.0, min(12.0, boost_db))
 
 
-def _hesuvi_conf_has_boost_drift(content: str, boost_db: float) -> bool:
-    """True if the conf's baked Boost differs from the channel's saved EQ state.
-
-    No ``Boost:`` header segment means the conf was baked with boost_db == 0
-    (every conf before issue #237's fix, and every channel the user never
-    boosted) — so its absence is only drift when the current boost is
-    non-zero, not the "older conf shape" case _hesuvi_conf_has_spatial_drift
-    treats as automatically stale.
-    """
-    match = _HESUVI_BOOST_RE.search(content)
-    baked = float(match.group(1)) if match else 0.0
-    return abs(baked - boost_db) > 0.01
-
-
 # ── Constants ─────────────────────────────────────────────────────────────────
-
-_SURROUND = "effect_input.virtual-surround-7.1-hesuvi"
-# Per-channel HeSuVi chains (issue #169). Game keeps the historical, un-suffixed
-# node/conf names so an existing install's Game chain is byte-identical and the
-# #100/#88-sensitive path is untouched. Media gets its own parallel chain so the
-# two channels can carry independent Immersion/Distance profiles (e.g. reverb on
-# Game, none on Media) instead of sharing one shared chain fed by the Game JSON.
-_SURROUND_MEDIA = "effect_input.virtual-surround-7.1-hesuvi-media"
-
-
-# Game and Media always; Aux only when the user switched it on. Everything that
-# used to spell ("game", "media") asks this instead — the hand-written list is
-# how the Output EQ and the Media surround stage were forgotten by the
-# duplicate-config cleanup for months (#205), and this file has a dozen of them.
-_SPATIAL_BASE = ("game", "media")
 
 
 def _aux_enabled() -> bool:
@@ -543,94 +322,14 @@ def _aux_enabled() -> bool:
         return False
 
 
-def _streamer_mode_enabled() -> bool:
-    """Whether Streamer mode (the independent OBS mix) is switched on.
-
-    Read per call, like :func:`_aux_enabled`: the toggle flips while the
-    daemon runs and the stale-config pass must follow it, not a cached value.
-    """
-    try:
-        from arctis_sound_manager.settings import GeneralSettings
-        return bool(GeneralSettings.read_from_file().streamer_mode)
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def spatial_channels() -> tuple[str, ...]:
     """The channels that own an 8-channel HeSuVi chain right now."""
     return _SPATIAL_BASE + (("aux",) if _aux_enabled() else ())
 
 
-def _hesuvi_suffix(channel: str) -> str:
-    """Filename/node suffix for a channel's HeSuVi chain.
-
-    Empty for ``game`` (historical, un-suffixed names — keeps the Game chain
-    identical to pre-#169 installs); ``-<channel>`` otherwise.
-    """
-    return "" if channel == "game" else f"-{channel}"
-
-
-def _hesuvi_conf_name(channel: str) -> str:
-    """Conf filename in ``filter-chain.conf.d`` for *channel*'s HeSuVi chain."""
-    return f"sink-virtual-surround-7.1-hesuvi{_hesuvi_suffix(channel)}.conf"
-
-
-def _hesuvi_output_node(channel: str) -> str:
-    """The ``playback.props`` node.name — what links OUT to the device."""
-    return f"effect_output.virtual-surround-7.1-hesuvi{_hesuvi_suffix(channel)}"
-
-
-def _hesuvi_input_node(channel: str) -> str:
-    """The ``capture.props`` node.name — the sink EQ output links INTO."""
-    return f"effect_input.virtual-surround-7.1-hesuvi{_hesuvi_suffix(channel)}"
-
-
-def _hesuvi_output_node(channel: str) -> str:
-    """The ``playback.props`` node.name — links OUT to the physical output."""
-    return f"effect_output.virtual-surround-7.1-hesuvi{_hesuvi_suffix(channel)}"
-
-
-def _downmix_input_node(channel: str) -> str:
-    """The 7.1 → stereo downmix *channel*'s EQ links into with Spatial off."""
-    return f"effect_input.sonar-{channel}-downmix"
-
-
-def _downmix_output_node(channel: str) -> str:
-    return f"effect_output.sonar-{channel}-downmix"
-
-
-def _levels_input_node(channel: str) -> str:
-    """8ch stage applying the speaker levels on the way to a 5.1/7.1 output."""
-    return f"effect_input.sonar-{channel}-surround-levels"
-
-
-def _levels_output_node(channel: str) -> str:
-    return f"effect_output.sonar-{channel}-surround-levels"
-
-
-# ITU-R BS.775 stereo downmix: centre and surrounds at -3 dB into their side,
-# LFE left out. A stereo source only ever fills FL/FR, so it comes out
-# untouched — this only changes anything for real multichannel content.
-_DOWNMIX_GAINS = {
-    "L": (("FL", 1.0), ("FC", 0.7071), ("SL", 0.7071), ("RL", 0.7071)),
-    "R": (("FR", 1.0), ("FC", 0.7071), ("SR", 0.7071), ("RR", 0.7071)),
-}
-
-
-# Bundled HRIR profile used when the user has not picked one, so the HeSuVi
-# convolver always has a WAV to load and Spatial Audio is never silent (#100).
-_DEFAULT_HRIR_ID = "atmos"
-
 # Where the HeSuVi convolver reads its impulse response from. generate_hesuvi_conf
 # writes this exact path into every convolver node.
 _HRIR_DEST = Path.home() / ".local" / "share" / "pipewire" / "hrir_hesuvi" / "hrir.wav"
-
-
-def _get_physical_out() -> str:
-    """Return the ALSA output node name for the currently connected device, or ''.
-    Back-compat: returns the game output (stereo PCM) or falls back to chat."""
-    from arctis_sound_manager import device_state as _ds
-    return _ds.get_physical_out()
 
 
 def _get_physical_out_game() -> str:
@@ -691,103 +390,9 @@ def _get_physical_in() -> str:
     return _ds.get_physical_in()
 
 
-def _get_device_name() -> str:
-    """Return the short device name for the currently connected device, or ''."""
-    from arctis_sound_manager import device_state as _ds
-    return _ds.get_device_name()
-
-
 def _device_attached() -> bool:
     from arctis_sound_manager import device_state as _ds
     return _ds.is_device_set()
-
-_CHANNEL_CHANNELS: dict[str, int] = {
-    "game":   8,
-    "chat":   2,
-    "media":  8,
-    "aux":    8,
-    "output": 8,
-}
-
-_CHANNEL_POSITION: dict[str, str] = {
-    "game":   "FL FR FC LFE RL RR SL SR",
-    "chat":   "FL FR",
-    "media":  "FL FR FC LFE RL RR SL SR",
-    "aux":    "FL FR FC LFE RL RR SL SR",
-    "output": "FL FR FC LFE RL RR SL SR",
-}
-
-# Static channel targets; chat target is device-specific → use _get_physical_out()
-_CHANNEL_TARGET: dict[str, str] = {
-    "game":   _SURROUND,
-    "media":  _SURROUND,
-    # Same path as media: through the spatial stage, then to the headset.
-    "aux":    _SURROUND,
-    "output": "",
-}
-
-_EXT_OUTPUT_POSITIONS: dict[int, str] = {
-    2: "FL FR",
-    4: "FL FR RL RR",
-    6: "FL FR FC LFE RL RR",
-    8: "FL FR FC LFE RL RR SL SR",
-}
-
-
-def _read_external_output_setting() -> str:
-    """Return the user's saved ``external_output_device`` (node.nick or name).
-
-    Empty string when unset or unreadable, which means "auto-detect".
-    """
-    path = Path.home() / ".config" / "arctis_manager" / "settings" / "general_settings.yaml"
-    try:
-        from ruamel.yaml import YAML
-        raw = YAML(typ="safe").load(path) or {}
-    except Exception:
-        return ""
-    value = raw.get("external_output_device")
-    return value if isinstance(value, str) else ""
-
-
-# ── CHA-6: the setting is authoritative for the Output channel's target ──────
-#
-# The Output channel had two readers of "where does it go": the daemon's
-# every-5s watchdog (ensure_physical_output_links → _get_configured_external_
-# output, cheap — reads the target baked into sonar-output-eq.conf) and the
-# repair path (ensure_sonar_eq_configs → _resolve_external_output, expensive —
-# resolves the general_settings.yaml `external_output_device` setting against
-# the live PipeWire graph). Nothing rewrote the conf when the setting changed
-# through SetSetting over D-Bus, a hand-edit, a config restore, a settings
-# sync or a package upgrade, so the two could sit diverged indefinitely — the
-# watchdog kept enforcing a link to whatever the conf said, not what the
-# setting said, until some unrelated escalation happened to call
-# ensure_sonar_eq_configs() and silently "fixed" it with no user action.
-#
-# Fix: the setting is the single owner. This snapshot records which raw
-# setting value produced the conf currently on disk, written every time
-# generate_sonar_eq_conf("output", ...) actually resolves one. Comparing the
-# CURRENT setting against the snapshot is a cheap YAML read — no pulsectl —
-# so _get_configured_external_output() can do it on every watchdog tick
-# without paying the round-trip _resolve_external_output() itself warns
-# about. Only on an actual mismatch does it pay that cost once, to reconcile
-# and refresh the snapshot; every following tick is cheap again.
-def _output_setting_snapshot_path() -> Path:
-    # Resolved at call time, not import time (like _read_external_output_setting
-    # itself), so tests that redirect Path.home() see it move too.
-    return Path.home() / ".config" / "arctis_manager" / ".sonar_output_setting_snapshot"
-
-
-def _read_output_setting_snapshot() -> str:
-    """Raw ``external_output_device`` value the on-disk conf was last built
-    for, or ``""`` if never recorded — the same "unset" sentinel
-    :func:`_read_external_output_setting` itself returns, so an install that
-    has never set an explicit output device never reports a spurious
-    mismatch (both sides read as "").
-    """
-    try:
-        return _output_setting_snapshot_path().read_text().strip()
-    except OSError:
-        return ""
 
 
 def _sync_output_setting_snapshot() -> None:
@@ -854,12 +459,6 @@ def _resolve_external_output(target_override: str | None = None) -> tuple[str, i
         pass
     return "", 2, "FL FR"
 
-# Macro slider filter parameters (estimations from visual captures)
-_MACRO_PARAMS = {
-    "basses": {"freq": 80.0,   "q": 0.50},
-    "voix":   {"freq": 2000.0, "q": 0.60},
-    "aigus":  {"freq": 9000.0, "q": 0.80},
-}
 
 _CONF_DIR = Path.home() / ".config" / "pipewire" / "filter-chain.conf.d"
 
@@ -877,244 +476,12 @@ _CONF_DIR = Path.home() / ".config" / "pipewire" / "filter-chain.conf.d"
 # Compressor1ThresholdDB). Ratio, knee, attack and release stay ours: Sonar's
 # live in its native DSP, which cannot be read.
 
-_SMART_PRESETS: dict[str, dict] = {
-    "quiet":    {"threshold": -27.0, "ratio": 6.0, "makeup": 4.0,
-                 "attack": 5.0,  "release": 200.0, "knee": 8.0},
-    "balanced": {"threshold": -18.0, "ratio": 4.0, "makeup": 8.0,
-                 "attack": 10.0, "release": 200.0, "knee": 6.0},
-    "loud":     {"threshold": -9.0,  "ratio": 3.0, "makeup": 12.0,
-                 "attack": 15.0, "release": 300.0, "knee": 4.0},
-}
-
 
 # ── Low-level helpers ─────────────────────────────────────────────────────────
-
-# Real domains a band literal can take, matching what the UI itself already
-# clamps to (gui/eq_curve_widget.py: _FREQ_RANGE, _GAIN_RANGE, and the Q
-# spinbox clamp at :420/:617) — not invented here, read off the one place a
-# user can actually move these numbers.
-_BAND_FREQ_RANGE = (20.0, 20000.0)
-_BAND_Q_RANGE = (0.1, 10.0)
-_BAND_GAIN_RANGE = (-12.0, 12.0)
-
-
-def _clamp_finite(value: float, lo: float, hi: float, default: float) -> float:
-    """Clamp *value* into ``[lo, hi]``; fall back to *default* when not finite.
-
-    CHA-10: presets are shared third-party content (the import dialog, the
-    asm-presets feature), and Python's ``json`` module happily parses
-    ``Infinity``/``NaN`` literals and turns ``1e400`` into ``inf``. Nothing
-    downstream validated a band's numbers before they were formatted with a
-    bare ``str()`` into the filter-chain conf, so PipeWire would get
-    ``Freq = inf`` / ``Gain = nan`` with no diagnostic at all. This is the
-    single point every band literal passes through on the way into the conf
-    text (:func:`_node_block`), so it catches every producer — GUI curve
-    edits, macro sliders, imported presets, hardware EQ import — regardless
-    of which one let a non-finite or out-of-range value through.
-    """
-    if not math.isfinite(value):
-        return default
-    return max(lo, min(hi, value))
-
-
-def eq_headroom_db(bands, macro_values: dict[str, float] | None = None) -> float:
-    """How much the curve must be lowered so no band raises the level.
-
-    The largest positive gain among the enabled bands and the macro
-    sliders, in dB; 0 when nothing boosts. Cuts need no headroom.
-    """
-    gains = [float(b.gain) for b in bands if getattr(b, "enabled", True)]
-    if macro_values:
-        gains += [float(v) for v in macro_values.values()]
-    peak = max([0.0] + [g for g in gains if math.isfinite(g)])
-    return round(peak, 2)
-
-
-def _node_block(name: str, label: str, freq: float, q: float, gain: float) -> str:
-    if label == "linear":
-        # bandPassPeakQ's gain stage: Out = In * Mult, Mult = the band's Q.
-        mult = _clamp_finite(q, *_BAND_Q_RANGE, 1.0)
-        return (
-            f"                    {{ type = builtin  name = {name}  label = linear\n"
-            f"                      control = {{ Mult = {mult}  Add = 0.0 }} }}"
-        )
-    freq = _clamp_finite(freq, *_BAND_FREQ_RANGE, 1000.0)
-    q = _clamp_finite(q, *_BAND_Q_RANGE, 0.7071)
-    gain = _clamp_finite(gain, *_BAND_GAIN_RANGE, 0.0)
-    return (
-        f"                    {{ type = builtin  name = {name}  label = {label}\n"
-        f"                      control = {{ Freq = {freq}  Q = {q}  Gain = {gain} }} }}"
-    )
-
-
-def _sc4m_node(name: str, preset: dict, level: float, plugin_ref: str = "sc4m_1916") -> str:
-    """Generate a LADSPA SC4M compressor node.
-
-    *level* (0-100) scales ratio from 1.0 to the preset's max and adjusts
-    makeup gain proportionally.
-
-    *plugin_ref* is the value written to the ``plugin =`` directive — either
-    the bare plugin name (default, PipeWire resolves via LADSPA_PATH) or an
-    absolute path resolved by :func:`_ladspa_plugin_ref`.
-    """
-    t = max(0.0, min(100.0, level)) / 100.0
-    ratio  = 1.0 + (preset["ratio"] - 1.0) * t
-    makeup = preset["makeup"] * t
-    return (
-        f'                    {{ type = ladspa  name = {name}  plugin = {plugin_ref}  label = sc4m\n'
-        f'                      control = {{ "RMS/peak" = 0  "Attack time (ms)" = {preset["attack"]}'
-        f'  "Release time (ms)" = {preset["release"]}'
-        f'  "Threshold level (dB)" = {preset["threshold"]}'
-        f'  "Ratio (1:n)" = {ratio:.1f}'
-        f'  "Knee radius (dB)" = {preset["knee"]}'
-        f'  "Makeup gain (dB)" = {makeup:.1f} }} }}'
-    )
-
-
-# ── Band slot rack ────────────────────────────────────────────────────────────
-#
-# Phase 4 (issue #100/#88): a channel's bands are not emitted one node per
-# band. They are laid into a rack of a fixed number of slots — the enabled
-# bands first, then unity passthroughs filling what is left. Adding a band,
-# deleting one or toggling one off therefore only rewrites Freq/Q/Gain
-# literals: the node count, order and labels stay exactly where they were, so
-# diff_filter_conf() can report the change and _ApplyWorker pushes it into the
-# running graph with pw-cli set-param instead of restarting filter-chain —
-# which tears every EQ node down and takes the audio with it for a few
-# seconds. That restart is what users heard as "the sound cuts out when I hit
-# Apply". Same trick Phase 1 used to pin the macro and boost nodes into the
-# graph, applied to the bands themselves.
-#
-# The rack has to be bigger than the curves that go in it, or it buys
-# nothing. Sonar's parametric EQ *is* a ten-filter rack and every preset on
-# disk carries exactly filter1..filter10 — so a rack of ten is full the moment
-# a preset uses all its filters (plenty do: Music - Punchy, Flat), and the
-# first band the user adds on top overflows it and takes the restart the rack
-# exists to avoid. Sixteen leaves six free slots under the worst preset, which
-# is more bands than a curve drawn by hand tends to grow by.
-#
-# Past that the rack grows a step at a time rather than band by band, so
-# crossing the line costs one restart and then buys another eight edits.
-_BAND_SLOTS = 16
-_BAND_SLOT_STEP = 8
-
-# The rack is laid out by filter type, not in the order the bands happen to
-# sit in the curve. Cascaded biquads are linear and commute, so the sound
-# coming out is the same either way — but a fixed layout means deleting a band
-# only ever empties a slot of its own type, instead of sliding the band below
-# it into a slot holding a different filter. That is a relabelled node, and a
-# relabelled node is a restart: without this, one shelf anywhere in a preset
-# made *every* delete on that channel restart, and the stock Flat preset has
-# one at each end.
-#
-# Only these three are pre-allocated: Gain=0.0 makes each of them a true unity
-# passthrough, so an unused slot costs nothing but the arithmetic. A high- or
-# low-pass filters at any gain and cannot be parked as unity, so those are
-# emitted only while in use — adding or removing one stays structural.
-_RACK_TYPES = ("peakingEQ", "lowShelving", "highShelving")
-# Internal to the rack, never stored in a curve: see _band_slot_rack.
-_GAIN_STAGE = "gainStage"
-
-
-def _is_active(band: EqBand) -> bool:
-    """A band that shapes the sound: enabled, and not Sonar's byPass type."""
-    return band.enabled and band.type != "byPass"
-
-
-def _unity_band(band_type: str = "peakingEQ") -> EqBand:
-    """An empty rack slot: any of the _RACK_TYPES at Gain=0.0 is a passthrough."""
-    return EqBand(freq=1000.0, gain=0.0, q=0.7071, type=band_type, enabled=True)
-
-
-def _band_slot_rack(active_bands: list[EqBand]) -> list[EqBand]:
-    """The channel's active bands, laid into a rack of a stable shape."""
-    rack: list[EqBand] = []
-    for band_type in _RACK_TYPES:
-        used = [b for b in active_bands if b.type == band_type]
-        if band_type == "peakingEQ":
-            size = _BAND_SLOTS
-            while size < len(used):
-                size += _BAND_SLOT_STEP
-        else:
-            # Presets carry at most one of each shelf, so one spare slot is
-            # the whole of the headroom worth reserving here.
-            size = max(1, len(used))
-        rack += used + [_unity_band(band_type) for _ in range(size - len(used))]
-
-    # Filter types gain cannot neutralise, in a stable order so that a curve
-    # holding the same set of them still produces the same rack.
-    for b in active_bands:
-        if b.type in _RACK_TYPES:
-            continue
-        rack.append(b)
-        if b.type == "bandPassPeakQ":
-            # PipeWire's bandpass peaks at 0 dB; Sonar's bandPassPeakQ peaks
-            # at Q (the RBJ cookbook's "constant skirt gain" form). Same
-            # filter times Q: follow it with a linear stage multiplying by Q.
-            rack.append(EqBand(freq=b.freq, gain=0.0, q=b.q, type=_GAIN_STAGE,
-                               enabled=True))
-    return rack
-
-
-def _label(band: EqBand) -> str:
-    if band.type == _GAIN_STAGE:
-        return "linear"
-    return PW_LABEL.get(band.type, "bq_peaking")
-
-
-def _link(out: str, inp: str) -> str:
-    return f'                    {{ output = "{out}:Out"  input = "{inp}:In" }}'
-
-
-def _link_to_ladspa(out: str, inp: str) -> str:
-    """Link from a builtin node (Out) to a LADSPA node (Input)."""
-    return f'                    {{ output = "{out}:Out"  input = "{inp}:Input" }}'
-
-
-def _link_from_ladspa(out: str, inp: str) -> str:
-    """Link from a LADSPA node (Output) to a builtin node (In)."""
-    return f'                    {{ output = "{out}:Output"  input = "{inp}:In" }}'
-
-
-def _link_ladspa(out: str, inp: str) -> str:
-    """Link from a LADSPA node (Output) to another LADSPA node (Input)."""
-    return f'                    {{ output = "{out}:Output"  input = "{inp}:Input" }}'
-
-
-# Most LADSPA plugins wired into the micro chain here (rnnoise, gate_1410,
-# sc4m_1916) name their audio ports "Input"/"Output", so the link helpers above
-# hardcode that. DeepFilterNet's plugin does not: its descriptor names them
-# "Audio In" / "Audio Out" (see Rikorose/DeepFilterNet ladspa/src/lib.rs). A
-# generated conf that used the generic names referenced ports the loaded plugin
-# doesn't have — filter-chain built no working audio path and the mic went
-# silent with the node still "running" (issue #240). Nodes not listed here use
-# the generic "Input"/"Output" names.
-_LADSPA_AUDIO_PORTS: dict[str, tuple[str, str]] = {
-    "dfn": ("Audio In", "Audio Out"),
-}
 
 
 # ── HRIR choice ───────────────────────────────────────────────────────────────
 
-# ASM-generated config filenames inside _CONF_DIR — the complete list.
-# Keep in sync with generate_sonar_eq_conf / generate_sonar_micro_conf and the
-# dynamic HeSuVi sink. Only these are moved aside in safe mode; unrelated/system
-# configs in the same directory are never touched.
-_ASM_CONF_NAMES = frozenset({
-    "sonar-game-eq.conf",
-    "sonar-chat-eq.conf",
-    "sonar-media-eq.conf",
-    "sonar-output-eq.conf",
-    "sonar-micro-eq.conf",
-    "sink-virtual-surround-7.1-hesuvi.conf",
-    # Media's own HeSuVi chain (issue #169) — must be moved aside in safe mode
-    # too, or a crash in the media convolver would survive the #88 quiesce.
-    "sink-virtual-surround-7.1-hesuvi-media.conf",
-    # Streamer mode's mix. Present only while streamer_mode is on; listed so a
-    # crash-loop quiesce moves it aside with the rest instead of leaving a
-    # module of ours loaded while "safe mode" claims the graph is flat.
-    "sonar-stream-mix.conf",
-})
 
 # Backup dir for safe mode: a sibling of _CONF_DIR. PipeWire's filter-chain
 # loader ignores it because it is not the *.conf.d directory it scans.
@@ -1145,31 +512,6 @@ def reset_filter_chain_safe_mode() -> None:
         _SAFE_MODE_MARKER.unlink(missing_ok=True)
     except OSError as exc:
         _log.warning("reset_filter_chain_safe_mode: could not remove marker: %s", exc)
-
-
-def _current_env_versions() -> dict[str, str]:
-    """Versions whose change could resolve a filter-chain crash (issue #88).
-
-    Recorded in the safe-mode marker so auto-recovery is retried only when the
-    environment actually changed (an ASM or PipeWire update), not on every boot
-    of a system that is still genuinely crashing."""
-    asm = "unknown"
-    try:
-        from importlib.metadata import version
-        asm = version("arctis-sound-manager")
-    except Exception:
-        pass
-    pipewire = "unknown"
-    try:
-        import subprocess as _sp
-        r = _sp.run(["pw-cli", "--version"], capture_output=True, text=True, timeout=2)
-        for line in r.stdout.splitlines():
-            if "libpipewire" in line:
-                pipewire = line.split()[-1]
-                break
-    except Exception:
-        pass
-    return {"asm_version": asm, "pipewire_version": pipewire}
 
 
 def is_filter_chain_safe_mode_armed() -> bool:
@@ -1347,44 +689,6 @@ def _poll_filter_chain_stable() -> bool:
         if sc.is_active("filter-chain"):
             return True
     return False
-
-
-def _dinit_crash_loop_settled(service: str, window_s: float = 12.0,
-                               interval_s: float = 1.0) -> bool:
-    """Init-agnostic crash-loop fallback for dinit (SD-2).
-
-    systemd exposes a restart counter (``NRestarts``, see :func:`~.service_control.nrestarts`)
-    that lets :func:`ensure_filter_chain_healthy` catch a service that has been
-    repeatedly crashing even though it happens to be momentarily STARTED at
-    the instant it is checked. dinit has no equivalent: verified against the
-    dinit 0.22.1 control protocol (``control-cmds.h`` defines no restart-count
-    query) and ``dinitctl(8)``, whose ``status`` command only ever reports
-    STOPPED/STARTING/STARTED/STOPPING plus pid/exit-status — there is nothing
-    to poll for a count.
-
-    What dinit does have is its own crash-loop breaker: ``restart-limit-count``
-    / ``restart-limit-interval`` (``dinit-service(5)``), defaulting to 3
-    restarts per 10 s. This repository's ``dinit/pipewire-filter-chain`` unit
-    does not override either, so on an unmodified ASM install a genuine
-    crash-loop exhausts that limit and dinit stops retrying — the service
-    settles into STOPPED for good. Instead of a counter, this watches for that
-    settling: it samples ``sc.is_active(service)`` once a second for
-    ``window_s`` seconds (12 s by default — margin over the 10 s default
-    interval) and reports whether the *last* sample is inactive.
-
-    A service that saw one legitimate, unrelated restart mid-window will have
-    recovered to STARTED by the final sample, so this does not false-positive
-    on an isolated restart — only on dinit itself having given up.
-    """
-    import time
-    from arctis_sound_manager import service_control as sc
-
-    samples = max(1, round(window_s / interval_s))
-    settled_inactive = False
-    for _ in range(samples):
-        time.sleep(interval_s)
-        settled_inactive = not sc.is_active(service)
-    return settled_inactive
 
 
 def _restart_filter_chain() -> None:
@@ -2367,94 +1671,6 @@ context.modules = [
 
 # ── Bypass / passthrough ──────────────────────────────────────────────────────
 
-def _bypass_conf(
-    sink_name: str, target: str, channels: int, position: str, channel: str = "",
-    owns_link: bool = False,
-) -> str:
-    """Generate a bypass config. Multi-channel uses auto-dup (no inputs/outputs), 2ch uses L/R."""
-    _target_line = (
-        f'        node.target         = "{target}"\n'
-        f'        target.object       = "{target}"\n'
-    ) if target else ''
-    # Phase 3 (issue #100/#88): same ASM-owned link pattern as _active_conf_8ch
-    # — see its comment for the rationale.
-    _autoconnect_line = (
-        '        node.autoconnect     = false\n'
-        '        state.restore-target = false\n'
-    ) if owns_link else ''
-    media_class = _media_class_for(channel)
-    priority = "1" if channel == "output" else "1000"
-    # Same label as the active conf (#357): in Passthrough the Output channel's
-    # node is the one ASM sink system pickers show, and "Sonar EQ (bypass)"
-    # named neither the headset nor where the audio goes.
-    _description = _channel_node_description(channel) if channel else "Sonar EQ (bypass)"
-    if channels != 2:
-        return f"""\
-# Auto-generated by Arctis Sound Manager — passthrough (all gains = 0)
-{_conf_version_header()}
-context.modules = [
-  {{ name = libpipewire-module-filter-chain
-    flags = [ nofail ]
-    args = {{
-      node.description = "{_description}"
-      filter.graph = {{
-        nodes = [
-                    {{ type = builtin  name = copy  label = copy }}
-        ]
-      }}
-      capture.props = {{
-        node.name         = "{sink_name}"
-        media.class       = {media_class}
-        priority.session  = {priority}
-        audio.channels = {channels}
-        audio.position = [ {position} ]
-      }}
-      playback.props = {{
-        node.name           = "{sink_name.replace('effect_input.', 'effect_output.')}"
-{_target_line}{_autoconnect_line}        node.dont-fallback  = true
-        node.linger         = true
-        audio.channels      = {channels}
-        audio.position      = [ {position} ]
-      }}
-    }}
-  }}
-]
-"""
-    return f"""\
-# Auto-generated by Arctis Sound Manager — passthrough (all gains = 0)
-{_conf_version_header()}
-context.modules = [
-  {{ name = libpipewire-module-filter-chain
-    flags = [ nofail ]
-    args = {{
-      node.description = "{_description}"
-      filter.graph = {{
-        nodes = [
-                    {{ type = builtin  name = copy_L  label = copy }}
-                    {{ type = builtin  name = copy_R  label = copy }}
-        ]
-        inputs  = [ "copy_L:In"  "copy_R:In" ]
-        outputs = [ "copy_L:Out" "copy_R:Out" ]
-      }}
-      capture.props = {{
-        node.name         = "{sink_name}"
-        media.class       = {media_class}
-        priority.session  = {priority}
-        audio.channels = 2
-        audio.position = [ {position} ]
-      }}
-      playback.props = {{
-        node.name           = "{sink_name.replace('effect_input.', 'effect_output.')}"
-{_target_line}{_autoconnect_line}        node.dont-fallback  = true
-        node.linger         = true
-        audio.channels      = 2
-        audio.position      = [ {position} ]
-      }}
-    }}
-  }}
-]
-"""
-
 
 def _bypass_micro_conf() -> str:
     return f"""\
@@ -2501,15 +1717,6 @@ context.modules = [
 # ── Virtual sinks generation ─────────────────────────────────────────────────
 
 _SINKS_CONF_DIR = Path.home() / ".config" / "pipewire" / "pipewire.conf.d"
-
-_VIRTUAL_SINKS = [
-    {"desc": "Game",  "capture": "Arctis_Game",  "playback": "Arctis_Game_sink_out",
-     "sonar_target": "effect_input.sonar-game-eq",  "role": "game"},
-    {"desc": "Chat",  "capture": "Arctis_Chat",  "playback": "Arctis_Chat_sink_out",
-     "sonar_target": "effect_input.sonar-chat-eq",  "role": "chat"},
-    {"desc": "Media", "capture": "Arctis_Media", "playback": "Arctis_Media_sink_out",
-     "sonar_target": "effect_input.sonar-media-eq", "role": "game"},
-]
 
 
 def generate_virtual_sinks_conf(sonar: bool) -> str:
@@ -2584,26 +1791,6 @@ def _write_conf(path: Path, text: str) -> None:
                 pass
 
 
-def _backup_conf(path: Path) -> Path | None:
-    """Copy *path* to a ``.bak`` sibling before a repair overwrites it (CHA-7).
-
-    Best-effort and never blocks the repair: a failure to back up leaves the
-    caller no worse off than before this existed. The conf being backed up
-    may itself already be truncated or corrupt — that's fine, a partial copy
-    is still worth keeping for support/diagnosis, and this is a forensic
-    copy, not something anything reads back automatically.
-    """
-    if not path.exists():
-        return None
-    backup = path.with_suffix(path.suffix + ".bak")
-    try:
-        backup.write_text(path.read_text())
-        return backup
-    except OSError as exc:
-        _log.warning("Could not back up %s before regenerating: %s", path, exc)
-        return None
-
-
 # ── Lossless EQ-conf rebuild (CHA-7) ──────────────────────────────────────────
 #
 # ensure_sonar_eq_configs()/check_and_fix_stale_configs() used to have exactly
@@ -2620,9 +1807,6 @@ def _backup_conf(path: Path) -> Path | None:
 # can rebuild the real conf through generate_sonar_eq_conf() instead of
 # flattening it — a bypass is now the fallback for "nothing was ever applied
 # yet", not the only option.
-
-def _eq_state_path(channel: str) -> Path:
-    return Path.home() / ".config" / "arctis_manager" / f"sonar_eq_state_{channel}.json"
 
 
 def _save_eq_state(channel: str, bands: list[EqBand],
@@ -2669,56 +1853,6 @@ def _save_eq_state(channel: str, bands: list[EqBand],
             tmp.unlink(missing_ok=True)
         except OSError:
             pass
-
-
-def _load_eq_state(channel: str) -> dict | None:
-    """Read back the last-applied EQ state for *channel*, or ``None``.
-
-    Fails closed on anything malformed — missing file, non-JSON, wrong
-    shape, a band that won't coerce to float — so a corrupt state file can
-    never crash a repair; the caller falls back to the flat bypass exactly
-    as it always has. Non-finite band values are not rejected here: they are
-    clamped later, in :func:`_node_block`, the single choke point every
-    producer's band literals already pass through (CHA-10).
-    """
-    try:
-        raw = json.loads(_eq_state_path(channel).read_text())
-    except (OSError, ValueError):
-        return None
-    if not isinstance(raw, dict):
-        return None
-    bands_raw = raw.get("bands")
-    if not isinstance(bands_raw, list):
-        return None
-    bands: list[EqBand] = []
-    try:
-        for b in bands_raw:
-            if not isinstance(b, dict):
-                return None
-            bands.append(EqBand(
-                freq=float(b.get("freq", 1000.0)),
-                gain=float(b.get("gain", 0.0)),
-                q=float(b.get("q", 0.7071)),
-                type=str(b.get("type", "peakingEQ")),
-                enabled=bool(b.get("enabled", True)),
-            ))
-        basses_db = float(raw.get("basses_db", 0.0))
-        voix_db = float(raw.get("voix_db", 0.0))
-        aigus_db = float(raw.get("aigus_db", 0.0))
-        boost_db = float(raw.get("boost_db", 0.0))
-    except (TypeError, ValueError):
-        return None
-    smart_volume = raw.get("smart_volume")
-    if smart_volume is not None and not isinstance(smart_volume, dict):
-        smart_volume = None
-    return {
-        "bands": bands,
-        "basses_db": basses_db,
-        "voix_db": voix_db,
-        "aigus_db": aigus_db,
-        "boost_db": boost_db,
-        "smart_volume": smart_volume,
-    }
 
 
 def _regenerate_eq_conf(
@@ -2791,9 +1925,6 @@ def _regenerate_eq_conf(
 # reopens the Sonar page's Micro tab still gets a snapshot from the first
 # time anything regenerates this conf onwards.
 
-def _micro_state_path() -> Path:
-    return Path.home() / ".config" / "arctis_manager" / "sonar_micro_state.json"
-
 
 def _save_micro_state(bands: list[EqBand],
                       basses_db: float, voix_db: float, aigus_db: float,
@@ -2841,106 +1972,6 @@ def _save_micro_state(bands: list[EqBand],
             pass
 
 
-def _sanitize_nr_subproc(raw: object, value_default: float) -> dict | None:
-    """Validate one noise_reduction sub-processor dict (bgReduction,
-    impactReduction, noiseGate or compressor). ``None``/absent coerces to a
-    disabled default; any other non-dict shape is malformed. Never raises —
-    a coercion failure on "value" returns None like the rest of this module's
-    fail-closed loaders."""
-    if raw is None:
-        return {"enabled": False, "value": value_default}
-    if not isinstance(raw, dict):
-        return None
-    try:
-        return {
-            "enabled": bool(raw.get("enabled", False)),
-            "value": float(raw.get("value", value_default)),
-        }
-    except (TypeError, ValueError):
-        return None
-
-
-def _load_micro_state() -> dict | None:
-    """Read back the last-applied micro state, or ``None``.
-
-    Fails closed on anything malformed — missing file, non-JSON, wrong
-    shape, a value that won't coerce to float — so a corrupt state file can
-    never crash a repair; the caller falls back to the flat bypass exactly
-    as it always has. Unlike generate_sonar_micro_conf()'s own ``.get(...,
-    default)`` reads, this validates the *type* of every nested field too:
-    generate_sonar_micro_conf() would otherwise raise deep inside its
-    noise-reduction block (e.g. comparing a non-numeric "value" against
-    0.0/1.0) on a snapshot that was merely mangled, not absent.
-    """
-    try:
-        raw = json.loads(_micro_state_path().read_text())
-    except (OSError, ValueError):
-        return None
-    if not isinstance(raw, dict):
-        return None
-    bands_raw = raw.get("bands")
-    if not isinstance(bands_raw, list):
-        return None
-    bands: list[EqBand] = []
-    try:
-        for b in bands_raw:
-            if not isinstance(b, dict):
-                return None
-            bands.append(EqBand(
-                freq=float(b.get("freq", 1000.0)),
-                gain=float(b.get("gain", 0.0)),
-                q=float(b.get("q", 0.7071)),
-                type=str(b.get("type", "peakingEQ")),
-                enabled=bool(b.get("enabled", True)),
-            ))
-        basses_db = float(raw.get("basses_db", 0.0))
-        voix_db = float(raw.get("voix_db", 0.0))
-        aigus_db = float(raw.get("aigus_db", 0.0))
-        boost_db = float(raw.get("boost_db", 0.0))
-    except (TypeError, ValueError):
-        return None
-
-    nc_raw = raw.get("noise_canceling")
-    if nc_raw is None:
-        noise_canceling: dict = {}
-    elif not isinstance(nc_raw, dict):
-        return None
-    else:
-        try:
-            noise_canceling = {
-                "enabled": bool(nc_raw.get("enabled", False)),
-                "value": float(nc_raw.get("value", 0.9)),
-                "engine": str(nc_raw.get("engine", "rnnoise")),
-            }
-        except (TypeError, ValueError):
-            return None
-
-    nr_raw = raw.get("noise_reduction")
-    if nr_raw is None:
-        nr_raw = {}
-    elif not isinstance(nr_raw, dict):
-        return None
-    noise_reduction: dict = {}
-    for key, default_value in (
-        ("bgReduction", 0.0), ("impactReduction", 0.0),
-        ("noiseGate", -40.0), ("compressor", 0.0),
-    ):
-        sub = _sanitize_nr_subproc(nr_raw.get(key), default_value)
-        if sub is None:
-            return None
-        noise_reduction[key] = sub
-
-    return {
-        "bands": bands,
-        "basses_db": basses_db,
-        "voix_db": voix_db,
-        "aigus_db": aigus_db,
-        "boost_db": boost_db,
-        "noise_canceling": noise_canceling,
-        "noise_reduction": noise_reduction,
-    }
-
-
 def _regenerate_micro_conf(conf_path: Path, log, reason: str) -> None:
     """Repair *conf_path*, preferring a lossless rebuild over a bypass
     (CHA-7, micro).
@@ -2978,23 +2009,6 @@ def _regenerate_micro_conf(conf_path: Path, log, reason: str) -> None:
             "channel were reset to flat",
             conf_path.name, reason,
         )
-
-
-_WRITTEN_TARGET_RE = re.compile(
-    r'^\s*(?:node\.target|target\.object)\s*=\s*"([^"]+)"', re.MULTILINE
-)
-
-# The layout a generated EQ conf already negotiates. Read alongside the target
-# above: when the configured sink is temporarily absent, its channel count and
-# position must survive too — regenerating a 7.1 chain as 2.0 because the
-# monitor is asleep would change what the user hears when it wakes.
-_CONF_CHANNELS_RE = re.compile(r"audio\.channels\s*=\s*(\d+)")
-_CONF_POSITION_RE = re.compile(r"audio\.position\s*=\s*\[\s*([^\]]+?)\s*\]")
-
-
-# The playback.props block of a generated conf, captured so a repair can look
-# inside it alone.
-_PLAYBACK_BLOCK_RE = re.compile(r"playback\.props\s*=\s*\{(.*?)\n\s*\}", re.DOTALL)
 
 
 def _ensure_media_pause_on_idle(path: Path) -> bool:
@@ -3068,77 +2082,6 @@ def _ensure_media_pause_on_idle(path: Path) -> bool:
     return True
 
 
-def _restore_missing_target(content: str, channel: str, target: str) -> str | None:
-    """Put *target* back into a generated conf that carries none, or ``None``.
-
-    The repair for a conf already written without a target, which
-    :func:`_target_already_written` cannot help with — there is nothing left
-    on disk to preserve. Only the daemon knows the device, so only the daemon
-    can do this; it runs from ensure_sonar_eq_configs().
-
-    ``None`` when the conf is not in that state at all: it already names a
-    target (a *wrong* one is a different problem — the device moved, and the
-    caller regenerates), or it does not have the playback node this expects.
-    """
-    anchor = f'        node.name           = "effect_output.sonar-{channel}-eq"\n'
-    if not target or "node.target" in content or anchor not in content:
-        return None
-    return content.replace(
-        anchor,
-        f'{anchor}        node.target         = "{target}"\n'
-        f'        target.object       = "{target}"\n',
-        1,
-    )
-
-
-def _target_already_written(path: Path) -> str:
-    """The target the conf at *path* already carries, or ``""``.
-
-    A fallback for the case where the process regenerating a conf cannot see
-    the device. Only ``core.py`` fills :mod:`device_state`, and it runs in the
-    daemon — so the GUI, which rewrites these confs every time the user edits
-    an EQ, always believes no device is attached. Writing the target out empty
-    there is not the harmless "PipeWire will bind on device arrival" the old
-    comment claimed: an output node with no target and ``autoconnect`` on is
-    handed to WirePlumber, which tries to route it to the default sink, finds
-    that sink is one of ASM's own loopbacks (linking there would close a
-    cycle), gives up — and retries on every graph change from then on. The
-    chat channel lost its target exactly this way, and the retry storm was
-    audible on the other channels.
-
-    What the file already says is the best answer a process in the dark has,
-    and it is right in the case that matters: the device has not moved, only
-    this process cannot see it. It is no worse in the case it isn't — a target
-    naming an absent node leaves the node unlinked until it returns, which is
-    what an unresolvable target is supposed to mean.
-    """
-    try:
-        match = _WRITTEN_TARGET_RE.search(path.read_text())
-    except OSError:
-        return ""
-    return match.group(1) if match else ""
-
-
-def _conf_layout(path: Path) -> tuple[int, str] | None:
-    """The ``(audio.channels, audio.position)`` already in the conf at *path*.
-
-    ``None`` when the file is absent or either line cannot be read, in which
-    case callers keep their freshly resolved defaults rather than guessing.
-    """
-    try:
-        content = path.read_text()
-    except OSError:
-        return None
-    channels = _CONF_CHANNELS_RE.search(content)
-    position = _CONF_POSITION_RE.search(content)
-    if channels is None or position is None:
-        return None
-    try:
-        return int(channels.group(1)), " ".join(position.group(1).split())
-    except ValueError:
-        return None
-
-
 # ── Live-apply diff (Phase 2, issue #100/#88) ────────────────────────────────
 #
 # _node_block() always emits a builtin bq_* node as exactly two lines:
@@ -3149,132 +2092,6 @@ def _conf_layout(path: Path) -> tuple[int, str] | None:
 # (safe to live-apply via pw-cli set-param) apart from any other difference —
 # a node added/removed/reordered/retyped, a LADSPA node's params changed, a
 # target/channel-count/link change, … — all of which require a full restart.
-
-_BQ_HEADER_RE = re.compile(
-    r'^\s*\{\s*type\s*=\s*builtin\s+name\s*=\s*(\S+)\s+label\s*=\s*(\S+)\s*$'
-)
-_BQ_CONTROL_RE = re.compile(
-    r'^\s*control\s*=\s*\{\s*Freq\s*=\s*([-\d.eE]+)\s+Q\s*=\s*([-\d.eE]+)'
-    r'\s+Gain\s*=\s*([-\d.eE]+)\s*\}\s*\}\s*$'
-)
-
-
-_LADSPA_HEADER_RE = re.compile(r'^\s*\{\s*type\s*=\s*ladspa\s+name\s*=\s*(\S+)(?:\s|$)')
-_LADSPA_INLINE_RE = re.compile(
-    r'^(\s*\{\s*type\s*=\s*ladspa\s+name\s*=\s*(\S+)\s.*?control\s*=\s*\{)(.*)(\}\s*\}\s*)$'
-)
-_LADSPA_CONTROL_RE = re.compile(r'^(\s*control\s*=\s*\{)(.*)(\}\s*\}\s*)$')
-_LADSPA_KV_RE = re.compile(r'"([^"]+)"\s*=\s*([-\d.eE]+)')
-
-
-def _ladspa_control_diff(old_body: str, new_body: str) -> dict[str, float] | None:
-    """Changed values between two LADSPA ``control = { … }`` bodies, or None
-    when anything but a number differs (a port added, removed or renamed)."""
-    old_kv = _LADSPA_KV_RE.findall(old_body)
-    new_kv = _LADSPA_KV_RE.findall(new_body)
-    if [k for k, _ in old_kv] != [k for k, _ in new_kv]:
-        return None
-    if _LADSPA_KV_RE.sub('', old_body).split() != _LADSPA_KV_RE.sub('', new_body).split():
-        return None
-    return {k: float(nv) for (k, ov), (_, nv) in zip(old_kv, new_kv) if float(ov) != float(nv)}
-
-
-def diff_filter_conf(old_text: str, new_text: str, *, ladspa: bool = False,
-                     ) -> dict[str, dict[str, float]] | None:
-    """Compare two generated filter-chain conf texts.
-
-    Returns ``{internal_node_name: {"Freq": f, "Q": q, "Gain": g}}`` — only
-    the fields that actually changed — for every builtin bq_* node whose
-    control literals differ between *old_text* and *new_text*, when the two
-    texts are otherwise byte-identical (same nodes, in the same order, same
-    links/targets/channels/LADSPA params).
-
-    Returns ``None`` when any other difference is found: a node was added,
-    removed, reordered, or retyped; a LADSPA node's params changed; a target,
-    channel count, or link changed; etc. — the caller must fall back to a
-    full filter-chain restart in that case, since the graph shape itself
-    changed and a simple ``pw-cli set-param`` cannot express that.
-    """
-    old_lines = old_text.splitlines()
-    new_lines = new_text.splitlines()
-    if len(old_lines) != len(new_lines):
-        return None
-
-    changed: dict[str, dict[str, float]] = {}
-    pending_name: str | None = None
-    pending_ladspa: str | None = None
-
-    for old_line, new_line in zip(old_lines, new_lines):
-        header = _BQ_HEADER_RE.match(old_line)
-        if old_line == new_line:
-            if header:
-                pending_name = header.group(1)
-            if ladspa:
-                # Held across the node's other unchanged lines (plugin = …,
-                # label = … written on lines of their own) until its control
-                # line or the next node's header.
-                lheader = _LADSPA_HEADER_RE.match(old_line)
-                if lheader:
-                    pending_ladspa = lheader.group(1) if 'control' not in old_line else None
-                elif (header or _LADSPA_CONTROL_RE.match(old_line)
-                      or _BQ_CONTROL_RE.match(old_line)):
-                    pending_ladspa = None
-            continue
-
-        if ladspa:
-            # Opt-in (Apply-All, for Volume Boost / Smart Volume): a comment
-            # (the "|  Boost: N dB" header) changes nothing in the graph, and
-            # a LADSPA control value is a live Props param like a biquad's
-            # ("limiter:Input gain (dB)"). Ports added, removed or renamed
-            # still return None.
-            if old_line.lstrip().startswith('#') and new_line.lstrip().startswith('#'):
-                continue
-            old_i, new_i = _LADSPA_INLINE_RE.match(old_line), _LADSPA_INLINE_RE.match(new_line)
-            if old_i and new_i:
-                if (old_i.group(1), old_i.group(4)) != (new_i.group(1), new_i.group(4)):
-                    return None
-                fields = _ladspa_control_diff(old_i.group(3), new_i.group(3))
-                if fields is None:
-                    return None
-                if fields:
-                    changed.setdefault(old_i.group(2), {}).update(fields)
-                continue
-            old_c, new_c = _LADSPA_CONTROL_RE.match(old_line), _LADSPA_CONTROL_RE.match(new_line)
-            if pending_ladspa and old_c and new_c and not _BQ_CONTROL_RE.match(old_line):
-                fields = _ladspa_control_diff(old_c.group(2), new_c.group(2))
-                if fields is None:
-                    return None
-                if fields:
-                    changed.setdefault(pending_ladspa, {}).update(fields)
-                pending_ladspa = None
-                continue
-
-        # Lines differ. The only acceptable difference is a bq_* control
-        # block (Freq/Q/Gain literals) belonging to the node named on the
-        # immediately preceding (identical) header line. A header line itself
-        # is never expected to differ (that would mean a node was renamed or
-        # retyped) — if _BQ_HEADER_RE matched old_line here, new_line must be
-        # a different header, i.e. a structural change.
-        if header is not None:
-            return None
-        old_m = _BQ_CONTROL_RE.match(old_line)
-        new_m = _BQ_CONTROL_RE.match(new_line)
-        if not old_m or not new_m or pending_name is None:
-            return None
-
-        fields: dict[str, float] = {}
-        for key, old_val, new_val in (
-            ("Freq", float(old_m.group(1)), float(new_m.group(1))),
-            ("Q",    float(old_m.group(2)), float(new_m.group(2))),
-            ("Gain", float(old_m.group(3)), float(new_m.group(3))),
-        ):
-            if old_val != new_val:
-                fields[key] = new_val
-        if fields:
-            changed[pending_name] = fields
-        pending_name = None
-
-    return changed
 
 
 def _purge_duplicate_pipewire_confs(bad_dir: Path, log) -> list[str]:
@@ -3735,68 +2552,6 @@ def sync_stream_mix_conf(enabled: bool | None = None) -> bool:
     return False
 
 
-# One-line HeSuVi nodes whose control values can change without the graph
-# changing shape (see generate_hesuvi_conf): the per-channel gain stages
-# (Immersion + speaker level) and the Distance plate reverb's wet mix.
-_HESUVI_GAIN_LINE_RE = re.compile(
-    r'^(\s*\{ type = builtin  name = ((?:gain|lvl)\w+)  label = bq_highshelf'
-    r'  control = \{ Freq = \S+  Q = \S+  Gain = )([-\d.]+)( \} \})$'
-)
-_HESUVI_PLATE_LINE_RE = re.compile(
-    r'^(\s*\{ type = ladspa  name = (plate_[LR])  .*"Dry/wet mix" = )([-\d.]+)( \} \})$'
-)
-_HESUVI_HEADER_LINE_PREFIX = "# HeSuVi 7.1 Virtual Surround  |"
-_DOWNMIX_MIXER_LINE_RE = re.compile(
-    r'^(\s*\{ type = builtin  label = mixer  name = (dmix[LR])  control = \{ )(.*)( \} \})$'
-)
-_MIXER_GAIN_RE = re.compile(r'"Gain (\d+)" = ([-\d.]+)')
-
-
-def diff_hesuvi_controls(old_text: str, new_text: str) -> dict[str, float] | None:
-    """Controls to live-apply to turn the *old_text* HeSuVi chain into *new_text*.
-
-    Returns ``{"gainFC:Gain": 9.0, "plate_L:Dry/wet mix": 0.4, …}`` when the two
-    confs differ only by gain-stage gains, the plate reverb's wet mix and the
-    summary header line — i.e. every change ``pw-cli set-param`` can make on
-    the running chain. Returns ``None`` on any other difference (a node added
-    or removed, as when Distance goes to or from 0, a new boost make-up, an
-    HRIR or target change…), which needs the filter-chain restarted.
-    """
-    old_lines = old_text.splitlines()
-    new_lines = new_text.splitlines()
-    if len(old_lines) != len(new_lines):
-        return None
-    controls: dict[str, float] = {}
-    for old_line, new_line in zip(old_lines, new_lines):
-        if old_line == new_line:
-            continue
-        if old_line.startswith(_HESUVI_HEADER_LINE_PREFIX) and new_line.startswith(_HESUVI_HEADER_LINE_PREFIX):
-            continue
-        old_dm, new_dm = _DOWNMIX_MIXER_LINE_RE.match(old_line), _DOWNMIX_MIXER_LINE_RE.match(new_line)
-        if old_dm and new_dm:
-            if old_dm.group(2) != new_dm.group(2):
-                return None
-            old_g = dict(_MIXER_GAIN_RE.findall(old_dm.group(3)))
-            new_g = dict(_MIXER_GAIN_RE.findall(new_dm.group(3)))
-            if old_g.keys() != new_g.keys():
-                return None
-            for idx, val in new_g.items():
-                if float(val) != float(old_g[idx]):
-                    controls[f"{new_dm.group(2)}:Gain {idx}"] = float(val)
-            continue
-        for regex, control in ((_HESUVI_GAIN_LINE_RE, "Gain"), (_HESUVI_PLATE_LINE_RE, "Dry/wet mix")):
-            old_m, new_m = regex.match(old_line), regex.match(new_line)
-            if old_m and new_m:
-                break
-        else:
-            return None
-        # Everything but the value itself must be the same node, same params.
-        if (old_m.group(1), old_m.group(4)) != (new_m.group(1), new_m.group(4)):
-            return None
-        controls[f"{new_m.group(2)}:{control}"] = float(new_m.group(3))
-    return controls
-
-
 def regenerate_hesuvi_if_changed(live_apply: bool = False) -> bool:
     """Rewrite each HeSuVi chain from its saved JSON and report if anything changed.
 
@@ -3836,36 +2591,6 @@ def regenerate_hesuvi_if_changed(live_apply: bool = False) -> bool:
             continue
         changed = True
     return changed
-
-
-def _live_apply_hesuvi(channel: str, old: str, new: str) -> bool:
-    """Push a value-only HeSuVi change into the running chain, no restart.
-
-    True when every changed control was set on the live node. False when the
-    change is structural (see diff_hesuvi_controls) or the node refused it /
-    is not running — the caller then restarts, which loads the conf just
-    written, so the on-disk conf and the running graph can never stay apart.
-    """
-    controls = diff_hesuvi_controls(old, new)
-    if controls is None:
-        return False
-    if not controls:
-        return True  # only the header line moved (nothing audible changed)
-    from arctis_sound_manager.pw_utils import set_filter_controls
-    # The downmix is its own filter-chain module, with its own node.
-    by_node: dict[str, dict[str, float]] = {}
-    for key, value in controls.items():
-        if key.startswith("dmix"):
-            node = _downmix_input_node(channel)
-        elif key.startswith("lvl"):
-            node = _levels_input_node(channel)
-        else:
-            node = _hesuvi_input_node(channel)
-        by_node.setdefault(node, {})[key] = value
-    ok = all(set_filter_controls(node, ctl) for node, ctl in by_node.items())
-    if ok:
-        _log.info("HeSuVi %s: live-applied %s", channel, controls)
-    return ok
 
 
 def apply_spatial_audio_change() -> bool:
@@ -4117,21 +2842,8 @@ def _spatial_enabled(channel: str) -> bool:
         return True
 
 
-# ── Auto Spatial Audio: source dwell ─────────────────────────────────────────
-# A single watchdog snapshot is not proof of surround content: a Cloudflare
-# challenge page can open an 8-channel audio context for a few seconds while
-# it checks the browser. Acting on that tick moved the whole channel to HeSuVi
-# and back. Require the source to persist before turning spatial on; stereo
-# still releases immediately, as before.
-_AUTO_SPATIAL_ENGAGE_S = 10.0  # 2 watchdog ticks at 5 s
 # per channel: {"on": bool, "since": monotonic timestamp or None}
 _auto_spatial_state: dict[str, dict] = {}
-
-
-def _spatial_now() -> float:
-    """Monotonic clock for the Auto Spatial Audio dwell (patchable in tests)."""
-    import time
-    return time.monotonic()
 
 
 def _auto_spatial_engaged(channel: str, surround_source: bool) -> bool:
@@ -4346,14 +3058,6 @@ def _spatial_eq_target(
     return destination, False
 
 
-_HESUVI_OUTPUT_NAME = "effect_output.virtual-surround-7.1-hesuvi"
-_HESUVI_OUTPUT_NAME_MEDIA = "effect_output.virtual-surround-7.1-hesuvi-media"
-_CHAT_OUTPUT_NAME = "effect_output.sonar-chat-eq"
-_OUTPUT_EQ_OUTPUT_NAME = "effect_output.sonar-output-eq"
-
-_CONF_TARGET_RE = re.compile(r'node\.target\s*=\s*"([^"]*)"')
-
-
 def _node_in_graph(data: list | None, node_name: str) -> bool:
     """True if *node_name* is present in a ``pw-dump`` payload.
 
@@ -4433,16 +3137,6 @@ def _get_configured_external_output() -> str:
 
 _output_fallback_active: str | None = None
 
-# How long the Output channel's last hop tolerates its configured external
-# sink being absent from the graph before falling back to the headset (SD-1).
-# The watchdog ticks every 5 s (see _note_output_fallback's docstring below),
-# so this spans at least two ticks — a single missed enumeration right after
-# boot (a TV still waking from standby, hotplug settling) must not trigger
-# the fallback on its own, only a sink that stays absent across several
-# ticks in a row. Long enough to ride out that startup settling window,
-# short enough that a genuinely unplugged/off display doesn't leave the
-# Output channel silently dead for an uncomfortable amount of time (#246).
-_OUTPUT_FALLBACK_GRACE_S = 10.0
 
 # Monotonic timestamp of the first tick where the configured external sink
 # was found configured-but-absent from the graph, or None while it is
@@ -4676,24 +3370,6 @@ def release_physical_output_links(data: list | None = None) -> int:
     return unlink_last_hop_into(targets, data=data)
 
 
-_MICRO_CAPTURE_NAME = "effect_input.sonar-micro-eq"
-# The processed mic: what the Streamer mode mix taps (the capture node above is its input).
-_MICRO_OUTPUT_NAME = "effect_output.sonar-micro-eq"
-
-
-def _get_micro_input_source_setting() -> str:
-    """Return the configured ``micro_input_source`` general setting.
-
-    Defaults to ``"__auto__"`` (issue #127 behaviour) when the settings file
-    doesn't have the key yet (older config, or a fresh install) or is empty.
-    Lazy-imported to avoid a settings.py <-> sonar_to_pipewire.py import cycle.
-    """
-    from arctis_sound_manager.settings import GeneralSettings
-
-    value = getattr(GeneralSettings.read_from_file(), 'micro_input_source', None)
-    return value or "__auto__"
-
-
 def resolve_micro_input_source() -> str:
     """Return the source ``node.name`` that should feed the Sonar Micro EQ.
 
@@ -4769,289 +3445,10 @@ def ensure_micro_capture_link(data: list | None = None) -> bool:
     return ensure_capture_link(source, _MICRO_CAPTURE_NAME, data=data)
 
 
-def ensure_stream_mix_links(data: list | None = None) -> bool:
-    """Link the five sources into the Streamer mode mix, by explicit port pairs.
-
-    ``effect_input.sonar-stream-mix`` runs ``node.autoconnect = false`` like
-    every other ASM node, so nothing feeds it unless ASM does. Each channel's
-    *monitor* ports (``Arctis_<Ch>`` ``monitor_FL`` …) go to the matching
-    ``playback_AUX<n>`` slot, and the processed mic
-    (``effect_output.sonar-micro-eq``) to ``playback_AUX26``. The monitor sits
-    before the sink's volume/mute and before ChatMix, which is what makes this
-    mix independent of the personal one.
-
-    Only channels the source really has are linked (a 2ch simple-mode Game
-    feeds FL/FR; the rest of its slots stay silent; Aux absent: skipped).
-    Idempotent: correct links are untouched. Teardown is scoped like
-    :func:`~arctis_sound_manager.pw_utils.ensure_capture_link`: only links
-    arriving INTO the stream-mix input that are not wanted are removed; the
-    source side is never touched, since OBS or the clip capture may be reading
-    the very same monitors.
-
-    Returns False when the mix node is absent or a ``pw-link`` failed (so the
-    watchdog retries); a source that is merely not in the graph yet is skipped,
-    not a failure.
-    """
-    from arctis_sound_manager.pw_utils import (
-        _LINK_DENIED, _index_nodes_by_name, _node_ports, _pw_dump, _pw_link,
-        _resolve_unique_node_id, grant_link_permissions,
-    )
-    from arctis_sound_manager.loopback_manager import DEFAULT_SINKS
-    from arctis_sound_manager.stream_mix import STREAM_MIX_INPUT_NODE
-
-    try:
-        if data is None:
-            data = _pw_dump()
-        nodes = _index_nodes_by_name(data)
-        mix_id = _resolve_unique_node_id(nodes, STREAM_MIX_INPUT_NODE, "ensure_stream_mix_links")
-        if mix_id is None:
-            return False
-        in_ports = _node_ports(data, mix_id, "in")
-        if not in_ports:
-            return False
-
-        sinks = {s["channel"]: s["capture_name"] for s in DEFAULT_SINKS}
-        wanted: set[tuple[int, int]] = set()
-        for channel, base, positions in _STREAM_MIX_LAYOUT:
-            if channel == "mic":
-                src_name = _MICRO_OUTPUT_NAME
-            else:
-                src_name = sinks.get(channel, "")
-            src_id = _resolve_unique_node_id(nodes, src_name, "ensure_stream_mix_links") if src_name else None
-            if src_id is None:
-                continue  # absent (Aux off, chain restarting): nothing to link
-            out_ports = _node_ports(data, src_id, "out")
-            if channel == "mic":
-                # The mic is mono, but take whatever single port it exposes
-                # rather than depend on its channel name.
-                if not out_ports:
-                    continue
-                pairs = [(next(iter(out_ports.values())), "AUX26")]
-            else:
-                pairs = [(out_ports[pos], f"AUX{base + i}")
-                         for i, pos in enumerate(positions) if pos in out_ports]
-            for out_port, aux in pairs:
-                if aux in in_ports:
-                    wanted.add((out_port, in_ports[aux]))
-
-        existing: set[tuple[int, int]] = set()
-        stray: list[tuple[int, int]] = []
-        for obj in data:
-            if not obj.get("type", "").endswith("Link"):
-                continue
-            props = obj.get("info", {}).get("props", {})
-            if props.get("link.input.node") != mix_id:
-                continue
-            pair = (props.get("link.output.port"), props.get("link.input.port"))
-            if pair in wanted:
-                existing.add(pair)
-            else:
-                stray.append(pair)
-
-        for out_port, in_port in stray:
-            _pw_link(out_port, in_port, delete=True)
-
-        ok = True
-        created = 0
-        for out_port, in_port in sorted(wanted - existing):
-            r = _pw_link(out_port, in_port)
-            err = (r.stderr or b"").decode(errors="replace").strip()
-            if r.returncode != 0 and _LINK_DENIED in err.lower():
-                if grant_link_permissions(out_port, in_port):
-                    r = _pw_link(out_port, in_port)
-                    err = (r.stderr or b"").decode(errors="replace").strip()
-            if r.returncode == 0:
-                created += 1
-            else:
-                ok = False
-                _log.warning("ensure_stream_mix_links: pw-link %s->%s failed: %s",
-                             out_port, in_port, err)
-        if created:
-            _log.info("ensure_stream_mix_links: %d link(s) created", created)
-        return ok
-    except Exception as exc:
-        _log.warning("ensure_stream_mix_links failed: %s", exc)
-        return False
-
-
 # ── Config generator — HeSuVi 7.1 virtual surround ──────────────────────────
-
-_HESUVI_CHANNELS = ("FL", "FR", "FC", "LFE", "RL", "RR", "SL", "SR")
-
-# Convolver definitions: (name, hrir channel index)
-# Order matches the static config exactly.
-_HESUVI_CONVOLVERS = [
-    ("convFL_L",  0), ("convFL_R",  1),
-    ("convSL_L",  2), ("convSL_R",  3),
-    ("convRL_L",  4), ("convRL_R",  5),
-    ("convFC_L",  6), ("convFR_R",  7),
-    ("convFR_L",  8), ("convSR_R",  9),
-    ("convSR_L", 10), ("convRR_R", 11),
-    ("convRR_L", 12), ("convFC_R", 13),
-    # LFE treated as FC
-    ("convLFE_L", 6), ("convLFE_R", 13),
-]
-
-# copy→convolver feed mapping: gain node → list of convolver inputs
-# (matches the static config link order)
-_HESUVI_COPY_CONV_LINKS = [
-    ("FL",  ["convFL_L",  "convFL_R"]),
-    ("SL",  ["convSL_L",  "convSL_R"]),
-    ("RL",  ["convRL_L",  "convRL_R"]),
-    ("FC",  ["convFC_L"]),
-    ("FR",  ["convFR_R",  "convFR_L"]),
-    ("SR",  ["convSR_R",  "convSR_L"]),
-    ("RR",  ["convRR_R",  "convRR_L"]),
-    ("FC",  ["convFC_R"]),
-    ("LFE", ["convLFE_L", "convLFE_R"]),
-]
-
-# convolver→mixer feed mapping (matches the static config link order)
-_HESUVI_CONV_MIX_LINKS = [
-    ("convFL_L",  "mixL", 1), ("convFL_R",  "mixR", 1),
-    ("convSL_L",  "mixL", 2), ("convSL_R",  "mixR", 2),
-    ("convRL_L",  "mixL", 3), ("convRL_R",  "mixR", 3),
-    ("convFC_L",  "mixL", 4), ("convFC_R",  "mixR", 4),
-    ("convFR_R",  "mixR", 5), ("convFR_L",  "mixL", 5),
-    ("convSR_R",  "mixR", 6), ("convSR_L",  "mixL", 6),
-    ("convRR_R",  "mixR", 7), ("convRR_L",  "mixL", 7),
-    ("convLFE_R", "mixR", 8), ("convLFE_L", "mixL", 8),
-]
-
-
-
-def _downmix_module(channel: str, destination: str,
-                    gains: dict[str, float] | None = None) -> str:
-    """A filter-chain module folding *channel*'s 7.1 into stereo.
-
-    Lives in the channel's HeSuVi conf so it is created, restarted and kept
-    current with the chain it stands in for. ensure_spatial_eq_links sends the
-    EQ here when Spatial Audio is off and the destination is stereo; a
-    multichannel destination gets the 7.1 as it is.
-    """
-    I = "                    "  # noqa: E741 — indentation constant
-    nodes = [f'{I}{{ type = builtin  label = copy  name = dm{ch} }}' for ch in _HESUVI_CHANNELS]
-    links = []
-    for side, sources in _DOWNMIX_GAINS.items():
-        coeffs = []
-        for ch, g in sources:
-            if gains and abs(gains.get(ch, 0.0)) >= 0.05:
-                # Speakers mode: the speaker level scales its fold coefficient.
-                g = round(g * 10 ** (gains[ch] / 20.0), 4)
-            coeffs.append(g)
-        ctl = "  ".join(f'"Gain {i}" = {g}' for i, g in enumerate(coeffs, start=1))
-        nodes.append(f'{I}{{ type = builtin  label = mixer  name = dmix{side}  control = {{ {ctl} }} }}')
-        links += [f'{I}{{ output = "dm{ch}:Out"  input = "dmix{side}:In {i}" }}'
-                  for i, (ch, _) in enumerate(sources, start=1)]
-    inputs = " ".join(f'"dm{ch}:In"' for ch in _HESUVI_CHANNELS)
-    nodes_text = "\n".join(nodes)
-    links_text = "\n".join(links)
-    return f"""\
-  {{ name = libpipewire-module-filter-chain
-    flags = [ nofail ]
-    args = {{
-      node.description = "Stereo downmix ({channel.capitalize()})"
-      media.name       = "Stereo downmix ({channel.capitalize()})"
-      filter.graph = {{
-        nodes = [
-{nodes_text}
-        ]
-        links = [
-{links_text}
-        ]
-        inputs  = [ {inputs} ]
-        outputs = [ "dmixL:Out" "dmixR:Out" ]
-      }}
-      capture.props = {{
-        node.name      = "{_downmix_input_node(channel)}"
-        media.class    = Audio/Sink/Internal
-        audio.channels = 8
-        audio.position = [ FL FR FC LFE RL RR SL SR ]
-      }}
-      playback.props = {{
-        node.name          = "{_downmix_output_node(channel)}"
-        node.target        = "{destination}"
-        target.object      = "{destination}"
-        node.dont-fallback = true
-        node.linger        = true
-        node.autoconnect   = false
-        node.pause-on-idle = false
-        audio.channels     = 2
-        audio.position     = [ FL FR ]
-      }}
-    }}
-  }}
-"""
-
-
-def _levels_module(channel: str, destination: str,
-                   gains: dict[str, float] | None = None) -> str:
-    """An 8ch filter-chain applying the speaker levels to a 7.1 headed for a
-    5.1/7.1 output. Always present in the channel's conf, so a level change is
-    only a value change (set live); _spatial_eq_target routes through it only
-    while some level is not 0 dB, otherwise the EQ links straight out."""
-    I = "                    "  # noqa: E741 — indentation constant
-    gains = gains or {}
-    nodes = [
-        f'{I}{{ type = builtin  name = lvl{ch}  label = bq_highshelf'
-        f'  control = {{ Freq = 10  Q = 0.7071  Gain = {gains.get(ch, 0.0):.1f} }} }}'
-        for ch in _HESUVI_CHANNELS
-    ]
-    inputs = " ".join(f'"lvl{ch}:In"' for ch in _HESUVI_CHANNELS)
-    outputs = " ".join(f'"lvl{ch}:Out"' for ch in _HESUVI_CHANNELS)
-    nodes_text = "\n".join(nodes)
-    return f"""\
-  {{ name = libpipewire-module-filter-chain
-    flags = [ nofail ]
-    args = {{
-      node.description = "Surround levels ({channel.capitalize()})"
-      media.name       = "Surround levels ({channel.capitalize()})"
-      filter.graph = {{
-        nodes = [
-{nodes_text}
-        ]
-        inputs  = [ {inputs} ]
-        outputs = [ {outputs} ]
-      }}
-      capture.props = {{
-        node.name      = "{_levels_input_node(channel)}"
-        media.class    = Audio/Sink/Internal
-        audio.channels = 8
-        audio.position = [ FL FR FC LFE RL RR SL SR ]
-      }}
-      playback.props = {{
-        node.name          = "{_levels_output_node(channel)}"
-        node.target        = "{destination}"
-        target.object      = "{destination}"
-        node.dont-fallback = true
-        node.linger        = true
-        node.autoconnect   = false
-        node.pause-on-idle = false
-        audio.channels     = 8
-        audio.position     = [ FL FR FC LFE RL RR SL SR ]
-      }}
-    }}
-  }}
-"""
 
 
 # ── Config generator — Streamer mode mix ─────────────────────────────────────
-
-_STREAM_MIX_CONF_NAME = "sonar-stream-mix.conf"
-
-# Which AUX slot of the stream-mix input each source feeds, in the order of the
-# source's own channels: Game/Media/Aux are 7.1 (FL FR FC LFE RL RR SL SR),
-# Chat is stereo, the processed Mic is mono. 27 inputs in all, whatever the
-# mode: a 2ch simple-mode channel simply leaves its FC..SR slots unlinked and
-# silent, so the graph never has to be regenerated when the Sonar toggle flips.
-_STREAM_MIX_LAYOUT = (
-    ("game",  0, _HESUVI_CHANNELS),
-    ("chat",  8, ("FL", "FR")),
-    ("media", 10, _HESUVI_CHANNELS),
-    ("aux",   18, _HESUVI_CHANNELS),
-    ("mic",   26, ("MONO",)),
-)
-_STREAM_MIX_INPUTS = 27
 
 
 def generate_stream_mix_conf(output_path: Path | None = None) -> str:

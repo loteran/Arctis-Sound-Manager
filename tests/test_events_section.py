@@ -1,4 +1,4 @@
-"""The Headset page's Events card: which events show, and how they're worded."""
+"""The Settings page's Events card: which events show, and how they're worded."""
 from unittest.mock import MagicMock
 
 import pytest
@@ -124,12 +124,12 @@ def test_clicking_a_tile_opens_its_detail_and_again_closes_it(section):
 
 
 def test_grid_holds_only_visible_tiles_in_order(section):
-    section.update_settings(_settings())          # no mic_status, idle or wear: 3 tiles
+    section.update_settings(_settings())          # no mic_status or wear: 4 tiles (idle is always there)
     grid = section._grid
     placed = [grid.itemAt(i).widget() for i in range(grid.count())]
     rows = section._rows
-    assert placed == [rows['connect'], rows['disconnect'], rows['login']]
-    assert grid.getItemPosition(grid.indexOf(rows['login']))[:2] == (0, 2)
+    assert placed == [rows['connect'], rows['disconnect'], rows['idle'], rows['login']]
+    assert grid.getItemPosition(grid.indexOf(rows['login']))[:2] == (1, 0)
 
 
 def test_a_hidden_tile_closes_its_detail(section):
@@ -139,3 +139,63 @@ def test_a_hidden_tile_closes_its_detail(section):
     section.update_status({'headset': {}})
     assert section._rows['mute'].isHidden()
     assert section._selected is None and section._rows['mute'].detail.isHidden()
+
+
+# ── ASM's own idle release (headset_idle_off_minutes, #180/#445) ──────────────
+
+def test_idle_tile_shown_without_hardware_auto_off(section):
+    section.update_settings(_settings())            # profile has no pm_shutdown
+    row = section._rows['idle']
+    assert not row.isHidden()
+    assert _texts(row) == [('event_idle_asm_off', False)]
+    assert _tile(row) == ('event_tile_idle_never', ())
+
+
+def test_idle_tile_hidden_in_no_headset_mode(section):
+    s = _settings()
+    s['generic_device'] = {}
+    section.update_settings(s)
+    assert section._rows['idle'].isHidden()
+
+
+def test_idle_release_alone_is_worded_on_tile_and_detail(section):
+    section.update_settings(_settings(general={'headset_idle_off_minutes': 15}))
+    row = section._rows['idle']
+    assert row._state[0].startswith('event_idle_title_asm')
+    assert [t.split('[')[0] for t, on in _texts(row) if on] == ['event_idle_asm_releases']
+    title, lines = _tile(row)
+    assert title.startswith('event_tile_idle') and lines[0][0].startswith('event_tile_idle_asm')
+    assert row._dot.text() == '●'
+
+
+def test_idle_release_adds_to_hardware_auto_off(section):
+    section.update_settings(_settings(
+        general={'headset_idle_off_minutes': 30}, device={'pm_shutdown': 30},
+        config={'pm_shutdown': {'type': 'button_group', 'default_value': 30,
+                                'values_mapping': {'30': '30_minutes'}}}))
+    texts = [t.split('[')[0] for t, _ in _texts(section._rows['idle'])]
+    assert texts == ['event_idle_off_headset', 'event_idle_asm_releases']
+
+
+def test_idle_control_is_in_the_idle_detail_and_off_the_settings_page(section):
+    from arctis_sound_manager.settings import GeneralSettings
+    assert 'headset_idle_off_minutes' in ev.EVENT_GENERAL_KEYS
+    config = next(c for c in GeneralSettings.settings_config if c.name == 'headset_idle_off_minutes')
+    assert 0 in config.values_mapping and 60 in config.values_mapping
+    assert any(getattr(p, '_keys', None) == ['headset_idle_off_minutes'] for p in section._panels)
+
+
+def test_settings_page_hosts_the_events_card(monkeypatch):
+    from arctis_sound_manager.gui import device_page, headset_page
+    from arctis_sound_manager.gui.events_section import QEventsSection
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(ev.DbusWrapper, 'request_list_options', MagicMock())
+    monkeypatch.setattr(ev.QEventsSection, '_read_autostart', staticmethod(lambda: True))
+    page = device_page.DevicePage()
+    assert isinstance(page._events, QEventsSection)
+    assert page._events.parentWidget() is not None
+    page.update_settings(_settings())
+    page.update_status({})
+    page.apply_theme()
+    assert not hasattr(headset_page.HeadsetPage, '_events_card')

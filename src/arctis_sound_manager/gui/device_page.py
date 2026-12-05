@@ -39,7 +39,7 @@ from arctis_sound_manager.gui.settings_widget import (
     QSettingsWidget,
     status_key_names,
 )
-from arctis_sound_manager.gui.events_section import EVENT_GENERAL_KEYS
+from arctis_sound_manager.gui.events_section import EVENT_GENERAL_KEYS, QEventsSection
 log = logging.getLogger(__name__)
 
 import arctis_sound_manager.gui.theme as _theme
@@ -154,7 +154,7 @@ def _styled_button(text: str) -> QPushButton:
 # stay in the General group itself.
 _INTERFACE_KEYS = ('systray_show_battery', 'systray_chatmix_osd', 'systray_master_osd', 'systray_icon_color')
 # The redirect-on-(dis)connect, automatic mic switching and startup settings
-# live in the Headset page's Events card (events_section.EVENT_GENERAL_KEYS),
+# live in this page's Events card (events_section.EVENT_GENERAL_KEYS),
 # worded as what happens when; they are left out here.
 # Shown elsewhere, next to what they affect: the Output channel's device on
 # the Output tab and card, the surround profile in Spatial Audio (Sonar), the
@@ -219,6 +219,16 @@ class DevicePage(QWidget):
 
         content_layout.addWidget(SectionTitle(I18n.translate("ui", "general_settings")))
         content_layout.addSpacing(4)
+
+        # What happens automatically, by event (connecting, disconnecting, not
+        # used for a while, …): each with its outcome worded from the current
+        # settings, and its controls behind "Change". Those settings appear
+        # here only — the other cards and the Headset page leave them out.
+        self._events = QEventsSection()
+        events_card = SettingsCard(
+            I18n.translate("ui", "events_title"), self._events, content)
+        content_layout.addWidget(events_card)
+        self._cards.append(events_card)
 
         # Every group is a card, the way the Headset page is laid out: a title,
         # then label/control rows sized to their content. The page used to be
@@ -528,12 +538,14 @@ class DevicePage(QWidget):
         ``option_requires_status`` there and
         ``QSettingsWidget._option_available``.
         """
+        self._events.update_status(status)
         keys = status_key_names(status)
         for widget in self._settings_groups:
             widget.set_available_status_keys(keys)
 
     @Slot(object)
     def update_settings(self, settings: dict):
+        self._events.update_settings(settings)
         for widget in self._settings_groups:
             widget.update_settings(settings)
         # The no-headset mode's devices mean nothing until that mode is on;

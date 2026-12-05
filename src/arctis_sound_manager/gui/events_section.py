@@ -43,6 +43,7 @@ EVENT_GENERAL_KEYS = (
     'redirect_audio_on_connect', 'redirect_audio_on_connect_channel',
     'redirect_audio_on_disconnect', 'redirect_audio_on_disconnect_device',
     'micro_autoswitch', 'micro_alt_source', 'preset_sync_enabled',
+    'headset_idle_off_minutes',
 )
 EVENT_DEVICE_KEYS = ('pm_shutdown', 'auto_off_time_minutes', 'wear_sense')
 
@@ -74,6 +75,19 @@ def _mapped(mapping: dict | None, value: Any) -> str | None:
         except (TypeError, ValueError):
             continue
     return None
+
+
+def _int_or_zero(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _minutes_text(minutes: int) -> str:
+    """"10 minutes", lower-cased and worded like the other duration labels."""
+    label = '1_minute' if minutes == 1 else f'{minutes}_minutes'
+    return I18n.translate('settings_values', label).lower()
 
 
 def _row_qss() -> str:
@@ -385,7 +399,11 @@ class QEventsSection(QWidget):
             'idle': _EventRow(CLOCK_ICON, [panel(
                 'device', 'pm_shutdown', 'auto_off_time_minutes',
                 labels={'pm_shutdown': _t('event_ctl_turn_off_after'),
-                        'auto_off_time_minutes': _t('event_ctl_turn_off_after')})]),
+                        'auto_off_time_minutes': _t('event_ctl_turn_off_after')}),
+                # The software half (#180/#445): works for every headset,
+                # including those whose profile has no hardware auto-off.
+                panel('general', 'headset_idle_off_minutes',
+                      labels={'headset_idle_off_minutes': _t('event_ctl_idle_release')})]),
             'wear': _EventRow(HEADPHONE_ICON, [panel(
                 'device', 'wear_sense', labels={'wear_sense': _t('event_ctl_wear')})]),
             'login': _EventRow(LOGIN_ICON, [autostart_row, panel(
@@ -560,22 +578,37 @@ class QEventsSection(QWidget):
                 _t('event_mute_title'), _t('event_mute_when'), [mic],
                 _t('event_tile_mute'), [short(mic, _t('event_tile_mic_to', mic=alt_name))])
 
-        # Not used for a while: the profile's own auto power-off
+        # Not used for a while: the profile's own auto power-off (when it has
+        # one) and ASM's own idle release (headset_idle_off_minutes). The tile
+        # is there for every real headset: the second one needs no hardware
+        # support, only that ASM stops feeding the device.
         key = next((k for k in ('pm_shutdown', 'auto_off_time_minutes') if k in device), None)
-        rows['idle'].setVisible(key is not None)
-        if key is not None:
-            label = _mapped((config.get(key) or {}).get('values_mapping'), device[key])
-            if not label or label == 'never' or not device[key]:
-                rows['idle'].set_content(_t(f'event_idle_title_never_{who}'), '',
-                                         [(_t(f'event_idle_stays_on_{who}'), False)],
-                                         _t('event_tile_idle_never'), [])
-            else:
-                time = I18n.translate('settings_values', label).lower()
-                rows['idle'].set_content(_t(f'event_idle_title_{who}', time=time),
-                                         _t('event_idle_when'),
-                                         [(_t(f'event_idle_off_{who}'), True)],
-                                         _t('event_tile_idle', time=time),
-                                         [(_t('event_tile_turns_off'), True)])
+        rows['idle'].setVisible(True)
+        asm_minutes = _int_or_zero(general.get('headset_idle_off_minutes', 0))
+        asm_time = _minutes_text(asm_minutes) if asm_minutes > 0 else ''
+        asm_outcome = [(_t('event_idle_asm_releases', time=asm_time), True)] if asm_minutes > 0 else []
+        asm_tile = [(_t('event_tile_idle_asm', time=asm_time), True)] if asm_minutes > 0 else []
+        label = _mapped((config.get(key) or {}).get('values_mapping'), device[key]) if key else None
+        if key is not None and label and label != 'never' and device[key]:
+            time = I18n.translate('settings_values', label).lower()
+            rows['idle'].set_content(_t(f'event_idle_title_{who}', time=time),
+                                     _t('event_idle_when'),
+                                     [(_t(f'event_idle_off_{who}'), True), *asm_outcome],
+                                     _t('event_tile_idle', time=time),
+                                     [(_t('event_tile_turns_off'), True), *asm_tile])
+        elif key is not None:
+            rows['idle'].set_content(_t(f'event_idle_title_never_{who}'), '',
+                                     [(_t(f'event_idle_stays_on_{who}'), False), *asm_outcome],
+                                     _t('event_tile_idle_never'), asm_tile)
+        elif asm_minutes > 0:
+            # No hardware auto-off in this profile: ASM's release is all there is.
+            rows['idle'].set_content(_t('event_idle_title_asm', time=asm_time),
+                                     _t('event_idle_when_asm'), asm_outcome,
+                                     _t('event_tile_idle', time=asm_time), asm_tile)
+        else:
+            rows['idle'].set_content(_t(f'event_idle_title_never_{who}'), '',
+                                     [(_t('event_idle_asm_off'), False)],
+                                     _t('event_tile_idle_never'), [])
 
         # A bud taken out / the headset taken off: wear detection
         rows['wear'].setVisible('wear_sense' in device)

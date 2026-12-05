@@ -291,6 +291,11 @@ class GeneralSettings(JsonSerializable):
     redirect_audio_on_disconnect: bool = False
     redirect_audio_on_disconnect_device: str|None = None
 
+    # Let the daemon restart the filter-chain (then WirePlumber, never
+    # PipeWire itself) when PipeWire stops answering pw-dump for several
+    # watchdog ticks. Rate-limited; see audio_health.AudioHealth.
+    auto_repair_audio: bool = True
+
     # External output device (HDMI, sound card, etc.) shown on home page
     external_output_device: str|None = None
 
@@ -432,13 +437,14 @@ class GeneralSettings(JsonSerializable):
     # so it can suspend and the hardware auto-off timer can engage — see
     # sonar_to_pipewire.release_physical_output_links. 0 disables the feature
     # entirely (the graph behaves exactly as before, #180 stays reopened).
-    # No control of its own in the GUI: it follows the device's own "Auto
-    # Power Off" slider (pm_shutdown) one-for-one — the hardware timer can
-    # only fire once ASM stops feeding the device, so both need to agree on
-    # the same number of minutes, and dbus_service.set_setting keeps them in
-    # sync whenever pm_shutdown changes (see _pm_shutdown_minutes). Editing
-    # this file directly still works, e.g. for a device profile that does
-    # not declare pm_shutdown at all.
+    # Two ways to set it: the device's own "Auto Power Off" slider
+    # (pm_shutdown) drives it one-for-one — the hardware timer can only fire
+    # once ASM stops feeding the device, so both need to agree on the same
+    # number of minutes, and dbus_service.set_setting keeps them in sync
+    # whenever pm_shutdown changes (see _pm_shutdown_minutes) — and the
+    # Headset page's Events card ("Let the headset sleep when nothing plays",
+    # experimental) sets it directly, which is the only way for a profile
+    # that declares no pm_shutdown at all.
     headset_idle_off_minutes: int = 0
 
     clips_enabled: bool = False
@@ -587,6 +593,12 @@ class GeneralSettings(JsonSerializable):
         ConfigSetting('redirect_audio_on_disconnect_device', SettingType.SELECT, None, options_source='pulse_audio_devices', options_mapping={ 'value': 'id', 'label': 'description' }),
         ConfigSetting('external_output_device', SettingType.SELECT, None, options_source='external_audio_devices', options_mapping={ 'value': 'id', 'label': 'description' }),
         ConfigSetting('preferred_device', SettingType.SELECT, None, options_source='connected_arctis_devices', options_mapping={ 'value': 'id', 'label': 'name' }),
+        # Experimental opt-in (#180/#445). The mapping lists every duration a
+        # device's pm_shutdown label can sync into this field (1..90), not just
+        # the few the GUI would suggest: a value outside the mapping is
+        # dropped as out-of-domain when the settings file is read back, which
+        # would silently reset a synced 45 or 75 minutes to "never".
+        ConfigSetting('headset_idle_off_minutes', SettingType.BUTTON_GROUP, 0, values_mapping={0: 'never', 1: '1_minute', 5: '5_minutes', 10: '10_minutes', 15: '15_minutes', 20: '20_minutes', 30: '30_minutes', 45: '45_minutes', 60: '60_minutes', 75: '75_minutes', 90: '90_minutes'}),
         ConfigSetting('usb_transport', SettingType.BUTTON_GROUP, 1, values_mapping={1: 'usb_transport_hidraw', 0: 'usb_transport_libusb'}),
         ConfigSetting('generic_device_mode', SettingType.TOGGLE, False, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }),
         ConfigSetting('generic_output_device', SettingType.SELECT, None, options_source='external_audio_devices', options_mapping={ 'value': 'id', 'label': 'description' }),

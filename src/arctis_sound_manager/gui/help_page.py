@@ -65,6 +65,9 @@ HELP_CONTENT: dict[str, dict] = {
                     "The Home page shows the headset status (Online / Offline / Charging, battery "
                     "level for the headset and the base station's spare battery) and the channel "
                     "mixer.\n\n"
+                    "── Health strip ──\n"
+                    "Right under the status, a row of dots tells you at a glance what is working: PipeWire, Audio effects (the filter-chain), USB (libusb or hidraw) and Headset. Hover a dot for details.\n\n"
+                    "If the sound stops answering, a banner \"Sound is not responding\" appears with a \"Repair\" button: it restarts the audio effects service, then WirePlumber if needed — never PipeWire itself. ASM also does this on its own after a few failed checks (see Troubleshooting). A line may also mention settings ASM found inconsistent at startup and cleared (for example a fallback output set to the headset itself).\n\n"
                     "── Profiles bar ──\n"
                     "Click a profile chip to instantly restore all saved settings. "
                     "Use \"＋ Save current settings\" to create a new profile. "
@@ -376,7 +379,7 @@ HELP_CONTENT: dict[str, dict] = {
             {
                 "heading": "Events",
                 "body": (
-                    "The Events card on the Headset page gathers what happens automatically: when the headset "
+                    "The Events card on the Settings page gathers what happens automatically: when the headset "
                     "connects or disconnects, when its mic is muted, when it hasn't been used for a while, when "
                     "you take it off, and when you log in.\n\n"
                     "Each event is a tile. The dot is filled when something happens, and the tile says what in a "
@@ -384,7 +387,8 @@ HELP_CONTENT: dict[str, dict] = {
                     "open it under the grid: what counts as the event, every outcome in full, and the settings "
                     "that change it — moving the sound and to where, switching the microphone, the sleep timer, "
                     "wear detection, starting ASM and downloading new Sonar presets at login. Click it again to "
-                    "close it. Events your headset can't report (mute, wear detection) are not shown."
+                    "close it. Events your headset can't report (mute, wear detection) are not shown. "
+                    "The \"not used\" tile also has an experimental option, \"Let the headset sleep when nothing plays\": after the number of minutes you choose without any sound, ASM releases the audio so the headset's own automatic power-off can engage. Off by default."
                 ),
             },
             {
@@ -524,7 +528,7 @@ HELP_CONTENT: dict[str, dict] = {
                     "The Settings page holds ASM's own options, in cards. The headset's own "
                     "settings (sidetone, sleep timer, LEDs…) are on the Headset page.\n\n"
                     "Moving the sound when the headset connects or disconnects is set in the "
-                    "Events card of the Headset page.\n\n"
+                    "Events card of the Settings page.\n\n"
                     "── General settings ──\n"
                     "• Launch at startup — enables/disables the system tray autostart via systemd. "
                     "When enabled, the tray icon appears automatically after login.\n"
@@ -664,7 +668,25 @@ HELP_CONTENT: dict[str, dict] = {
                     "  \"Re-enable EQ\" on the banner: ASM restores the EQ configs and restarts\n"
                     "  the filter-chain. If it still crashes, safe mode re-arms automatically.\n"
                     "• ASM also clears safe mode on its own after an ASM/PipeWire version\n"
-                    "  change, so most users never need the button."
+                    "  change, so most users never need the button.\n\n"
+                    "Sound stops / \"Sound is not responding\" on the Home page:\n"
+                    "• When PipeWire stops answering, ASM restarts the audio effects service (filter-chain) after a\n"
+                    "  few failed checks, then WirePlumber if needed — never PipeWire itself. It acts at most twice an\n"
+                    "  hour, with a 10-minute pause between attempts. Turn this off with auto_repair_audio in the\n"
+                    "  settings file (on by default).\n"
+                    "• To do it yourself, click \"Repair\" on the Home page banner, or restart filter-chain / WirePlumber:\n"
+                    "  systemctl --user restart filter-chain.service wireplumber.service\n"
+                    "• Connecting, disconnecting, battery swaps and output changes are handled one at a time, so they\n"
+                    "  can no longer hang the sound server.\n"
+                    "• At startup ASM clears inconsistent settings (e.g. a fallback output set to the headset itself);\n"
+                    "  it notes them on the Home page, in the log and in bug reports.\n\n"
+                    "Report a problem now (tray → Maintenance):\n"
+                    "• Use it WHILE the problem is happening: it captures what is playing right now and the recent\n"
+                    "  routing log, so the report shows the actual state.\n\n"
+                    "Help map your headset (tray → Maintenance → \"Help map your headset…\"):\n"
+                    "• A guided probe for headsets ASM does not fully know yet. Turn the headset on, close any other\n"
+                    "  program holding it (HeadsetControl, OpenRGB…), run the probe, then copy the result into GitHub\n"
+                    "  issue #331."
                 ),
             },
         ],
@@ -702,6 +724,9 @@ HELP_CONTENT: dict[str, dict] = {
                     "La page Accueil affiche le statut du casque (En ligne / Hors ligne / En "
                     "charge, niveau de batterie du casque et de la batterie de rechange de la "
                     "base) ainsi que le mixeur des canaux.\n\n"
+                    "── Bandeau de santé ──\n"
+                    "Juste sous le statut, une rangée de points indique d'un coup d'œil ce qui fonctionne : PipeWire, Effets audio (la filter-chain), USB (libusb ou hidraw) et Casque. Survolez un point pour le détail.\n\n"
+                    "Si le son ne répond plus, une bannière « Le son ne répond pas » apparaît avec un bouton « Réparer » : il redémarre le service d'effets audio, puis WirePlumber si nécessaire — jamais PipeWire lui-même. ASM le fait aussi tout seul après quelques vérifications échouées (voir Dépannage). Une ligne peut aussi signaler des réglages jugés incohérents au démarrage et effacés (par exemple une sortie de repli réglée sur le casque lui-même).\n\n"
                     "── Barre de profils ──\n"
                     "Cliquez sur un chip de profil pour restaurer instantanément tous vos réglages. "
                     "Utilisez \"＋ Save current settings\" pour créer un nouveau profil. "
@@ -1029,7 +1054,7 @@ HELP_CONTENT: dict[str, dict] = {
             {
                 "heading": "Événements",
                 "body": (
-                    "La carte Événements de la page Casque regroupe ce qui se passe tout seul : quand le casque "
+                    "La carte Événements de la page Paramètres regroupe ce qui se passe tout seul : quand le casque "
                     "se connecte ou se déconnecte, quand son micro est coupé, quand il n'a pas servi depuis un "
                     "moment, quand vous l'enlevez, et quand vous ouvrez votre session.\n\n"
                     "Chaque événement est une tuile. Le point est plein quand quelque chose se passe, et la tuile "
@@ -1038,7 +1063,8 @@ HELP_CONTENT: dict[str, dict] = {
                     "et les réglages qui le changent — déplacer le son et vers où, changer de micro, la mise en "
                     "veille, la détection du port, le lancement d'ASM et le téléchargement des nouveaux presets "
                     "Sonar à l'ouverture de session. Un second clic la referme. Les événements que votre casque ne "
-                    "signale pas (micro coupé, détection du port) ne sont pas affichés."
+                    "signale pas (micro coupé, détection du port) ne sont pas affichés. "
+                    "La tuile « pas utilisé » propose aussi une option expérimentale, « Laisser le casque s'endormir quand rien ne joue » : après le nombre de minutes choisi sans aucun son, ASM libère l'audio pour que l'extinction automatique du casque puisse se déclencher. Désactivée par défaut."
                 ),
             },
             {
@@ -1179,7 +1205,7 @@ HELP_CONTENT: dict[str, dict] = {
                     "La page Paramètres regroupe les options d'ASM, en cartes. Les réglages du "
                     "casque lui-même (sidetone, mise en veille, LED…) sont sur la page Casque.\n\n"
                     "Le déplacement du son à la connexion et à la déconnexion du casque se règle "
-                    "dans la carte Événements de la page Casque.\n\n"
+                    "dans la carte Événements de la page Paramètres.\n\n"
                     "── Paramètres généraux ──\n"
                     "• Lancer au démarrage — active/désactive le démarrage automatique du tray "
                     "via systemd. Quand activé, l'icône apparaît automatiquement après connexion.\n"
@@ -1325,7 +1351,26 @@ HELP_CONTENT: dict[str, dict] = {
                     "  le mode sans échec se réarme automatiquement.\n"
                     "• ASM désarme aussi le mode sans échec tout seul après un changement de\n"
                     "  version ASM/PipeWire, donc la plupart des utilisateurs n'ont jamais\n"
-                    "  besoin du bouton."
+                    "  besoin du bouton.\n\n"
+                    "Le son s'arrête / « Le son ne répond pas » sur la page Accueil :\n"
+                    "• Quand PipeWire ne répond plus, ASM redémarre le service d'effets audio (filter-chain) après\n"
+                    "  quelques vérifications échouées, puis WirePlumber si besoin — jamais PipeWire lui-même. Il agit\n"
+                    "  au plus deux fois par heure, avec 10 minutes de pause entre deux essais. Désactivable avec\n"
+                    "  auto_repair_audio dans le fichier de réglages (activé par défaut).\n"
+                    "• Pour le faire vous-même, cliquez sur « Réparer » dans la bannière de l'Accueil, ou redémarrez\n"
+                    "  filter-chain / WirePlumber :\n"
+                    "  systemctl --user restart filter-chain.service wireplumber.service\n"
+                    "• Connexion, déconnexion, changement de batterie et de sortie sont traités un par un : ils ne\n"
+                    "  peuvent plus bloquer le serveur de son.\n"
+                    "• Au démarrage, ASM efface les réglages incohérents (ex. sortie de repli = le casque lui-même) et\n"
+                    "  les signale sur l'Accueil, dans le journal et dans les rapports de bug.\n\n"
+                    "Signaler un problème maintenant (tray → Maintenance) :\n"
+                    "• À utiliser PENDANT que le problème se produit : il capture ce qui joue à cet instant et le\n"
+                    "  journal de routage récent, pour que le rapport montre l'état réel.\n\n"
+                    "Aider à cartographier votre casque (tray → Maintenance → « Help map your headset… ») :\n"
+                    "• Une sonde guidée pour les casques qu'ASM ne connaît pas encore bien. Allumez le casque, fermez\n"
+                    "  tout autre programme qui l'occupe (HeadsetControl, OpenRGB…), lancez la sonde, puis copiez le\n"
+                    "  résultat dans l'issue GitHub #331."
                 ),
             },
         ],
@@ -1364,6 +1409,9 @@ HELP_CONTENT: dict[str, dict] = {
                     "La página de Inicio muestra el estado del auricular (En línea / Sin conexión "
                     "/ Cargando, nivel de batería del auricular y de la batería de repuesto de la "
                     "base) y el mezclador de canales.\n\n"
+                    "── Barra de estado ──\n"
+                    "Justo bajo el estado, una fila de puntos muestra de un vistazo qué funciona: PipeWire, Efectos de audio (la filter-chain), USB (libusb o hidraw) y Auriculares. Pasa el ratón por un punto para ver el detalle.\n\n"
+                    "Si el sonido deja de responder, aparece un aviso «El sonido no responde» con un botón «Reparar»: reinicia el servicio de efectos de audio y, si hace falta, WirePlumber — nunca PipeWire. ASM también lo hace solo tras unas comprobaciones fallidas (ver Solución de problemas). Una línea también puede indicar ajustes que ASM consideró incoherentes al arrancar y borró (por ejemplo, una salida de reserva configurada como los propios auriculares).\n\n"
                     "── Barra de perfiles ──\n"
                     "Haz clic en un chip de perfil para restaurar al instante toda tu configuración. "
                     "Usa \"＋ Save current settings\" para crear un nuevo perfil. "
@@ -1678,7 +1726,7 @@ HELP_CONTENT: dict[str, dict] = {
             {
                 "heading": "Eventos",
                 "body": (
-                    "La tarjeta Eventos de la página Auriculares reúne lo que ocurre automáticamente: cuando los "
+                    "La tarjeta Eventos de la página de Ajustes reúne lo que ocurre automáticamente: cuando los "
                     "auriculares se conectan o desconectan, cuando se silencia su micrófono, cuando llevan un rato "
                     "sin usarse, cuando te los quitas y cuando inicias sesión.\n\n"
                     "Cada evento es una ficha. El punto está relleno cuando ocurre algo, y la ficha lo resume en "
@@ -1686,7 +1734,8 @@ HELP_CONTENT: dict[str, dict] = {
                     "abrirla bajo la cuadrícula: qué cuenta como el evento, cada efecto completo y los ajustes que "
                     "lo cambian — mover el sonido y adónde, cambiar de micrófono, la suspensión, la detección de "
                     "uso, iniciar ASM y descargar nuevos presets de Sonar al iniciar sesión. Otro clic la cierra. "
-                    "Los eventos que tus auriculares no informan (silencio, detección de uso) no se muestran."
+                    "Los eventos que tus auriculares no informan (silencio, detección de uso) no se muestran. "
+                    "La ficha «sin usar» tiene además una opción experimental, «Dejar que los auriculares se duerman cuando no suena nada»: tras los minutos que elijas sin ningún sonido, ASM libera el audio para que el apagado automático de los auriculares pueda activarse. Desactivada por defecto."
                 ),
             },
             {
@@ -1826,7 +1875,7 @@ HELP_CONTENT: dict[str, dict] = {
                     "de los propios auriculares (sidetone, suspensión, LEDs…) están en la "
                     "página Auriculares.\n\n"
                     "Mover el sonido al conectar o desconectar los auriculares se ajusta en la "
-                    "tarjeta Eventos de la página Auriculares.\n\n"
+                    "tarjeta Eventos de la página de Ajustes.\n\n"
                     "── Ajustes generales ──\n"
                     "• Iniciar al arranque — activa/desactiva el inicio automático del tray "
                     "mediante systemd. Cuando está activado, el icono aparece tras iniciar sesión.\n"
@@ -1959,7 +2008,25 @@ HELP_CONTENT: dict[str, dict] = {
                     "El icono de bandeja no aparece al inicio:\n"
                     "• Activa \"Iniciar al arranque\" en Ajustes, o comprueba:\n"
                     "  systemd: systemctl --user status arctis-gui.service\n"
-                    "  dinit:   comprueba ~/.config/autostart/arctis-gui-autostart.desktop"
+                    "  dinit:   comprueba ~/.config/autostart/arctis-gui-autostart.desktop\n\n"
+                    "El sonido se detiene / «El sonido no responde» en Inicio:\n"
+                    "• Cuando PipeWire deja de responder, ASM reinicia el servicio de efectos de audio (filter-chain)\n"
+                    "  tras unas comprobaciones fallidas y, si hace falta, WirePlumber — nunca PipeWire. Actúa como\n"
+                    "  máximo dos veces por hora, con 10 minutos de pausa entre intentos. Se desactiva con\n"
+                    "  auto_repair_audio en el archivo de ajustes (activado por defecto).\n"
+                    "• Para hacerlo tú, pulsa «Reparar» en el aviso de Inicio, o reinicia filter-chain / WirePlumber:\n"
+                    "  systemctl --user restart filter-chain.service wireplumber.service\n"
+                    "• Conectar, desconectar, cambiar la batería o la salida se procesa de uno en uno, así que ya no\n"
+                    "  pueden bloquear el servidor de sonido.\n"
+                    "• Al arrancar, ASM borra los ajustes incoherentes (p. ej. salida de reserva = los propios auriculares)\n"
+                    "  y lo anota en Inicio, en el registro y en los informes de error.\n\n"
+                    "Informar de un problema ahora (bandeja → Mantenimiento):\n"
+                    "• Úsalo MIENTRAS ocurre el problema: captura lo que suena en ese momento y el registro de\n"
+                    "  enrutado reciente, para que el informe muestre el estado real.\n\n"
+                    "Ayuda a mapear tus auriculares (bandeja → Mantenimiento → «Help map your headset…»):\n"
+                    "• Una sonda guiada para auriculares que ASM aún no conoce bien. Enciéndelos, cierra cualquier otro\n"
+                    "  programa que los use (HeadsetControl, OpenRGB…), ejecuta la sonda y copia el resultado en la\n"
+                    "  issue #331 de GitHub."
                 ),
             },
         ],
@@ -1998,6 +2065,9 @@ HELP_CONTENT: dict[str, dict] = {
                         "Sidan Hem visar headsetets status (Online / Offline / Laddar, "
                         "batterinivå för headsetet och basstationens reservbatteri) och "
                         "kanalmixern.\n\n"
+                        "── Hälsofält ──\n"
+                        "Strax under statusen visar en rad prickar direkt vad som fungerar: PipeWire, Ljudeffekter (filter-chain), USB (libusb eller hidraw) och Headset. Håll muspekaren över en prick för detaljer.\n\n"
+                        "Om ljudet slutar svara visas en banderoll ”Ljudet svarar inte” med knappen ”Reparera”: den startar om ljudeffekttjänsten och därefter WirePlumber vid behov — aldrig PipeWire självt. ASM gör det också på egen hand efter några misslyckade kontroller (se Felsökning). En rad kan också nämna inställningar som ASM fann motstridiga vid start och rensade (till exempel en reservutgång inställd på själva headsetet).\n\n"
                         "── Profilfältet ──\n"
                         "Klicka på en profil för att direkt återställa alla sparade inställningar. "
                         "Använd ”＋ Spara aktuella inställningar” för att skapa en ny profil. "
@@ -2324,7 +2394,7 @@ HELP_CONTENT: dict[str, dict] = {
                 {
                     "heading": "Händelser",
                     "body": (
-                        "Kortet Händelser på sidan Headset samlar det som sker automatiskt: när headsetet ansluts "
+                        "Kortet Händelser på sidan Inställningar samlar det som sker automatiskt: när headsetet ansluts "
                         "eller kopplas från, när mikrofonen stängs av, när det inte har använts på ett tag, när du "
                         "tar av det och när du loggar in.\n\n"
                         "Varje händelse är en ruta. Punkten är ifylld när något händer, och rutan säger vad med några "
@@ -2332,7 +2402,8 @@ HELP_CONTENT: dict[str, dict] = {
                         "öppna den under rutnätet: vad som räknas som händelsen, varje följd i sin helhet och "
                         "inställningarna som ändrar den — flytta ljudet och vart, byta mikrofon, viloläget, "
                         "bärsensorn, starta ASM och hämta nya Sonar-förinställningar vid inloggning. Klicka igen för "
-                        "att stänga den. Händelser som ditt headset inte rapporterar (mikrofon av, bärsensor) visas inte."
+                        "att stänga den. Händelser som ditt headset inte rapporterar (mikrofon av, bärsensor) visas inte. "
+                        "Rutan ”används inte” har också ett experimentellt alternativ, ”Låt headsetet somna när inget spelas”: efter det antal minuter du väljer utan något ljud släpper ASM ljudet så att headsetets egen automatiska avstängning kan slå till. Av som standard."
                     ),
                 },
                 {
@@ -2476,7 +2547,7 @@ HELP_CONTENT: dict[str, dict] = {
                         "egna inställningar (medhörning, automatisk avstängning, LED…) finns på "
                         "sidan Headset.\n\n"
                         "Att flytta ljudet när headsetet ansluts eller kopplas från ställs in i "
-                        "kortet Händelser på sidan Headset.\n\n"
+                        "kortet Händelser på sidan Inställningar.\n\n"
                         "── Allmänna inställningar ──\n"
                         "• Starta vid inloggning — slår på/av autostart av systemfältet via "
                         "systemd. När det är på visas ikonen i systemfältet automatiskt efter "
@@ -2625,7 +2696,26 @@ HELP_CONTENT: dict[str, dict] = {
                         "  klicka på ”Aktivera EQ igen” på banderollen: ASM återställer EQ:n och\n"
                         "  startar om filter-chain. Kraschar den igen slås felsäkert läge på igen.\n"
                         "• ASM stänger också av felsäkert läge av sig självt efter ett byte av\n"
-                        "  ASM- eller PipeWire-version, så de flesta behöver aldrig knappen."
+                        "  ASM- eller PipeWire-version, så de flesta behöver aldrig knappen.\n\n"
+                        "Ljudet försvinner / ”Ljudet svarar inte” på sidan Hem:\n"
+                        "• När PipeWire slutar svara startar ASM om ljudeffekttjänsten (filter-chain) efter några\n"
+                        "  misslyckade kontroller, därefter WirePlumber vid behov — aldrig PipeWire självt. Den agerar högst\n"
+                        "  två gånger i timmen, med 10 minuters paus mellan försöken. Stäng av med auto_repair_audio i\n"
+                        "  inställningsfilen (på som standard).\n"
+                        "• Vill du göra det själv, klicka på ”Reparera” i banderollen på Hem, eller starta om\n"
+                        "  filter-chain / WirePlumber:\n"
+                        "  systemctl --user restart filter-chain.service wireplumber.service\n"
+                        "• Anslutning, frånkoppling, batteribyte och byte av utgång hanteras en i taget, så de kan inte\n"
+                        "  längre hänga ljudservern.\n"
+                        "• Vid start rensar ASM motstridiga inställningar (t.ex. reservutgång = själva headsetet) och\n"
+                        "  noterar det på Hem, i loggen och i felrapporter.\n\n"
+                        "Rapportera ett problem nu (systemfältet → Underhåll):\n"
+                        "• Använd det MEDAN problemet pågår: det fångar vad som spelas just nu och den senaste\n"
+                        "  routingloggen, så att rapporten visar det verkliga läget.\n\n"
+                        "Hjälp till att kartlägga ditt headset (systemfältet → Underhåll → ”Help map your headset…”):\n"
+                        "• En guidad sondering för headset som ASM ännu inte känner till helt. Slå på headsetet, stäng\n"
+                        "  alla andra program som använder det (HeadsetControl, OpenRGB…), kör sonderingen och kopiera\n"
+                        "  resultatet till GitHub-ärende #331."
                     ),
                 },
             ],

@@ -208,17 +208,6 @@ class HeadsetPage(QWidget):
         card_layout.addWidget(chatmix)
         layout.addSpacing(16)
 
-        # What happens automatically, by event (connecting, disconnecting, not
-        # used for a while, …): each with its outcome worded from the current
-        # settings, and its controls behind "Change". Those settings appear
-        # here only — the cards below and the Settings page leave them out.
-        from arctis_sound_manager.gui.events_section import QEventsSection
-        self._events = QEventsSection()
-        self._events_card = SettingsCard(
-            I18n.translate("ui", "events_title"), self._events, content)
-        # Added at the bottom of the page (below), under the settings people
-        # change more often: these are set once and rarely revisited.
-
         # ── The headset's own settings ────────────────────────────────────────
         # Sidetone, mic volume, the volume limiter, auto power-off… everything
         # the device profile declares, one card per section of the profile.
@@ -262,8 +251,6 @@ class HeadsetPage(QWidget):
         layout.addLayout(self._cards_layout)
         self._setting_cards: list[SettingsCard] = []
         self._card_groups: list[tuple[str | None, tuple[str, ...]]] = []
-        layout.addSpacing(8)
-        layout.addWidget(self._events_card)
         layout.addStretch(1)
 
         scroll.setWidget(content)
@@ -305,7 +292,6 @@ class HeadsetPage(QWidget):
         self._status_tiles.apply_theme()
         self._anc_section.apply_theme()
         self._balance_widget.apply_theme()
-        self._events_card.apply_theme()
         for card in self._setting_cards:
             card.apply_theme()
 
@@ -369,7 +355,6 @@ class HeadsetPage(QWidget):
             status = {}      # no headset: no power or battery tiles
         self._status_tiles.update_status(status)
         self._anc_widget.update_status(status)
-        self._events.update_status(status)
         keys = status_key_names(status)
         for card in self._setting_cards:
             card.body.set_available_status_keys(keys)
@@ -432,7 +417,6 @@ class HeadsetPage(QWidget):
             isinstance(configs.get(k), dict) and not configs[k].get('hidden')
             for k in _TRANSPARENCY_LEVEL_KEYS)
         self._anc_widget.set_level_row_fallback(not visible_transparency)
-        self._events.update_settings(settings)
         values = settings.get('device') or {}
         if 'noise_cancelling' in values:
             self._anc_widget.apply_saved_mode(values['noise_cancelling'])
@@ -446,7 +430,7 @@ class HeadsetPage(QWidget):
             if config.get('hidden') or not config.get('type'):
                 continue
             if name in EVENT_DEVICE_KEYS:
-                continue                # shown in the Events card instead
+                continue                # shown in the Events card (Settings page) instead
             if name in _ANC_CARD_KEYS:
                 continue                # shown in the noise cancelling card
             groups.setdefault(section, []).append(name)

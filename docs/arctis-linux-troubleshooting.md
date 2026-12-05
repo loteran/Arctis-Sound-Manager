@@ -72,6 +72,25 @@ against the exact Qt installed, so this is almost always a partial upgrade:
 - Remove any PySide6 installed with `pip` in `~/.local`, which shadows the
   distribution's matching one.
 
+## Sound stops, or "Sound is not responding"
+
+If PipeWire stops answering, the Home page shows a "Sound is not responding"
+banner. After a few failed checks ASM repairs this by itself: it restarts the
+audio effects service (filter-chain), then WirePlumber if needed — never
+PipeWire itself — at most twice an hour with a 10-minute pause between
+attempts. The `auto_repair_audio` setting (on by default, in the settings file)
+turns this off. To do it by hand, click **Repair** on the banner, or run
+`systemctl --user restart filter-chain.service wireplumber.service`.
+
+## Report a problem now
+
+In the tray menu, **Maintenance → Report a problem now** captures what is
+playing right now and the recent routing log. Use it *while* the problem is
+happening, then attach the result to your GitHub issue. If your headset is only
+partly supported, **Maintenance → Help map your headset…** runs a guided probe
+(turn the headset on, close other programs holding it such as HeadsetControl or
+OpenRGB) whose result you can paste into issue #331.
+
 ## Reporting a bug
 
 Open ASM → **Help** → **Report a bug**. It gathers the diagnostic that almost

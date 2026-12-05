@@ -39,10 +39,19 @@ something provides it.
   settings, the Nova Pro Wired's line out and stream mix, the mic volume of the
   Arctis 7 and Arctis 1 Wireless families, the GameBuds' audio source and touch-gesture remapping (the 4 gestures GG offers), spoken over the headset's own USB protocol. On the Elite, Omni and Nova Pro Wireless, ASM takes the settings
   the base reports at start, so a change made on the base or in GG is kept.
-- **Events** — what happens on its own, one tile per event: the headset
+- **Events** (Settings page) — what happens on its own, one tile per event: the headset
   connecting or disconnecting, its mic muted, left unused, taken off, and you
   logging in. Each tile says what it does in a few words; click it to change
   where the sound goes, which microphone takes over, the sleep timer and the rest.
+- **Health strip and automatic repair** — dots for PipeWire, audio effects,
+  USB and the headset; if the sound stops answering, ASM restarts the audio
+  effects service (then WirePlumber, never PipeWire) by itself, and the Home
+  page has a "Repair" button. Inconsistent settings are cleared at startup, and
+  audio actions run one at a time so the sound server can't be hung.
+- **Let the headset sleep when nothing plays** (experimental) — ASM releases the
+  audio after N minutes of silence so the headset's own auto-off can engage.
+- **Report a problem now / Help map your headset** — tray → Maintenance: capture
+  what is playing while a problem happens, or run a guided probe of your headset.
 - **The base station's OLED screen** — the EQ of what is playing, the
   now-playing track, and screen-off while you are away.
 - **Game / Chat / Media / Aux / Output channels** as real PipeWire devices, with

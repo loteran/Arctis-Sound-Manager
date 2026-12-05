@@ -7,9 +7,12 @@ import logging
 import shutil
 import subprocess
 import threading
+import functools
 import time
 
 import pulsectl
+
+from arctis_sound_manager.audio_actions import AudioActionTimeout, get_queue
 
 from arctis_sound_manager.constants import (PULSE_AUX_NODE_NAME,
                                             PULSE_CHAT_NODE_NAME,
@@ -35,6 +38,28 @@ MIX_STREAM_NAMES = {
     'media': f'{PULSE_MEDIA_NODE_NAME}_sink_out',
     'aux': f'{PULSE_AUX_NODE_NAME}_sink_out',
 }
+
+
+def _queued(default=None, timeout: float = 10.0):
+    """Run a PulseAudioManager method on the shared audio-action queue.
+
+    ``pulsectl`` is not thread-safe and the manager is called from the USB
+    thread, timers and executors (#349, #445), so every method touching
+    ``self.pulse`` goes through the one worker thread. Re-entrant calls from
+    inside a queued job run inline. When PipeWire is wedged the call times out:
+    log it and hand back *default* so the daemon carries on.
+    """
+    def wrap(fn):
+        @functools.wraps(fn)
+        def inner(self, *args, **kwargs):
+            try:
+                return get_queue().run(fn, self, *args, timeout=timeout, **kwargs)
+            except AudioActionTimeout as exc:
+                logging.getLogger('PulseAudioManager').warning(
+                    'Audio server unresponsive, %s skipped: %s', fn.__name__, exc)
+                return default
+        return inner
+    return wrap
 
 
 def _mix_streams(pulse) -> dict[str, list]:
@@ -160,6 +185,7 @@ class PulseAudioManager:
             'Is pipewire-pulse / pulseaudio running for this user?'
         )
 
+    @_queued(None)
     def _reconnect(self):
         try:
             self.pulse.disconnect()
@@ -167,6 +193,7 @@ class PulseAudioManager:
             pass
         self.pulse = self._connect_with_retry()
 
+    @_queued([], timeout=60)
     def sink_list_wrapper(self) -> list[TypedPulseSinkInfo]:
         max_attempts = 15
 
@@ -268,14 +295,8 @@ class PulseAudioManager:
         'effect_input.virtual-surround-7.1-hesuvi',
     )
 
-    # One redirect at a time (#445). A battery swap sends the headset off and
-    # back on within seconds: the delayed offline redirect and the power-on
-    # redirect then ran in two threads at once, each issuing default_set +
-    # pw-metadata + a burst of sink_input_move against the same graph, and
-    # PipeWire hung on that. Serialised, the later one simply wins. Class
-    # level, so an instance built without __init__ (tests) still has it.
-    _redirect_lock = threading.RLock()
-
+    # Redirects used to be serialised by a class lock (#445); every pulse call
+    # now goes through the audio-action queue, which serialises them all.
     _REDIRECT_MAX_ATTEMPTS = 5
     _REDIRECT_RETRY_DELAY_S = 0.4
 
@@ -312,11 +333,8 @@ class PulseAudioManager:
         # is how every other consumer of this file matches them.
         return pinned in current_name
 
+    @_queued(timeout=60.0)
     def redirect_audio(self, output_sink_node_name: str) -> None:
-        with self._redirect_lock:
-            self._redirect_audio_locked(output_sink_node_name)
-
-    def _redirect_audio_locked(self, output_sink_node_name: str) -> None:
         self.logger.info(f'Redirecting audio to {output_sink_node_name}...')
 
         sinks: list[TypedPulseSinkInfo] = []
@@ -401,6 +419,7 @@ class PulseAudioManager:
         except Exception as e:
             self.logger.warning(f'Could not enumerate streams for migration: {e!r}')
     
+    @_queued(None)
     def get_default_device(self) -> TypedPulseSinkInfo|None:
         try:
             server_info = self.pulse.server_info()
@@ -415,6 +434,7 @@ class PulseAudioManager:
 
         return sink
 
+    @_queued(None, timeout=30)
     def get_physical_source(self, vendor_id: int = STEELSERIES_VENDOR_ID, product_id: int | list[int] | None = None) -> 'pulsectl.PulseSourceInfo | None':
         """Return the first physical ALSA source (microphone) matching the given device IDs."""
         retry_attempts = 15
@@ -441,6 +461,7 @@ class PulseAudioManager:
                     and s.proplist.get('device.class', '') != 'monitor']
         return physical[0] if physical else None
 
+    @_queued(False)
     def has_source(self, node_name: str) -> bool:
         """Whether a source with ``node.name`` *node_name* is in the graph.
 
@@ -455,6 +476,7 @@ class PulseAudioManager:
             self.logger.warning("has_source(%s) failed: %r", node_name, e)
             return False
 
+    @_queued(None)
     def set_default_source(self, name: str) -> None:
         """Set the default PipeWire/PulseAudio source by node name."""
         try:
@@ -463,6 +485,7 @@ class PulseAudioManager:
         except Exception as e:
             self.logger.warning("Failed to set default source to %s: %r", name, e)
 
+    @_queued(False)
     def set_sink_volume_by_node(self, node_name: str, pct: int) -> bool:
         """Set the volume of the sink whose ``node.name`` is *node_name*.
 
@@ -510,6 +533,7 @@ class PulseAudioManager:
         except Exception:  # noqa: BLE001
             return ['game']
 
+    @_queued(None)
     def set_mix(self, media_mix: int, chat_mix: int):
         if media_mix > 100:
             media_mix = 100

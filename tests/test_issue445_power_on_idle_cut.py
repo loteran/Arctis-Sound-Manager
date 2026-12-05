@@ -92,16 +92,21 @@ def test_observation_only_mode_never_relinks(monkeypatch):
 
 
 def test_redirects_never_overlap():
+    """Two redirects from two threads reach the server one at a time: every
+    pulse call goes through the audio-action queue."""
     pam = PulseAudioManager.__new__(PulseAudioManager)
+    pam.logger = MagicMock()
+    pam._REDIRECT_MAX_ATTEMPTS = 1
     inside, overlap = [0], []
 
-    def body(_name):
+    def body():
         inside[0] += 1
         overlap.append(inside[0])
         threading.Event().wait(0.05)
         inside[0] -= 1
+        return []  # no sink found: the redirect ends right after listing
 
-    pam._redirect_audio_locked = body
+    pam.sink_list_wrapper = body
     threads = [threading.Thread(target=pam.redirect_audio, args=(n,))
                for n in ("Odyssey", "Arctis_Media")]
     for t in threads:
@@ -111,8 +116,9 @@ def test_redirects_never_overlap():
     assert max(overlap) == 1
 
 
-def test_offline_redirect_rechecks_under_the_lock(monkeypatch):
-    """The headset came back while the offline timer was firing: no redirect."""
+def test_offline_redirect_rechecks_inside_the_queued_job(monkeypatch):
+    """The headset came back while the offline timer was firing: the online
+    check runs inside the same serialized job as the redirect, so no redirect."""
     from arctis_sound_manager import core
 
     fired = []
@@ -123,7 +129,6 @@ def test_offline_redirect_rechecks_under_the_lock(monkeypatch):
     engine._stopping = False
     engine._offline_redirect_timer = None
     engine.is_device_online.side_effect = lambda: online[0]
-    engine.pa_audio_manager._redirect_lock = threading.RLock()
 
     CoreEngine._schedule_offline_redirect(engine)
     online[0] = True

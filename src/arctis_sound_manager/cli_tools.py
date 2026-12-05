@@ -320,9 +320,29 @@ def probe_field_values(entry: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+NO_ANSWER_HINT = (
+    "No query got any answer from the headset. Common causes:\n"
+    "  - the headset is switched off or out of range of its base/dongle;\n"
+    "  - another program holds the device (HeadsetControl, OpenRGB, a vendor\n"
+    "    tool): close it and run the probe again.")
+
+
+def probe_entry_answered(entry: dict[str, Any]) -> bool:
+    """True when at least one frame (or feature report) came back for *entry*."""
+    return bool(entry.get('frames') or entry.get('feature'))
+
+
+def probe_unanswered(result: dict[str, Any]) -> bool:
+    """True when the probe sent queries and not a single one got a frame."""
+    replies = result.get('replies') or []
+    return bool(replies) and not any(probe_entry_answered(e) for e in replies)
+
+
 def print_probe(result: dict[str, Any]) -> None:
     """One block per query: its decoded fields, or the raw frames when the
     profile has no layout for it or nothing answered with its opcode."""
+    if probe_unanswered(result):
+        print(NO_ANSWER_HINT)
     for entry in result['replies']:
         print(f"\n{entry['name']}  (sent {entry['sent']})")
         values = probe_field_values(entry) if entry.get('fields') else None

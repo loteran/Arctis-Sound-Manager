@@ -1772,6 +1772,11 @@ class HomePage(QWidget):
         root.addWidget(self._update_banner)
         root.addSpacing(4)
 
+        # ── Audio/USB health strip (hidden until the daemon answers GetHealth) ─
+        from arctis_sound_manager.gui.health_strip import HealthStrip
+        self._health_strip = HealthStrip(self)
+        root.addWidget(self._health_strip)
+
         # ── Headset name ───────────────────────────────────────────────────────
         self._headset_name_lbl = QLabel("")
         self._headset_name_lbl.setStyleSheet(
