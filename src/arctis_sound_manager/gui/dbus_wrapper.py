@@ -12,6 +12,7 @@ from time import sleep
 from dbus_next.aio.message_bus import MessageBus
 from dbus_next.constants import MessageType
 from dbus_next.message import Message
+import shiboken6
 from PySide6.QtCore import QObject, Signal, SignalInstance
 
 from arctis_sound_manager.constants import (DBUS_BUS_NAME,
@@ -78,6 +79,17 @@ class DbusWrapper(QObject):
         super().__init__(parent)
         self._consecutive_failures = 0
         self._last_alive_state: bool | None = None
+        # Shared with the poll thread through a plain dict so that the destroyed
+        # handler never touches the (dying) QObject itself.
+        health_state: dict = {'stop': None}
+        self._health_state = health_state
+        self.destroyed.connect(lambda *_: DbusWrapper._set_stop(health_state))
+
+    @staticmethod
+    def _set_stop(state: dict) -> None:
+        ev = state.get('stop')
+        if ev is not None:
+            ev.set()
 
     def _record_success(self):
         self._consecutive_failures = 0
@@ -107,27 +119,35 @@ class DbusWrapper(QObject):
     _HEALTH_RETRY_WITHOUT_METHOD_SECONDS = 30
 
     def request_health(self, frequency_seconds: int = 2) -> None:
-        """Poll GetHealth and emit sig_health (None if the daemon lacks it)."""
-        if getattr(self, '_health_thread', None) is not None and self._health_thread.is_alive():
+        """Poll GetHealth and emit sig_health (None if the daemon lacks it).
+
+        Idempotent while a poll is running; stop_health() ends it promptly and
+        a later call starts a fresh one.
+        """
+        cur = self._health_state.get('stop')
+        thread = getattr(self, '_health_thread', None)
+        if cur is not None and not cur.is_set() and thread is not None and thread.is_alive():
             return
-        self._health_stop = threading.Event()
+        stop = threading.Event()
+        self._health_state['stop'] = stop
         self._health_thread = threading.Thread(
-            target=self._health_loop, args=(frequency_seconds, self._health_stop),
+            target=self._health_loop, args=(frequency_seconds, stop),
             name='asm-health-poll', daemon=True)
         self._health_thread.start()
 
     def stop_health(self) -> None:
-        stop = getattr(self, '_health_stop', None)
-        if stop is not None:
-            stop.set()
+        self._set_stop(self._health_state)
 
     def _health_loop(self, frequency_seconds: int, stop: threading.Event) -> None:
         while not stop.is_set():
             data = call_status_method('GetHealth')
+            # Never signal after stop, nor on a QObject destroyed on the Qt side.
+            if stop.is_set() or not shiboken6.isValid(self):
+                return
             try:
                 self.sig_health.emit(data)
             except RuntimeError:
-                return  # wrapper already deleted on the Qt side
+                return
             stop.wait(frequency_seconds if data is not None
                       else self._HEALTH_RETRY_WITHOUT_METHOD_SECONDS)
 

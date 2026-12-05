@@ -16,7 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import Qt, QTimer, Signal
+import shiboken6
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 import arctis_sound_manager.gui.theme as _theme
@@ -190,8 +191,34 @@ class HealthStrip(QWidget):
         self._dbus: DbusWrapper | None = None
         if poll:
             self._dbus = DbusWrapper(self)
+            # Polling follows the visibility of the hosting page (the strip
+            # hides itself until the daemon answers, so its own show/hide
+            # events cannot drive it). Nothing runs until the page is shown.
             self._dbus.sig_health.connect(self.update_health)
+            dbus = self._dbus
+            self.destroyed.connect(lambda *_: dbus.stop_health())
+            host = parent if parent is not None else None
+            if host is not None:
+                host.installEventFilter(self)
+                if host.isVisible():
+                    self.start_polling()
+
+    def start_polling(self) -> None:
+        if self._dbus is not None:
             self._dbus.request_health(2)
+
+    def stop_polling(self) -> None:
+        if self._dbus is not None:
+            self._dbus.stop_health()
+
+    def eventFilter(self, obj, event):  # noqa: N802 (Qt override)
+        if obj is self.parent():
+            t = event.type()
+            if t == QEvent.Type.Show:
+                self.start_polling()
+            elif t in (QEvent.Type.Hide, QEvent.Type.Close):
+                self.stop_polling()
+        return super().eventFilter(obj, event)
 
     # ── Public ───────────────────────────────────────────────────────────────
 
@@ -243,7 +270,14 @@ class HealthStrip(QWidget):
         self._repair_btn.setEnabled(False)
         self._repair_btn.setText(I18n.translate('ui', 'health_repairing'))
         self._info.setProperty('sticky', False)
-        DbusWrapper.request_repair_audio(self._sig_repair_done.emit)
+        def _deliver(result, _self=self) -> None:
+            # Worker thread: drop the result if the widget is already gone.
+            if shiboken6.isValid(_self):
+                try:
+                    _self._sig_repair_done.emit(result)
+                except RuntimeError:
+                    pass
+        DbusWrapper.request_repair_audio(_deliver)
 
     def _on_repair_done(self, result) -> None:
         self._repair_running = False
@@ -270,6 +304,5 @@ class HealthStrip(QWidget):
         self._findings_row.hide()
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt override)
-        if self._dbus is not None:
-            self._dbus.stop_health()
+        self.stop_polling()
         super().closeEvent(event)
