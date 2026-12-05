@@ -39,6 +39,10 @@ something provides it.
   settings, the Nova Pro Wired's line out and stream mix, the mic volume of the
   Arctis 7 and Arctis 1 Wireless families, the GameBuds' audio source and touch-gesture remapping (the 4 gestures GG offers), spoken over the headset's own USB protocol. On the Elite, Omni and Nova Pro Wireless, ASM takes the settings
   the base reports at start, so a change made on the base or in GG is kept.
+- **Events** — what happens on its own, one tile per event: the headset
+  connecting or disconnecting, its mic muted, left unused, taken off, and you
+  logging in. Each tile says what it does in a few words; click it to change
+  where the sound goes, which microphone takes over, the sleep timer and the rest.
 - **The base station's OLED screen** — the EQ of what is playing, the
   now-playing track, and screen-off while you are away.
 - **Game / Chat / Media / Aux / Output channels** as real PipeWire devices, with

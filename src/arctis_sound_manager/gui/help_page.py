@@ -374,6 +374,20 @@ HELP_CONTENT: dict[str, dict] = {
                 ),
             },
             {
+                "heading": "Events",
+                "body": (
+                    "The Events card on the Headset page gathers what happens automatically: when the headset "
+                    "connects or disconnects, when its mic is muted, when it hasn't been used for a while, when "
+                    "you take it off, and when you log in.\n\n"
+                    "Each event is a tile. The dot is filled when something happens, and the tile says what in a "
+                    "few words (\"Sound → Media\", \"Turns off\"…), or \"Nothing happens\". Click a tile to "
+                    "open it under the grid: what counts as the event, every outcome in full, and the settings "
+                    "that change it — moving the sound and to where, switching the microphone, the sleep timer, "
+                    "wear detection, starting ASM and downloading new Sonar presets at login. Click it again to "
+                    "close it. Events your headset can't report (mute, wear detection) are not shown."
+                ),
+            },
+            {
                 "heading": "Headset / DAC Infos",
                 "body": (
                     "This page displays technical information about the connected device:\n\n"
@@ -509,10 +523,8 @@ HELP_CONTENT: dict[str, dict] = {
                 "body": (
                     "The Settings page holds ASM's own options, in cards. The headset's own "
                     "settings (sidetone, sleep timer, LEDs…) are on the Headset page.\n\n"
-                    "── Audio ──\n"
-                    "• Redirect audio on disconnect (choose fallback output device)\n"
-                    "• Redirect audio on connect, and the channel the system default goes to "
-                    "(Media, Game or Chat)\n\n"
+                    "Moving the sound when the headset connects or disconnects is set in the "
+                    "Events card of the Headset page.\n\n"
                     "── General settings ──\n"
                     "• Launch at startup — enables/disables the system tray autostart via systemd. "
                     "When enabled, the tray icon appears automatically after login.\n"
@@ -1015,6 +1027,21 @@ HELP_CONTENT: dict[str, dict] = {
                 ),
             },
             {
+                "heading": "Événements",
+                "body": (
+                    "La carte Événements de la page Casque regroupe ce qui se passe tout seul : quand le casque "
+                    "se connecte ou se déconnecte, quand son micro est coupé, quand il n'a pas servi depuis un "
+                    "moment, quand vous l'enlevez, et quand vous ouvrez votre session.\n\n"
+                    "Chaque événement est une tuile. Le point est plein quand quelque chose se passe, et la tuile "
+                    "le dit en quelques mots (« Son → Media », « S'éteint »…), ou « Rien ne se passe ». Cliquez sur "
+                    "une tuile pour l'ouvrir sous la grille : ce qui déclenche l'événement, chaque effet en entier, "
+                    "et les réglages qui le changent — déplacer le son et vers où, changer de micro, la mise en "
+                    "veille, la détection du port, le lancement d'ASM et le téléchargement des nouveaux presets "
+                    "Sonar à l'ouverture de session. Un second clic la referme. Les événements que votre casque ne "
+                    "signale pas (micro coupé, détection du port) ne sont pas affichés."
+                ),
+            },
+            {
                 "heading": "Casque / DAC — Infos",
                 "body": (
                     "Cette page affiche des informations techniques sur l'appareil connecté :\n\n"
@@ -1151,10 +1178,8 @@ HELP_CONTENT: dict[str, dict] = {
                 "body": (
                     "La page Paramètres regroupe les options d'ASM, en cartes. Les réglages du "
                     "casque lui-même (sidetone, mise en veille, LED…) sont sur la page Casque.\n\n"
-                    "── Audio ──\n"
-                    "• Redirection audio en cas de déconnexion (choix du périphérique de secours)\n"
-                    "• Redirection audio à la connexion, et le canal vers lequel va la sortie "
-                    "par défaut du système (Media, Game ou Chat)\n\n"
+                    "Le déplacement du son à la connexion et à la déconnexion du casque se règle "
+                    "dans la carte Événements de la page Casque.\n\n"
                     "── Paramètres généraux ──\n"
                     "• Lancer au démarrage — active/désactive le démarrage automatique du tray "
                     "via systemd. Quand activé, l'icône apparaît automatiquement après connexion.\n"
@@ -1651,6 +1676,20 @@ HELP_CONTENT: dict[str, dict] = {
                 ),
             },
             {
+                "heading": "Eventos",
+                "body": (
+                    "La tarjeta Eventos de la página Auriculares reúne lo que ocurre automáticamente: cuando los "
+                    "auriculares se conectan o desconectan, cuando se silencia su micrófono, cuando llevan un rato "
+                    "sin usarse, cuando te los quitas y cuando inicias sesión.\n\n"
+                    "Cada evento es una ficha. El punto está relleno cuando ocurre algo, y la ficha lo resume en "
+                    "pocas palabras («Sonido → Media», «Se apaga»…), o «No pasa nada». Haz clic en una ficha para "
+                    "abrirla bajo la cuadrícula: qué cuenta como el evento, cada efecto completo y los ajustes que "
+                    "lo cambian — mover el sonido y adónde, cambiar de micrófono, la suspensión, la detección de "
+                    "uso, iniciar ASM y descargar nuevos presets de Sonar al iniciar sesión. Otro clic la cierra. "
+                    "Los eventos que tus auriculares no informan (silencio, detección de uso) no se muestran."
+                ),
+            },
+            {
                 "heading": "Auriculares / DAC — Información",
                 "body": (
                     "Esta página muestra información técnica sobre el dispositivo conectado:\n\n"
@@ -1786,10 +1825,8 @@ HELP_CONTENT: dict[str, dict] = {
                     "La página de Ajustes agrupa las opciones de ASM, en tarjetas. Los ajustes "
                     "de los propios auriculares (sidetone, suspensión, LEDs…) están en la "
                     "página Auriculares.\n\n"
-                    "── Audio ──\n"
-                    "• Redirección de audio al desconectar (dispositivo de respaldo)\n"
-                    "• Redirección de audio al conectar, y el canal al que va la salida "
-                    "predeterminada del sistema (Media, Game o Chat)\n\n"
+                    "Mover el sonido al conectar o desconectar los auriculares se ajusta en la "
+                    "tarjeta Eventos de la página Auriculares.\n\n"
                     "── Ajustes generales ──\n"
                     "• Iniciar al arranque — activa/desactiva el inicio automático del tray "
                     "mediante systemd. Cuando está activado, el icono aparece tras iniciar sesión.\n"
@@ -2285,6 +2322,20 @@ HELP_CONTENT: dict[str, dict] = {
                     ),
                 },
                 {
+                    "heading": "Händelser",
+                    "body": (
+                        "Kortet Händelser på sidan Headset samlar det som sker automatiskt: när headsetet ansluts "
+                        "eller kopplas från, när mikrofonen stängs av, när det inte har använts på ett tag, när du "
+                        "tar av det och när du loggar in.\n\n"
+                        "Varje händelse är en ruta. Punkten är ifylld när något händer, och rutan säger vad med några "
+                        "ord (\"Ljud → Media\", \"Stängs av\"…), eller \"Inget händer\". Klicka på en ruta för att "
+                        "öppna den under rutnätet: vad som räknas som händelsen, varje följd i sin helhet och "
+                        "inställningarna som ändrar den — flytta ljudet och vart, byta mikrofon, viloläget, "
+                        "bärsensorn, starta ASM och hämta nya Sonar-förinställningar vid inloggning. Klicka igen för "
+                        "att stänga den. Händelser som ditt headset inte rapporterar (mikrofon av, bärsensor) visas inte."
+                    ),
+                },
+                {
                     "heading": "Info om headset / DAC",
                     "body": (
                         "Den här sidan visar teknisk information om den anslutna enheten:\n\n"
@@ -2424,10 +2475,8 @@ HELP_CONTENT: dict[str, dict] = {
                         "Sidan Inställningar innehåller ASM:s egna alternativ, i kort. Headsetets "
                         "egna inställningar (medhörning, automatisk avstängning, LED…) finns på "
                         "sidan Headset.\n\n"
-                        "── Ljud ──\n"
-                        "• Omdirigera ljud vid frånkoppling (välj reservenhet för utgång)\n"
-                        "• Omdirigera ljud vid anslutning, och kanalen som systemets standard "
-                        "går till (Media, Spel eller Chatt)\n\n"
+                        "Att flytta ljudet när headsetet ansluts eller kopplas från ställs in i "
+                        "kortet Händelser på sidan Headset.\n\n"
                         "── Allmänna inställningar ──\n"
                         "• Starta vid inloggning — slår på/av autostart av systemfältet via "
                         "systemd. När det är på visas ikonen i systemfältet automatiskt efter "

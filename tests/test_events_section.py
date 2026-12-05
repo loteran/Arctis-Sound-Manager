@@ -84,3 +84,58 @@ def test_each_mic_switch_flips_only_its_own_bit(section, monkeypatch):
     section._on_mic_toggled(ev._MIC_MUTE_BIT, Qt.CheckState.Unchecked)
     sent.assert_called_with('micro_autoswitch', 1)                       # connection only
     assert [t.toggle.isChecked() for t, _ in section._mic_toggles] == [True, True, False]
+
+
+# ── Tile grid ─────────────────────────────────────────────────────────────────
+
+def _tile(row):
+    return row._tile_state
+
+
+def test_tiles_list_only_what_happens(section):
+    section.update_settings(_settings(general={'redirect_audio_on_disconnect': False}))
+    title, lines = _tile(section._rows['connect'])
+    assert title == 'event_tile_connect'
+    assert [on for _, on in lines] == [True, True]
+    # disconnect: sound not moved, mic switches → the tile shows the mic only
+    shown = [t for t, on in _tile(section._rows['disconnect'])[1] if on]
+    assert len(shown) == 1 and shown[0].startswith('event_tile_mic_to')
+    assert section._rows['disconnect']._dot.text() == '●'
+
+
+def test_a_tile_with_nothing_happening_says_so(section):
+    section.update_settings(_settings(general={'redirect_audio_on_disconnect': False,
+                                               'micro_autoswitch': 0}))
+    row = section._rows['disconnect']
+    assert row._dot.text() == '○'
+    texts = [row._lines.itemAt(i).widget().text() for i in range(row._lines.count())]
+    assert texts == ['event_tile_nothing']
+
+
+def test_clicking_a_tile_opens_its_detail_and_again_closes_it(section):
+    section.update_settings(_settings())
+    connect, login = section._rows['connect'], section._rows['login']
+    section._select('connect')
+    assert not connect.detail.isHidden() and login.detail.isHidden()
+    section._select('login')
+    assert connect.detail.isHidden() and not login.detail.isHidden()
+    section._select('login')
+    assert login.detail.isHidden() and section._selected is None
+
+
+def test_grid_holds_only_visible_tiles_in_order(section):
+    section.update_settings(_settings())          # no mic_status, idle or wear: 3 tiles
+    grid = section._grid
+    placed = [grid.itemAt(i).widget() for i in range(grid.count())]
+    rows = section._rows
+    assert placed == [rows['connect'], rows['disconnect'], rows['login']]
+    assert grid.getItemPosition(grid.indexOf(rows['login']))[:2] == (0, 2)
+
+
+def test_a_hidden_tile_closes_its_detail(section):
+    section.update_status({'headset': {'mic_status': {}}})
+    section.update_settings(_settings())
+    section._select('mute')
+    section.update_status({'headset': {}})
+    assert section._rows['mute'].isHidden()
+    assert section._selected is None and section._rows['mute'].detail.isHidden()

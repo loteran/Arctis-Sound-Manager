@@ -167,6 +167,7 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 - **Device status** — battery (and the base station's spare battery), mic mute, sidetone, and more
 - **Headset settings on the Headset page** — sidetone, mic volume, volume limiter, sleep timer, ANC and the rest of what your model supports, one card per group, next to the live status
 - **Several headsets** — choose which Arctis ASM drives from the Headset page
+- **Events** — a grid of tiles on the Headset page shows what happens automatically when the headset connects or disconnects, its mic is muted, it sits unused, you take it off or you log in; click a tile to see every outcome and change it (move the sound, switch the microphone, sleep timer, wear detection, autostart, Sonar preset downloads)
 - **Base station settings** _(Nova Elite, Nova Pro Omni)_ — line out (speaker or stream, with the stream mix volumes), on-ear mic sidetone, screensaver and its timeout, home screen view and options, the microphone and Bluetooth EQ presets; at start ASM takes what the base reports (Nova Pro Wireless too), so a change made on the base or in GG is kept, not reset
 - **Arctis Pro GameDAC settings** _(in testing)_ — sidetone (four levels, as in GG), DAC gain, line out with the game / chat / aux / mic stream mix, and the screen brightness
 - **Arctis Nova Pro Wired settings** _(in testing)_ — line out with the main / aux / mic stream mix, and the GameDAC screen's dim timer, next to gain, mic volume and sidetone
