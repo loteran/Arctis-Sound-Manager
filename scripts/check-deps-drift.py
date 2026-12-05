@@ -76,14 +76,13 @@ _ALWAYS_PRESENT_BINARIES = {
     "grep", "awk", "sed", "sort", "uniq", "find", "xargs", "tr", "which",
     # systemd-bundled (assumed present — required by all systemd distros)
     "udevadm", "systemctl", "loginctl", "journalctl", "machinectl",
+    # Schedules the delayed unmute of the shutdown hush outside the unit's
+    # cgroup; without it the outputs are unmuted at once (nothing left muted).
+    "systemd-run",
     # dinit init-system tool (equivalent of systemctl on Artix Linux / dinit)
     "dinitctl",
     # always-present POSIX shell utilities
     "sh", "bash",
-    # util-linux, an essential package on every supported distro. Used to
-    # detach the delayed unmute of the rebuild hush; the hush is skipped
-    # (nothing muted) when it is missing.
-    "setsid",
     # Diagnostic-only callsites: try-wrapped, never on a hot path.
     # Listed here rather than in the checker because they are introspection
     # helpers used by `update_checker.py` and `bug_reporter.py` to figure
