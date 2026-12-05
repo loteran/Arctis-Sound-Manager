@@ -22,8 +22,12 @@ from arctis_sound_manager.constants import (DBUS_BUS_NAME,
                                             DBUS_STATUS_INTERFACE_NAME,
                                             DBUS_STATUS_OBJECT_PATH)
 from arctis_sound_manager.power_status import HeadsetPower, extract_power_status
+from arctis_sound_manager.external_output import (OUTPUT_EQ_SINK,
+                                                  load_output_passthrough,
+                                                  passthrough_sink_name)
 from arctis_sound_manager.pw_utils import (app_override_key, get_native_streams,
-                                           is_asm_internal_stream, move_native_stream)
+                                           is_asm_internal_stream, move_native_stream,
+                                           resolve_device_name, sink_candidates)
 
 from arctis_sound_manager.log_setup import configure_logging
 configure_logging(default=logging.INFO, fmt="[%(levelname)s] %(message)s")
@@ -342,6 +346,56 @@ def _confirm_manual_move(
     return False
 
 
+def _resolve_pin(target: str | None, sinks) -> str | None:
+    """A saved pin on a device, followed across a card profile change.
+
+    ``alsa_output.<card>.hdmi-stereo`` becomes ``...hdmi-surround-71`` when the
+    card is switched to 7.1; the pin still means the same device. Only a target
+    that is absent is touched, and only a hardware sink can be renamed: ASM's
+    own channels are matched by exact name.
+    """
+    if target is None or any(s.name == target for s in sinks):
+        return target
+    return resolve_device_name(target, sink_candidates(sinks)) or target
+
+
+# Streams the router moved from the Output EQ onto the device because
+# Passthrough is on, {override key: device node.name}: the way back when it is
+# turned off, and what keeps the stream from being read as a manual move.
+_passthrough_moved: dict[str, str] = {}
+
+
+def _output_passthrough_target(key: str, wanted: str | None, current: str | None,
+                               enabled: bool, device: str | None,
+                               hinted: bool = False) -> str | None:
+    """Where a stream belongs given the Output channel's Passthrough toggle.
+
+    With Passthrough on the Output channel *is* the device: a stream pinned to
+    the Output EQ, or sitting on it (or aimed at it and unable to link — an
+    encoded-only stream cannot negotiate with a filter-chain), goes straight
+    onto *device*, so PCM keeps its channels and Dolby/DTS goes out as
+    bitstream. Turned off, the streams moved this way go back to the EQ.
+    *hinted* is a native stream whose target metadata names the Output EQ.
+    """
+    if enabled:
+        if device is None:
+            return wanted  # device absent (TV off): the EQ's fallback keeps it audible
+        on_eq = current == OUTPUT_EQ_SINK or hinted
+        if wanted == OUTPUT_EQ_SINK or (wanted is None and on_eq):
+            _passthrough_moved[key] = device
+            return device
+        if wanted is None and current == device and key in _passthrough_moved:
+            return device  # still ours: do not let adoption or auto-route take it
+        return wanted
+    moved_to = _passthrough_moved.get(key)
+    if moved_to is None:
+        return wanted
+    if wanted is not None or current is None or current != moved_to:
+        _passthrough_moved.pop(key, None)  # an override or the user decides
+        return wanted
+    return OUTPUT_EQ_SINK
+
+
 def _lookup_override(overrides: dict, key: str, app: str) -> str | None:
     """Look up a saved override target: composite key first (issue #108),
     then the legacy (name-only) key for entries written before that fix.
@@ -495,7 +549,9 @@ def live_channel_sinks(present_sinks: set[str]) -> set[str]:
         sink = _CHANNEL_SINKS.get(channel)
         if not sink or not target or _is_physical_arctis(target):
             continue
-        if target in present_sinks:
+        # A pin made under another card profile still names the same device.
+        if target in present_sinks or resolve_device_name(
+                target, [(n, "") for n in present_sinks]):
             live.add(sink)
     return live
 
@@ -908,6 +964,8 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         )
         save_overrides(overrides)
     sink_inputs = pulse.sink_input_list()
+    pt_enabled = load_output_passthrough()
+    pt_device = passthrough_sink_name(sinks) if pt_enabled else None
     sink_map = {s.name: s.index for s in sinks}
     sink_idx_to_name = {s.index: s.name for s in sinks}
 
@@ -1024,7 +1082,9 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
             # enforcement or auto-route fight the pending manual move.
             continue
 
-        wanted = _lookup_override(overrides, key, app)
+        wanted = _resolve_pin(_lookup_override(overrides, key, app), sinks)
+        wanted = _output_passthrough_target(key, wanted, seen_on or None,
+                                            pt_enabled, pt_device)
 
         # Auto-route new apps that have no override yet. Only while Arctis
         # is the default sink: the router must not impose itself on apps
@@ -1170,7 +1230,12 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
             # enforcement or auto-route fight the pending manual move.
             continue
 
-        wanted = _lookup_override(overrides, key, app)
+        wanted = _resolve_pin(_lookup_override(overrides, key, app), sinks)
+        _props = s.get("props", {})
+        wanted = _output_passthrough_target(
+            key, wanted, s["sink_name"], pt_enabled, pt_device,
+            hinted=OUTPUT_EQ_SINK in (_props.get("target.object"), _props.get("node.target"),
+                                      _native_targeted.get(s["id"])))
 
         # Auto-route new native apps that have no override yet — same
         # "only when Arctis is default" rule as the PA path above.

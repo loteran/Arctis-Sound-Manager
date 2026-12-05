@@ -299,6 +299,12 @@ class GeneralSettings(JsonSerializable):
     # External output device (HDMI, sound card, etc.) shown on home page
     external_output_device: str|None = None
 
+    # Switch the card behind an external destination (the Output channel's
+    # device, or a Game/Media channel sent to one) to its widest available
+    # profile — hdmi-stereo -> hdmi-surround71 — so 7.1 reaches a TV or receiver
+    # unfolded. Off keeps whatever profile the desktop chose.
+    external_max_channels: bool = True
+
     # Which physical Arctis unit the daemon should drive when more than one is
     # plugged in (issue #199): a GameBuds dongle left permanently in a port
     # "wins" over a Nova Pro Wireless base station purely by USB enumeration
@@ -592,6 +598,7 @@ class GeneralSettings(JsonSerializable):
         ConfigSetting('redirect_audio_on_disconnect', SettingType.TOGGLE, False, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }, inert_without='redirect_audio_on_disconnect_device'),
         ConfigSetting('redirect_audio_on_disconnect_device', SettingType.SELECT, None, options_source='pulse_audio_devices', options_mapping={ 'value': 'id', 'label': 'description' }),
         ConfigSetting('external_output_device', SettingType.SELECT, None, options_source='external_audio_devices', options_mapping={ 'value': 'id', 'label': 'description' }),
+        ConfigSetting('external_max_channels', SettingType.TOGGLE, True, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }),
         ConfigSetting('preferred_device', SettingType.SELECT, None, options_source='connected_arctis_devices', options_mapping={ 'value': 'id', 'label': 'name' }),
         # Experimental opt-in (#180/#445). The mapping lists every duration a
         # device's pm_shutdown label can sync into this field (1..90), not just

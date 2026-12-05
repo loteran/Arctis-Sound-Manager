@@ -57,6 +57,8 @@ something provides it.
 - **Game / Chat / Media / Aux / Output channels** as real PipeWire devices, with
   a mixer to balance them, a Mic card for what your apps record, and automatic
   routing of applications — or drag an app onto a channel.
+  The Output channel can play to a TV or receiver with **Passthrough**: apps reach
+  the device unchanged — 7.1 stays 7.1 and Dolby / DTS go out as bitstream.
 - **A working ChatMix dial**, with an on-screen bar like GG's — see
   [Arctis ChatMix on Linux](arctis-chatmix-linux.md).
 - **A Sonar-style equalizer** per channel, with the Sonar game presets

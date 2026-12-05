@@ -3167,7 +3167,15 @@ class HomePage(QWidget):
             CHAT_SINK_NAME:  self._chat_card,
             MEDIA_SINK_NAME: self._media_card,
             AUX_SINK_NAME:   self._aux_card,
+            # Output passthrough parks the channel's apps on the device itself
+            # (native streams included); they still belong to the Output card.
         }
+        ext_card = getattr(self, "_ext_card", None)
+        if ext_card is not None:
+            card_map["effect_input.sonar-output-eq"] = ext_card
+            ext_sink = getattr(self, "_sink_ext", None)
+            if ext_sink is not None:
+                card_map[ext_sink.name] = ext_card
 
         per_card: dict[int, list] = {}
         for s in native:

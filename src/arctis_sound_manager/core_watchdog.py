@@ -647,6 +647,16 @@ class WatchdogMixin:
                 await _enforce_hop("physical output", ensure_physical_output_links,
                                    skip_targets=_physical_skip_targets)
 
+                # External card profile: a TV left on hdmi-stereo folds the 7.1
+                # ASM sends it. Rate-limited and once per card inside; the
+                # Output conf follows the renamed sink by itself.
+                try:
+                    from arctis_sound_manager import external_output
+                    await asyncio.get_running_loop().run_in_executor(
+                        None, external_output.ensure_max_channels_pass, link_data)
+                except Exception as exc:  # noqa: BLE001 — never end the tick
+                    self.logger.debug("external profile pass failed: %r", exc)
+
                 # Left/right output level: re-asserted while it is on, since
                 # anything outside ASM that sets the headset's volume flat
                 # (and a re-created sink after a power cycle) loses it.

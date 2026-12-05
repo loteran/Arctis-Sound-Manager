@@ -2176,6 +2176,15 @@ class SonarChannelWidget(QWidget):
         self._set_eq_controls_enabled(not on)
         # Regenerate the output config immediately in the new mode.
         self._do_apply()
+        # The apps of this channel move between the Output EQ and the device,
+        # and the EQ -> device link is made or removed: both are owned by the
+        # router and the daemon's watchdog, which pick the flag up on their
+        # next pass. Nudge the router now so the switch is not a 5 s wait.
+        try:
+            from arctis_sound_manager.pw_utils import reapply_routing_overrides
+            reapply_routing_overrides(timeout_s=1.0)
+        except Exception:  # noqa: BLE001 — the router catches up anyway
+            pass
 
     def _set_eq_controls_enabled(self, enabled: bool) -> None:
         """Grey out the EQ curve + macros — used when Output passthrough is on,
@@ -2247,27 +2256,23 @@ class SonarChannelWidget(QWidget):
 
 _BOOST_FILE  = _CFG / "sonar_boost.json"
 _SMART_FILE  = _CFG / "sonar_smart_volume.json"
-# Output-channel passthrough: when enabled, sonar-output-eq is a plain copy of
-# the audio to the external sink (no EQ profile applied), at the sink's native
-# channel count. Kept per-channel-independent so only the Output tab uses it.
-_OUTPUT_PASSTHROUGH_FILE = _CFG / "sonar_output_passthrough.json"
+# Output-channel passthrough: when enabled the apps of the Output channel are
+# moved onto the external device itself (no EQ, native channels, bitstream
+# allowed); the flag lives in external_output so the router and the daemon read
+# the same file.
 
 _BOOST_DEFAULTS: dict  = {"enabled": False, "db": 0.0}
 _SMART_DEFAULTS: dict  = {"enabled": False, "level": 0.0, "loudness": "balanced"}
 
 
 def _load_output_passthrough() -> bool:
-    if _OUTPUT_PASSTHROUGH_FILE.exists():
-        try:
-            return bool(json.loads(_OUTPUT_PASSTHROUGH_FILE.read_text()).get("enabled", False))
-        except Exception:
-            pass
-    return False
+    from arctis_sound_manager.external_output import load_output_passthrough
+    return load_output_passthrough()
 
 
 def _save_output_passthrough(enabled: bool) -> None:
-    _CFG.mkdir(parents=True, exist_ok=True)
-    _OUTPUT_PASSTHROUGH_FILE.write_text(json.dumps({"enabled": bool(enabled)}))
+    from arctis_sound_manager.external_output import save_output_passthrough
+    save_output_passthrough(enabled)
 
 
 def _load_boost() -> dict:

@@ -565,9 +565,14 @@ def resolve_audio_sources() -> list[tuple[str, str]]:
             tracks += [(label, mon) for label, mon in SONAR_MONITORS
                        if mon.removesuffix(".monitor") in present]
 
+            # Output passthrough: the device must stay free for a bitstream, and
+            # reading its monitor is a link WirePlumber makes (and counts) on it.
+            from arctis_sound_manager.external_output import passthrough_sink_name
+            held_free = passthrough_sink_name(list(sinks.values()))
+
             for idx, names in apps.items():
                 sink = sinks[idx]
-                if sink.name in sonar:
+                if sink.name in sonar or sink.name == held_free:
                     continue
                 tracks.append((_track_label(sorted(set(names))[0]),
                                sink.name + ".monitor"))

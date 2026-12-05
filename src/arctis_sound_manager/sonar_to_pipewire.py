@@ -378,6 +378,13 @@ def channel_destination(channel: str, data: list | None = None) -> str:
         return physical
     if pw_node_exists(chosen, data):
         return chosen
+    # The same device under another card profile (hdmi-stereo -> hdmi-surround71
+    # renames the sink): the saved choice still means it.
+    from arctis_sound_manager.pw_utils import _pw_dump, node_candidates, resolve_device_name
+    renamed = resolve_device_name(
+        chosen, node_candidates(data if data is not None else _pw_dump()))
+    if renamed:
+        return renamed
 
     _log.info("channel '%s': saved output '%s' is not present — using %s",
               channel, chosen, physical or "(no device)")
@@ -431,30 +438,16 @@ def _resolve_external_output(target_override: str | None = None) -> tuple[str, i
         target_override = _read_external_output_setting()
     try:
         import pulsectl
+        from arctis_sound_manager.external_output import pick_external_sink
         with pulsectl.Pulse("asm-ext-output") as p:
-            sinks = p.sink_list()
-            if target_override:
-                for s in sinks:
-                    # Match node.name OR node.nick: the setting stores a nick
-                    # (that is the id the D-Bus options list hands out), while
-                    # callers that already resolved a sink pass a node.name.
-                    if target_override in (s.name, s.proplist.get("node.nick", "")):
-                        ch = s.channel_count
-                        pos = _EXT_OUTPUT_POSITIONS.get(ch, "FL FR")
-                        return s.name, ch, pos
-            else:
-                candidates = [
-                    s for s in sinks
-                    if (s.name.startswith("alsa_output") or s.name.startswith("bluez_output"))
-                    and s.proplist.get("device.vendor.id", "") != "0x1038"
-                ]
-                # Prefer HDMI/DisplayPort sinks over other outputs (S/PDIF, etc.)
-                hdmi = next((s for s in candidates if "hdmi" in s.name.lower()), None)
-                chosen = hdmi or (candidates[0] if candidates else None)
-                if chosen:
-                    ch = chosen.channel_count
-                    pos = _EXT_OUTPUT_POSITIONS.get(ch, "FL FR")
-                    return chosen.name, ch, pos
+            # Match node.name OR node.nick: the setting stores a nick (that is
+            # the id the D-Bus options list hands out), while callers that
+            # already resolved a sink pass a node.name — possibly one made
+            # under another card profile, which pick_external_sink also follows.
+            chosen = pick_external_sink(p.sink_list(), target_override)
+            if chosen is not None:
+                ch = chosen.channel_count
+                return chosen.name, ch, _EXT_OUTPUT_POSITIONS.get(ch, "FL FR")
     except Exception:
         pass
     return "", 2, "FL FR"
@@ -3285,7 +3278,32 @@ def ensure_physical_output_links(
     # routed to the Output channel then played into a dead end: no sound, no
     # error. Same idempotent treatment as the two hops above.
     output_target = _get_configured_external_output()
-    if output_target and output_target in skip_targets:
+    from arctis_sound_manager.external_output import (
+        destroy_links_from, load_output_passthrough, passthrough_state,
+        reset_stuck_sinks)
+    pt_state = (passthrough_state(data, output_target)
+                if data is not None and output_target else "none")
+    if output_target and load_output_passthrough() and _node_in_graph(data, output_target):
+        # Passthrough: the apps of this channel sit on the device itself (the
+        # router moved them), so this hop must not exist — a link from the EQ
+        # would also be a second writer into a sink that may be carrying a
+        # bitstream. Not a hop, so not a result: nothing here can fail, and
+        # the watchdog's fail-tick escalation never sees it.
+        _note_output_fallback(None)
+        _output_absent_since = None
+        if data is not None:
+            destroy_links_from(data, _OUTPUT_EQ_OUTPUT_NAME)
+    elif output_target and pt_state == "active":
+        # A bitstream session on the device (mpv --audio-spdif, a player's
+        # passthrough) with passthrough off: the sink has one unnamed IEC958
+        # port, so the link below could only ever fail — and a few failed
+        # ticks restart the filter-chain over audio that is playing fine.
+        pass
+    elif output_target and pt_state == "stuck":
+        # Left in passthrough mode by a session that has ended: restore its
+        # ports and let the next tick link normally.
+        reset_stuck_sinks(data, {output_target})
+    elif output_target and output_target in skip_targets:
         # #180: the user can point the Output channel AT the headset itself
         # (external_output_device == the headset), in which case this
         # "external" target IS one of the physical outputs an idle cutdown
@@ -3340,6 +3358,14 @@ def ensure_physical_output_links(
                 results["output"] = ensure_loopback_link(
                     _OUTPUT_EQ_OUTPUT_NAME, fallback, data=data
                 )
+
+    # Any other external device a channel is sent to can be left in passthrough
+    # mode the same way (Game/Media pointed at the TV).
+    if data is not None:
+        extra = {channel_destination(c, data) for c in spatial_channels()}
+        extra -= {_get_physical_out_game(), _get_physical_out_chat(), "", output_target}
+        if extra:
+            reset_stuck_sinks(data, extra)
 
     return results
 

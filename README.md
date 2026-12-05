@@ -712,7 +712,7 @@ The **media router** (`asm-router`) automatically moves browsers and video playe
 
 The **stream guard** (`asm-stream-guard`) decides which of these channels a screen share is allowed to carry. Discord's Linux client offers no source picker: it creates its own capture node and links every playback stream into it, continuously, so the whole system's audio goes out to the call. Pick the allowed channels in the bar at the top of the Sonar page — Game only, by default — and the guard cuts everything else as PipeWire announces it. Sources are matched by the channel they play on, so moving an app to another channel is all it takes to include or exclude it.
 
-The External Output card routes audio **directly** to the physical sink, bypassing virtual stereo sinks — this preserves true 5.1 / 7.1 passthrough. Pick its device from the Output card.
+The External Output card routes audio **directly** to the physical sink, bypassing virtual stereo sinks — this preserves true 5.1 / 7.1 passthrough. Pick its device from the Output card. With **Passthrough (no EQ)** on the Output tab, every app on that channel is moved onto the device itself: multichannel PCM keeps its channels and Dolby / DTS streams (for example `mpv --audio-spdif=eac3`) go out as bitstream, with no EQ. ASM also switches an HDMI card from `hdmi-stereo` to its widest available profile (`hdmi-surround71`) so 7.1 is not folded to stereo — turn off *Use the most channels the output device offers* in Settings to keep your own profile. Pins on a device survive that profile change.
 
 ---
 

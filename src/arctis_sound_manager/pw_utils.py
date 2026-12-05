@@ -805,6 +805,84 @@ def is_external_output_sink(sink, allow_headset: bool = False) -> bool:
     return True
 
 
+# What a node.name looks like once the card's profile is stripped out:
+# ``alsa_output.pci-0000_09_00.1.hdmi-stereo`` and ``...hdmi-surround71`` are
+# the same HDMI output of the same card. ``(stereo|surround...)`` is the only
+# part a profile change rewrites, so it is the only part blanked out; ``-extraN``
+# (a different connector of the same card) is kept, since that IS a different
+# device.
+_PROFILE_WORDS = re.compile(r"(stereo|mono|surround-?\d*|multichannel)")
+
+
+def profile_family(profile_name: str) -> str:
+    """*profile_name* with its channel layout blanked out.
+
+    ``output:hdmi-stereo`` and ``output:hdmi-surround71`` share a family
+    (``output:hdmi-*``); ``output:hdmi-stereo-extra1`` (another connector) and
+    ``output:iec958-stereo`` do not.
+    """
+    return _PROFILE_WORDS.sub("*", profile_name)
+
+
+def device_identity(node_name: str) -> tuple[str, str] | None:
+    """(card, connector) of an ALSA/Bluetooth sink name, profile-independent.
+
+    A routing pin stores a sink's ``node.name``, and for an ALSA card that name
+    ends in the active profile (``...hdmi-stereo``). Switching the card to
+    ``hdmi-surround71`` renames the sink, which silently orphaned every pin made
+    before it. The identity is what survives: the card part, plus the profile
+    suffix with its channel layout blanked out. ``None`` for anything that is
+    not a hardware sink (ASM's own nodes, other apps' virtual sinks): those are
+    only ever matched by their exact name.
+    """
+    if not node_name.startswith(("alsa_output.", "bluez_output.")):
+        return None
+    card, dot, suffix = node_name.rpartition(".")
+    if not dot or not card or not suffix:
+        return None
+    return card, profile_family(suffix)
+
+
+def resolve_device_name(target: str, candidates) -> str | None:
+    """The present sink *target* refers to, or None.
+
+    *candidates* is an iterable of ``(node.name, node.nick)`` for the sinks in
+    the graph. In order: the exact name; a nick (what ``external_output_device``
+    stores, stable across profiles); the same card and connector under another
+    profile. An ambiguous match answers None rather than guessing a device.
+    """
+    cands = [(n, k) for n, k in candidates if n]
+    if not target:
+        return None
+    if any(n == target for n, _ in cands):
+        return target
+    by_nick = [n for n, k in cands if k and k == target]
+    if len(by_nick) == 1:
+        return by_nick[0]
+    ident = device_identity(target)
+    if ident is not None:
+        same = [n for n, _ in cands if device_identity(n) == ident]
+        if len(same) == 1:
+            return same[0]
+    return None
+
+
+def sink_candidates(sinks) -> list[tuple[str, str]]:
+    """``(name, nick)`` pairs for pulsectl sink objects."""
+    return [(s.name, (getattr(s, "proplist", None) or {}).get("node.nick", ""))
+            for s in sinks]
+
+
+def node_candidates(data: list) -> list[tuple[str, str]]:
+    """``(name, nick)`` pairs for the Audio/Sink nodes of a pw-dump payload."""
+    out = []
+    for obj in data or []:
+        props = (obj.get("info") or {}).get("props") or {}
+        if props.get("media.class") == "Audio/Sink" and props.get("node.name"):
+            out.append((props["node.name"], props.get("node.nick", "")))
+    return out
+
+
 def _load_overrides() -> dict:
     if OVERRIDES_FILE.exists():
         try:
@@ -875,9 +953,25 @@ def reapply_routing_overrides(timeout_s: float = 6.0) -> int:
             name_to_index = {s.name: s.index for s in sinks}
             sink_inputs = pulse.sink_input_list()
 
+            # Output passthrough: the Output channel's apps sit on the device
+            # itself, so a pin on the Output EQ replays onto the device too —
+            # onto the EQ they would only be moved back by the router.
+            from arctis_sound_manager.external_output import (
+                OUTPUT_EQ_SINK, passthrough_sink_name)
+            passthrough_sink = passthrough_sink_name(sinks)
+
             for app_key, sink_name in overrides.items():
+                if passthrough_sink and sink_name == OUTPUT_EQ_SINK:
+                    sink_name = passthrough_sink
                 target_name = _EFFECT_REMAP.get(sink_name, sink_name)
                 target_idx = name_to_index.get(target_name)
+                if target_idx is None:
+                    # A pin on a device made under another card profile (HDMI
+                    # moved from stereo to 7.1 renames the sink): same device.
+                    renamed = resolve_device_name(target_name, sink_candidates(sinks))
+                    if renamed is not None:
+                        target_name = renamed
+                        target_idx = name_to_index.get(renamed)
                 if target_idx is None:
                     logger.warning(
                         "Override target '%s' for '%s' not found — skipping",
