@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.15] - 6 December 2026
+
+### Added
+- **True Passthrough on the Output channel.** With Passthrough ticked, the sound of any application goes to the external output exactly as it is: no EQ hop, no downmix, and Dolby/DTS bitstreams (AC3, E-AC3, TrueHD, DTS-HD) reach the TV or receiver untouched. Media players are routed straight to the device, and an HDMI output left stuck in passthrough after a film is reset so the Output channel is not silent.
+- **Multichannel external outputs.** HDMI and other external outputs are no longer left on their stereo profile: ASM picks the widest one the device offers (5.1/7.1), so a 5.1 game or film keeps its channels. The `external_max_channels` setting (on by default) turns it off. Per-application pins follow the device when its profile changes.
+
+### Fixed
+- **The headset is no longer left muted after ASM restarts or stops.** The delayed unmute was killed along with the daemon; it now runs outside the service and fires on time, and anything still muted is unmuted at the next start.
+
 ## [1.7.14] - 5 December 2026
 
 ### Added
