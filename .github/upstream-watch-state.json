@@ -8,7 +8,7 @@
   "kernel-hid-ids": "314f3a84a49480488e67fabbae70a2262ea2a33c",
   "kernel-hid-steelseries": "8d7fe9885c62fc9a95bf55d9db244d9672a8aadc",
   "kernel-release": "v7.3",
-  "kernel-usb-audio": "5a6fcabe156e91c6ef2435a74f2d16e6dd39f7c7",
+  "kernel-usb-audio": "9b7d2f4e334e15ed0b854bff18b7e6bcbe89f847",
   "libusb": "v1.0.30",
   "linux-arctis-manager": "c618a61a0f729386de8dac04c6cbe0efac57b1a9",
   "pipewire": "1.6.12",
