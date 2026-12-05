@@ -6,6 +6,7 @@ import json
 import logging
 import shutil
 import subprocess
+import threading
 import time
 
 import pulsectl
@@ -267,6 +268,14 @@ class PulseAudioManager:
         'effect_input.virtual-surround-7.1-hesuvi',
     )
 
+    # One redirect at a time (#445). A battery swap sends the headset off and
+    # back on within seconds: the delayed offline redirect and the power-on
+    # redirect then ran in two threads at once, each issuing default_set +
+    # pw-metadata + a burst of sink_input_move against the same graph, and
+    # PipeWire hung on that. Serialised, the later one simply wins. Class
+    # level, so an instance built without __init__ (tests) still has it.
+    _redirect_lock = threading.RLock()
+
     _REDIRECT_MAX_ATTEMPTS = 5
     _REDIRECT_RETRY_DELAY_S = 0.4
 
@@ -304,6 +313,10 @@ class PulseAudioManager:
         return pinned in current_name
 
     def redirect_audio(self, output_sink_node_name: str) -> None:
+        with self._redirect_lock:
+            self._redirect_audio_locked(output_sink_node_name)
+
+    def _redirect_audio_locked(self, output_sink_node_name: str) -> None:
         self.logger.info(f'Redirecting audio to {output_sink_node_name}...')
 
         sinks: list[TypedPulseSinkInfo] = []

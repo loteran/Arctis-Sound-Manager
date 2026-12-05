@@ -1585,7 +1585,7 @@ class CoreEngine:
         # 2026-09 pw_quirks/no-suspend saga notes. Reset alongside the other
         # per-session state below: a new device session's graph starts fresh,
         # it did not inherit idle time from whatever existed before it.
-        _idle_tracker = idle_detect.IdleTracker()
+        _idle_tracker = self._idle_tracker = idle_detect.IdleTracker()
         _idle_disarmed_logged = False
 
         from arctis_sound_manager.bt_reconnect import BluetoothReconnector
@@ -1638,7 +1638,7 @@ class CoreEngine:
                     _cooldown_dur.clear()
                     _cooldown_logged.clear()
                     _target_absent_ticks.clear()
-                    _idle_tracker = idle_detect.IdleTracker()
+                    _idle_tracker = self._idle_tracker = idle_detect.IdleTracker()
                     _idle_disarmed_logged = False
 
                 # Channels currently in cooldown — passed to restart_dead so that
@@ -2211,6 +2211,31 @@ class CoreEngine:
                     self.logger.error("idle_detect: tick failed: %r", exc)
         except asyncio.CancelledError:
             raise
+
+    def _wake_from_idle_cut(self) -> None:
+        """The headset came back on: undo an idle cut now (#445).
+
+        Until then only the watchdog restored a cut, and only once a stream
+        played on a channel — so the power-on redirect ran against a graph
+        whose last hop was still released, and when that hung PipeWire every
+        later tick failed its pw-dump and the restore never came. A headset
+        switched on is activity in its own right.
+        """
+        tracker = getattr(self, '_idle_tracker', None)
+        if tracker is None or not tracker.wake(time.monotonic()):
+            return
+        if self._idle_off_minutes() <= 0:
+            return  # observation only: nothing was released
+        try:
+            from arctis_sound_manager.sonar_to_pipewire import (
+                ensure_physical_output_links, ensure_spatial_eq_links,
+                spatial_channels)
+            ensure_spatial_eq_links(spatial_channels())
+            ensure_physical_output_links()
+            self.logger.info("idle_detect: RESTORE — headset came back on, "
+                             "relinked the physical output (#180, #445)")
+        except Exception as exc:  # noqa: BLE001 — the watchdog repairs it next tick
+            self.logger.warning("idle_detect: restore on power-on failed: %r", exc)
 
     def _idle_off_minutes(self) -> int:
         """The #180 opt-in: minutes of silence before the last hop is cut, 0 = never."""
@@ -4148,6 +4173,10 @@ class CoreEngine:
         if self.device_config and self.device_config.online_status and key == self.device_config.online_status.status_variable:
             if self.is_device_online():
                 self._cancel_offline_redirect()
+                # Relink the last hop first if the idle cut had released it
+                # (#445): redirecting the default and moving streams onto
+                # channels whose output was cut is what hung PipeWire.
+                self._wake_from_idle_cut()
                 self.redirect_to_media_sink()
                 # The headset just came up on its firmware defaults — give it
                 # back what the user chose (#221).
@@ -4292,9 +4321,16 @@ class CoreEngine:
 
         def fire():
             self._offline_redirect_timer = None
-            if self._stopping or self.is_device_online():
+            if self._stopping:
                 return
-            self.redirect_audio_on_disconnect()
+            # Checked again under the redirect lock (#445): on a battery swap
+            # the headset can come back between the check and the redirect,
+            # and the power-on redirect to the channels would then be undone
+            # by this one landing after it.
+            with self.pa_audio_manager._redirect_lock:
+                if self.is_device_online():
+                    return
+                self.redirect_audio_on_disconnect()
 
         timer = threading.Timer(_OFFLINE_REDIRECT_DELAY_S, fire)
         timer.daemon = True

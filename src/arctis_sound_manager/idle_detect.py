@@ -159,6 +159,20 @@ class IdleTracker:
                 return self._transition(now, "idle", "cut")
         return "none"
 
+    def wake(self, now: float) -> bool:
+        """Outside evidence of activity — the headset was switched on (#445).
+
+        Leaves the idle state without counting a transition: it is not the
+        detector flapping, and a power-on must not be what disarms it.
+        Returns True when a cut was in force (the caller relinks).
+        """
+        self._last_active_at = now
+        if self.disarmed or self.state != "idle":
+            return False
+        self.state = "active"
+        self._last_transition_at = now
+        return True
+
     def _transition(self, now: float, new_state: str, kind: str) -> str:
         # The anti-flap floor only ever holds back a CUT. Restoring quickly
         # is never wrong — the worst case is the physical sink stays awake a
