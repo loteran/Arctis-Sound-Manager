@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.14] - 5 December 2026
+
+### Added
+- **ASM repairs the sound when PipeWire stops answering.** After a few failed checks it restarts the audio effects service (filter-chain), then WirePlumber if that is not enough — never PipeWire itself, at most twice an hour. A "Sound is not responding" banner on the Home page offers a Repair button, and the `auto_repair_audio` setting turns the automatic part off.
+- **Health strip on the Home page**: PipeWire, audio effects, USB transport (libusb or hidraw) and headset at a glance.
+- **Tray › Maintenance › Report a problem now** captures what is playing at that moment and the recent routing log, so a report shows the problem while it happens (#444).
+- **Tray › Maintenance › Help map your headset…**: a guided probe that checks the headset is on, lists other programs holding it (HeadsetControl, OpenRGB…), runs the probe and copies the result for issue #331. `asm-cli tools probe` now says why when nothing answered.
+- **Events card: "Let the headset sleep when nothing plays" (experimental).** The idle release that was only in the settings file is now on the "not used" tile, so the headset's own auto-off can engage after N minutes of silence.
+
+### Changed
+- **The Events card is a grid of tiles and lives on the Settings page.** Each tile says in a few words what happens on that event; clicking it opens the full description and its settings under the grid and scrolls to them.
+- **Inconsistent settings are cleaned at start-up** — for example a fallback output set to the headset itself (#444) — and noted on the Home page, in the log and in bug reports.
+- **Translations** of the new features in French, German, Spanish, Swedish and Turkish, which are now fully translated.
+
+### Fixed
+- **Switching the headset on or swapping its battery no longer hangs PipeWire** (#445). With the idle release enabled, the cut audio links are restored as soon as the headset is back, before audio is redirected; and every audio action (default output, stream moves, redirects) now runs one at a time with a timeout instead of from several threads at once. Diagnosed by @crusardri.
+- **Outputs are muted while the audio chain is rebuilt, as intended.** This crackle guard had never worked; it now does, and an output it muted is unmuted at the next start if ASM is stopped in the middle.
+
 ## [1.7.13] - 2 December 2026
 
 ### Added
