@@ -80,6 +80,10 @@ _ALWAYS_PRESENT_BINARIES = {
     "dinitctl",
     # always-present POSIX shell utilities
     "sh", "bash",
+    # util-linux, an essential package on every supported distro. Used to
+    # detach the delayed unmute of the rebuild hush; the hush is skipped
+    # (nothing muted) when it is missing.
+    "setsid",
     # Diagnostic-only callsites: try-wrapped, never on a hot path.
     # Listed here rather than in the checker because they are introspection
     # helpers used by `update_checker.py` and `bug_reporter.py` to figure
