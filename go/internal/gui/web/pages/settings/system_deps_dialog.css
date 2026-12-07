@@ -1,0 +1,21 @@
+/* SystemDepsDialog (system_deps_dialog.py): rows, severity badges, buttons. */
+.sysdeps-dialog .asm-modal-body { min-height: 0; }
+.sysdeps-rows { display: flex; flex-direction: column; gap: 8px; overflow: auto; flex: 1; min-height: 120px; }
+.sysdeps-row {
+  display: flex; align-items: center; gap: 12px; background: #1f1f1f; border-radius: 6px;
+  padding: 10px 12px; flex-shrink: 0;
+}
+.sysdeps-badge {
+  width: 82px; flex: 0 0 82px; text-align: center; color: #fff; border-radius: 4px;
+  font-size: 8pt; font-weight: bold; padding: 4px; box-sizing: border-box;
+}
+.sysdeps-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.sysdeps-name { color: var(--TEXT_PRIMARY); font-size: 10pt; font-weight: bold; }
+.sysdeps-feature { color: var(--TEXT_SECONDARY); font-size: 9pt; }
+.sysdeps-note { color: var(--ACCENT); font-size: 8pt; font-style: italic; }
+.sysdeps-nopath { color: var(--TEXT_SECONDARY); font-size: 8pt; font-style: italic; text-align: center; max-width: 220px; }
+button.asm-dlg-btn.sysdeps-small { padding: 6px 14px; font-size: 9pt; flex-shrink: 0; }
+button.asm-dlg-btn.sysdeps-small:disabled, .sysdeps-bottom button.asm-dlg-btn:disabled { background: #4a4a4a; color: #888; }
+.sysdeps-skip { color: var(--TEXT_SECONDARY); font-size: 9pt; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.sysdeps-log { max-height: 180px; min-height: 80px; flex: 0 0 auto; }
+.sysdeps-bottom button.asm-dlg-btn { padding: 6px 14px; font-size: 9pt; }

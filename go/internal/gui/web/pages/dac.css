@@ -1,0 +1,53 @@
+/* DAC page (dac_page.py). Settings rows and toggles: headset.css. */
+.dac-page { padding: 28px 36px 36px; background: var(--BG_MAIN); min-height: 100%; color: var(--TEXT_PRIMARY); }
+.dac-page .hs-settings .hs-row-label { font-size: 11pt; }
+.dac-card { background: var(--BG_CARD); border-radius: 8px; border: 1px solid var(--BORDER); }
+.dac-row-card { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.dac-label { color: var(--TEXT_PRIMARY); font-size: 11pt; }
+.dac-hint { color: var(--TEXT_SECONDARY); font-size: 9pt; }
+.dac-elements { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; }
+.dac-fixed-row { display: flex; align-items: center; gap: 6px; padding-bottom: 2px; }
+.dac-sub-row { display: flex; padding: 1px 0 1px 52px; }
+.dac-sep { height: 1px; background: var(--BORDER); }
+.dac-order { display: flex; flex-direction: column; gap: 2px; }
+.dac-order-row { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
+/* QCheckBox with the theme's indicator */
+.dac-check { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 11pt; color: var(--TEXT_PRIMARY); cursor: pointer; }
+.dac-check input {
+  -webkit-appearance: none; appearance: none; margin: 0; width: 18px; height: 18px; flex: none;
+  border: 1px solid var(--BORDER); border-radius: 4px; background: var(--BG_BUTTON); cursor: pointer;
+}
+.dac-check input:checked { background: var(--ACCENT); border-color: var(--ACCENT); }
+/* QSpinBox, 7-30 " pt" */
+.dac-spin-box {
+  display: inline-flex; align-items: center; width: 62px; flex: none; background: var(--BG_BUTTON);
+  border: 1px solid var(--BORDER); border-radius: 4px; padding: 2px 4px; font-size: 9pt;
+}
+.dac-spin-box:focus-within { border-color: var(--ACCENT); }
+.dac-page input.dac-spin {
+  min-width: 0; width: 100%; padding: 0; border: none; background: transparent; font-size: 9pt; color: var(--TEXT_PRIMARY);
+}
+.dac-spin-suffix { color: var(--TEXT_PRIMARY); padding-left: 2px; }
+button.dac-move {
+  background: var(--BG_BUTTON); color: var(--TEXT_PRIMARY); border: 1px solid var(--BORDER); border-radius: 4px;
+  font-size: 9pt; width: 22px; height: 20px; padding: 0; flex: none;
+}
+button.dac-move:hover { background: var(--BG_BUTTON_HOVER); }
+.dac-weather { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.dac-weather-row { display: flex; align-items: center; gap: 8px; }
+.dac-weather-row:first-child { gap: 12px; }
+.dac-page input.dac-city {
+  background: var(--BG_BUTTON); color: var(--TEXT_PRIMARY); border: 1px solid var(--BORDER); border-radius: 6px;
+  padding: 6px 10px; font-size: 10pt;
+}
+.dac-page input.dac-city:focus { border-color: var(--ACCENT); }
+button.dac-save { background: var(--ACCENT); color: #fff; border: none; border-radius: 6px; padding: 6px 14px; font-size: 10pt; }
+button.dac-save:hover { background: var(--BG_BUTTON_HOVER); }
+button.dac-save:disabled { background: var(--BG_BUTTON); color: var(--TEXT_SECONDARY); }
+button.dac-unit {
+  background: var(--BG_BUTTON); color: var(--TEXT_PRIMARY); border: 1px solid var(--BORDER);
+  border-radius: 6px; padding: 4px 12px; font-size: 10pt;
+}
+button.dac-unit.active { background: var(--ACCENT); color: #fff; }
+button.dac-unit:hover { background: var(--BG_BUTTON_HOVER); color: var(--TEXT_PRIMARY); }
+.dac-weather-status { overflow-wrap: anywhere; }
