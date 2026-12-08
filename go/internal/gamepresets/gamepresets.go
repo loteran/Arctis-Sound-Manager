@@ -587,3 +587,63 @@ func TargetPreset(g Game, gamePresets []string) *string {
 	}
 	return nil
 }
+
+// ProcArgv0 is a process's first argument, case preserved (a variable for
+// tests).
+var ProcArgv0 = func(pid int) string {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	if err != nil {
+		return ""
+	}
+	arg0, _, _ := strings.Cut(string(b), "\x00")
+	return strings.ToValidUTF8(arg0, "\uFFFD")
+}
+
+// genericLabel: a stream name that says which audio layer the program uses,
+// not which program it is ("ALSA plug-in [wine64-preloader]" under Wine).
+func genericLabel(name string) bool {
+	low := strings.ToLower(name)
+	return strings.HasPrefix(low, "alsa plug-in") || strings.Contains(low, "wine64-preloader") ||
+		strings.Contains(low, "wine-preloader")
+}
+
+// exeName is the program's own file name without its folder or ".exe"
+// (a Windows path under Wine): "PetitPlanet" for X:\Games\…\PetitPlanet.exe.
+func exeName(pid int) string {
+	a := ProcArgv0(pid)
+	if i := strings.LastIndexAny(a, `/\`); i >= 0 {
+		a = a[i+1:]
+	}
+	a = strings.TrimSpace(a)
+	if strings.HasSuffix(strings.ToLower(a), ".exe") {
+		a = a[:len(a)-4]
+	}
+	return a
+}
+
+// GameName names the game for a clip (clips.GameName): the detected game's
+// title, from its launcher when it has one, else its program name.
+// strict=false falls back to any app playing sound, like DetectGame(false).
+func GameName(strict bool) string {
+	if g := DetectCurrentGame(); g != nil {
+		if strings.HasPrefix(g.Key, "exe:") && genericLabel(g.Title) && g.Pid != -1 {
+			if n := exeName(g.Pid); n != "" {
+				return n
+			}
+		}
+		return g.Title
+	}
+	if strict {
+		return ""
+	}
+	name, pid, ok := DetectStream(false)
+	if !ok {
+		return ""
+	}
+	if genericLabel(name) && pid != -1 {
+		if n := exeName(pid); n != "" {
+			return n
+		}
+	}
+	return name
+}

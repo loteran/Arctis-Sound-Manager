@@ -499,7 +499,7 @@ func (c *Capture) SaveClip(seconds float64, path string) string {
 		slog.Warn("nothing buffered yet — clip not saved")
 		return ""
 	}
-	game := DetectGame(false)
+	game := GameName(false)
 	if path == "" {
 		dir := ClipDir()
 		_ = os.MkdirAll(dir, 0o777)

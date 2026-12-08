@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/loteran/arctis-sound-manager/go/internal/clips"
+	"github.com/loteran/arctis-sound-manager/go/internal/gamepresets"
 	"github.com/loteran/arctis-sound-manager/go/internal/pyfmt"
 )
 
@@ -77,6 +78,7 @@ silently on every later run.
 func main() { os.Exit(run()) }
 
 func run() int {
+	clips.GameName = gamepresets.GameName
 	fs := flag.NewFlagSet("asm-clipd", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	seconds := fs.Float64("seconds", 30.0, "clip length to save (default: 30)")
@@ -132,7 +134,7 @@ func run() int {
 	}
 	defer capture.Stop()
 
-	game := clips.DetectGame(false)
+	game := clips.GameName(false)
 	label := ""
 	if game != "" {
 		label = " (" + game + ")"

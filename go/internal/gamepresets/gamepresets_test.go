@@ -435,3 +435,39 @@ func TestStreamDetectionIdentifiesByPid(t *testing.T) {
 		t.Fatalf("got %+v", g)
 	}
 }
+
+func TestGameNameForClips(t *testing.T) {
+	// Heroic game behind RustDesk on the Game channel: the launcher title.
+	fakeClients(t, [][2]string{{"PetitPlanet.exe", "8"}},
+		map[int]string{8: "proton"}, map[int]map[string]string{8: {"HEROIC_APP_NAME": "abc"}})
+	write(t, filepath.Join(HeroicRoots[0], "store_cache", "legendary_library.json"),
+		`{"library": [{"app_name": "abc", "title": "Petit Planet"}]}`)
+	DetectStream = func(bool) (string, int, bool) { return "RustDesk", 7, true }
+	if n := GameName(false); n != "Petit Planet" {
+		t.Fatalf("heroic: %q", n)
+	}
+	// A Wine game known only by its audio layer: its program name.
+	ClientList = func() ([]map[string]string, error) { return nil, nil }
+	DetectStream = func(bool) (string, int, bool) { return "ALSA plug-in [wine64-preloader]", 9, true }
+	ProcHaystack = func(int) string { return "wine" }
+	ProcEnv = func(int) map[string]string { return map[string]string{} }
+	oldArgv0 := ProcArgv0
+	t.Cleanup(func() { ProcArgv0 = oldArgv0 })
+	ProcArgv0 = func(int) string { return `X:\Games\Some Game\Game-Win64.exe` }
+	if n := GameName(false); n != "Game-Win64" {
+		t.Fatalf("wine: %q", n)
+	}
+	// Nothing launched, strict: nothing; loose: the plain stream.
+	DetectStream = func(strict bool) (string, int, bool) {
+		if strict {
+			return "", -1, false
+		}
+		return "Firefox", 3, true
+	}
+	if n := GameName(true); n != "" {
+		t.Fatalf("strict: %q", n)
+	}
+	if n := GameName(false); n != "Firefox" {
+		t.Fatalf("loose: %q", n)
+	}
+}

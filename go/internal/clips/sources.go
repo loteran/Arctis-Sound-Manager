@@ -509,6 +509,13 @@ func DetectGameProcess(strict bool) (string, int, bool) {
 	return "", -1, false
 }
 
+// GameName names the game a clip is about ("" when none). It is
+// DetectGame unless the program installs a better one: asm-gui and
+// asm-clipd use gamepresets.GameName, which takes the title from Steam,
+// Heroic or Lutris and prefers a launched game over a plain app on the Game
+// channel.
+var GameName = DetectGame
+
 // DetectGame is detect_game(strict): the name, "" when none.
 func DetectGame(strict bool) string {
 	name, _, _ := DetectGameProcess(strict)

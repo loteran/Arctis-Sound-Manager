@@ -97,7 +97,7 @@ var NewCapturer = func(historyS float64, fps int, window bool, game string) (cap
 }
 
 // DetectGameStrict is detect_game(strict=True) (a variable for tests).
-var DetectGameStrict = func() string { return DetectGame(true) }
+var DetectGameStrict = func() string { return GameName(true) }
 
 // Monotonic is time.monotonic (a variable for tests).
 var Monotonic = func() float64 { return float64(time.Now().UnixNano()) / 1e9 }

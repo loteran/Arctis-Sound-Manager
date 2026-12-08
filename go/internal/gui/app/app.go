@@ -21,6 +21,8 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
+	"github.com/loteran/arctis-sound-manager/go/internal/clips"
+	"github.com/loteran/arctis-sound-manager/go/internal/gamepresets"
 	"github.com/loteran/arctis-sound-manager/go/internal/gui/app/shared"
 	"github.com/loteran/arctis-sound-manager/go/internal/gui/osd"
 	"github.com/loteran/arctis-sound-manager/go/internal/gui/server"
@@ -135,6 +137,7 @@ func ThemeColors(log *slog.Logger) map[string]string {
 // Run starts everything and blocks in the GTK main loop until Exit or a
 // signal. GTK must have been initialised (InitGTK) on this goroutine.
 func Run(o Options) {
+	clips.GameName = gamepresets.GameName
 	a := &App{o: o, log: o.Log, win: &window{opts: o.Window}, stale: NewStaleness()}
 	a.svc = svc.New(a.log)
 	a.tools = pw.NewTools(shared.CfgDir())
