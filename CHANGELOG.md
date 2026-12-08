@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.16] - 9 December 2026
+
+### Fixed
+- **The headset is unmuted again after the upgrade from 1.7.14.** Stopped by the package upgrade, a 1.7.14 daemon could leave the headset output muted for good, and WirePlumber restored that mute on every start, across restarts and reboots. The first audio rebuild of this version lifts that leftover mute once, then leaves any later mute of yours alone (#452).
+- **The sound follows you when the headset turns off, even if the device you picked was renamed.** An HDMI TV's output changes name when the TV is off, and the redirect then did nothing, leaving the sound on a stale default. ASM now also tries the device it last found, then the Output channel's device, then the best other output — including after ASM or PipeWire restarts with the headset already off.
+- **Dropdowns no longer close on their own when no headset is connected.** The Events tiles were shown and hidden again every second, which closed any open list (Spatial Audio HRIR, fallback device). Found and fixed by @IgnisAstra (#453).
+
 ## [1.7.15] - 6 December 2026
 
 ### Added
