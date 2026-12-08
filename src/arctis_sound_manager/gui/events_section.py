@@ -515,6 +515,7 @@ class QEventsSection(QWidget):
             return
         who = 'buds' if self._buds else 'headset'
         rows = self._rows
+        generic = settings.get('generic_device') is not None
         device_icon = EARBUD_ICON if self._buds else HEADPHONE_ICON
         rows['connect'].set_icon(device_icon)
         rows['wear'].set_icon(device_icon)
@@ -551,7 +552,7 @@ class QEventsSection(QWidget):
             [sound, mic], _t('event_tile_connect'),
             [short(sound, _t('event_tile_sound_to', target=channel)),
              short(mic, _t(f'event_tile_mic_to_{who}'))])
-        rows['connect'].setVisible(True)
+        rows['connect'].setVisible(not generic)
 
         # Disconnects
         target = general.get('redirect_audio_on_disconnect_device') or ''
@@ -568,10 +569,10 @@ class QEventsSection(QWidget):
             [sound, mic], _t('event_tile_disconnect'),
             [short(sound, _t('event_tile_sound_to', target=target_name)),
              short(mic, _t('event_tile_mic_to', mic=alt_name))])
-        rows['disconnect'].setVisible(True)
+        rows['disconnect'].setVisible(not generic)
 
         # Mic muted: only where the headset reports it (mic_status)
-        rows['mute'].setVisible(self._has_mic_status)
+        rows['mute'].setVisible(self._has_mic_status and not generic)
         if self._has_mic_status:
             mic = mic_outcome(_MIC_ON_MUTE, _t('event_mic_to_while_muted', mic=alt_name))
             rows['mute'].set_content(
@@ -583,7 +584,7 @@ class QEventsSection(QWidget):
         # is there for every real headset: the second one needs no hardware
         # support, only that ASM stops feeding the device.
         key = next((k for k in ('pm_shutdown', 'auto_off_time_minutes') if k in device), None)
-        rows['idle'].setVisible(True)
+        rows['idle'].setVisible(not generic)
         asm_minutes = _int_or_zero(general.get('headset_idle_off_minutes', 0))
         asm_time = _minutes_text(asm_minutes) if asm_minutes > 0 else ''
         asm_outcome = [(_t('event_idle_asm_releases', time=asm_time), True)] if asm_minutes > 0 else []
@@ -611,7 +612,7 @@ class QEventsSection(QWidget):
                                      _t('event_tile_idle_never'), [])
 
         # A bud taken out / the headset taken off: wear detection
-        rows['wear'].setVisible('wear_sense' in device)
+        rows['wear'].setVisible(not generic and 'wear_sense' in device)
         if 'wear_sense' in device:
             on = bool(device['wear_sense'])
             bluetooth_only = (config.get('wear_sense') or {}).get('only_over') == 'bluetooth'
