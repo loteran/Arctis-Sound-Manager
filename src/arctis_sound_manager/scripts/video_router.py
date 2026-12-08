@@ -556,6 +556,31 @@ def live_channel_sinks(present_sinks: set[str]) -> set[str]:
     return live
 
 
+def _headset_off_target(sinks, default_sink):
+    """Where a stream leaving a dead channel goes while the headset is off.
+
+    With "redirect on disconnect" on: the sink the daemon redirects to
+    (redirect_target — the chosen device, the node it last resolved to, the
+    Output channel's device, the best other output). Otherwise, or when that
+    resolves to nothing: the default sink, as before. Never persisted (R5).
+    """
+    try:
+        from arctis_sound_manager.redirect_target import (read_redirect_settings,
+                                                          resolve_for_settings)
+        settings = read_redirect_settings()
+        if settings.get("redirect_audio_on_disconnect") is not True:
+            return default_sink
+        target = resolve_for_settings(settings, sinks)
+    except Exception as exc:  # noqa: BLE001 — fall back to the old behaviour
+        log.debug("headset-off target: %r", exc)
+        return default_sink
+    if target.sink:
+        found = next((s for s in sinks if s.name == target.sink), None)
+        if found is not None:
+            return found
+    return default_sink
+
+
 def _is_physical_arctis(sink_name: str) -> bool:
     """Return True for the physical Arctis hardware output.
 
@@ -924,11 +949,20 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         # useful and only undoes the user's channel placement (regression:
         # a stream parked on Arctis_Media got bounced to Arctis_Game just
         # because that happened to be the system default).
-        default_is_arctis = (
-            any(k in default_sink_name for k in ARCTIS_VIRTUAL_SINKS)
-            or _is_physical_arctis(default_sink_name)
+        #
+        # With "redirect on disconnect" on, the streams go to the device the
+        # user chose for that (resolved as the daemon resolves it — see
+        # _headset_off_target), not to whatever the default happens to be:
+        # after a restart the default can be a sink nobody chose (a S/PDIF
+        # jack with nothing plugged in), and following it silenced a browser
+        # the user expected on the TV.
+        dest = _headset_off_target(sinks, default_sink)
+        dest_name = dest.name if dest is not None else ""
+        dest_is_arctis = (
+            any(k in dest_name for k in ARCTIS_VIRTUAL_SINKS)
+            or _is_physical_arctis(dest_name)
         )
-        if default_sink and not default_is_arctis:
+        if dest is not None and not dest_is_arctis:
             idx_to_name = {s.index: s.name for s in sinks}
             name_to_idx = {s.name: s.index for s in sinks}
             for si in pulse.sink_input_list():
@@ -942,9 +976,9 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                 on_arctis = any(
                     k in idx_to_name.get(si.sink, "") for k in ARCTIS_VIRTUAL_SINKS
                 )
-                if on_arctis and si.sink != default_sink.index:
-                    log.info("Headset off: déplacement '%s' -> %s", app, default_sink_name)
-                    pulse.sink_input_move(si.index, default_sink.index)
+                if on_arctis and si.sink != dest.index:
+                    log.info("Headset off: déplacement '%s' -> %s", app, dest_name)
+                    pulse.sink_input_move(si.index, dest.index)
         _pa_placed.clear()
         _native_placed.clear()
         _native_targeted.clear()
@@ -985,22 +1019,24 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         return not (sink_name in ARCTIS_VIRTUAL_SINKS
                     or _is_physical_arctis(sink_name))
 
-    if (headset_power == HeadsetPower.OFF and default_sink
-            and _reachable(default_sink_name)):
+    dest = (_headset_off_target(sinks, default_sink)
+            if headset_power == HeadsetPower.OFF else None)
+    if dest is not None and _reachable(dest.name):
         # Some channels are alive and some are not. Clear out only the dead
         # ones, and leave everything on a live channel exactly where it is.
-        # Nothing to clear them onto when the default sink is itself the
-        # silent headset, which is the state this machine is usually in.
+        # Nothing to clear them onto when the destination (the redirect
+        # device, else the default sink) is itself the silent headset, which
+        # is the state this machine is usually in.
         for si in sink_inputs:
             current = sink_idx_to_name.get(si.sink, "")
             if not si.proplist.get("application.name") or not current:
                 continue
             if current in live_sinks or _reachable(current):
                 continue
-            if si.sink != default_sink.index:
+            if si.sink != dest.index:
                 log.info("Headset off: '%s' -> %s (its channel leads nowhere)",
-                         si.proplist.get("application.name"), default_sink_name)
-                pulse.sink_input_move(si.index, default_sink.index)
+                         si.proplist.get("application.name"), dest.name)
+                pulse.sink_input_move(si.index, dest.index)
 
     # ── PulseAudio streams ────────────────────────────────────────────────
     pa_now = time.monotonic()

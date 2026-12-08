@@ -538,6 +538,13 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         # Pending "redirect on disconnect" after the headset reported offline;
         # see on_device_status_changed (#349).
         self._offline_redirect_timer: threading.Timer | None = None
+        # The first offline redirect of this run is unconditional: with the
+        # headset already off at start, the default is wherever WirePlumber
+        # or a previous quit left it. Cleared by the first one, or as soon as
+        # the headset is seen on; re-armed when PipeWire restarts under us.
+        self._offline_redirect_at_start = True
+        # Last disconnect device warned about as matching no output.
+        self._unresolved_disconnect_device: str | None = None
 
         # Guards for the resume-time USB reset escalation (#238). Reset by
         # prepare_for_sleep() so at most one attempt happens per suspend cycle;
@@ -1582,16 +1589,20 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             import pulsectl
             from arctis_sound_manager.pw_utils import migrate_unstable_sink_ids
             with pulsectl.Pulse('asm-sink-id-migration') as pulse:
-                changes = migrate_unstable_sink_ids(values, pulse.sink_list())
-            if not changes:
-                return
-            on_disk = GeneralSettings.read_from_file()
-            for key, node_name in changes.items():
-                self.logger.info("Saved output %s=%r pinned to %s (shared nick)",
-                                 key, values[key], node_name)
-                setattr(settings, key, node_name)
-                setattr(on_disk, key, node_name)
-            on_disk.write_to_file()
+                sinks = pulse.sink_list()
+            changes = migrate_unstable_sink_ids(values, sinks)
+            if changes:
+                on_disk = GeneralSettings.read_from_file()
+                for key, node_name in changes.items():
+                    self.logger.info("Saved output %s=%r pinned to %s (shared nick)",
+                                     key, values[key], node_name)
+                    setattr(settings, key, node_name)
+                    setattr(on_disk, key, node_name)
+                on_disk.write_to_file()
+            # While its sink is here, note the node.name the disconnect device
+            # resolves to: its nick may not match it tomorrow (an HDMI nick
+            # follows the TV being on when the node was created).
+            self.remember_disconnect_node(sinks)
         except Exception as exc:  # noqa: BLE001 — the old value still resolves as before
             self.logger.debug("output id migration skipped: %r", exc)
 
@@ -2175,6 +2186,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         if self.device_config and self.device_config.online_status and key == self.device_config.online_status.status_variable:
             if self.is_device_online():
                 self._cancel_offline_redirect()
+                self._offline_redirect_at_start = False
                 # Relink the last hop first if the idle cut had released it
                 # (#445): redirecting the default and moving streams onto
                 # channels whose output was cut is what hung PipeWire.
@@ -2889,6 +2901,9 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 headset_names=headset_names,
                 connected_device_ids=connected_ids,
                 available_sinks=available_sinks,
+                sink_ids=[(getattr(s, 'name', '') or '',
+                           (getattr(s, 'proplist', None) or {}).get('node.nick', '') or '')
+                          for s in sinks if isinstance(getattr(s, 'name', None), str)],
             )
             if settings_sanity.apply(self.general_settings, findings):
                 self.general_settings.write_to_file()

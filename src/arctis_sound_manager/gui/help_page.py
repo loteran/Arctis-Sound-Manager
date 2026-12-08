@@ -393,6 +393,12 @@ HELP_CONTENT: dict[str, dict] = {
                     "that change it — moving the sound and to where, switching the microphone, the sleep timer, "
                     "wear detection, starting ASM and downloading new Sonar presets at login. Click it again to "
                     "close it. Events your headset can't report (mute, wear detection) are not shown. "
+                    "With \"move the sound\" on for a disconnect, the sound always goes to a real output: if the "
+                    "chosen device can't be found (a TV whose HDMI output is named \"HDMI 0\" while the TV is off "
+                    "and after the TV once it is on), ASM uses the output it last matched for that device, then the "
+                    "Output channel's device, then the best other output — never a previous default. The choice is "
+                    "kept, and the health strip says it matches nothing. The same applies when ASM starts, or "
+                    "PipeWire restarts, with the headset already off. "
                     "The \"not used\" tile also has an experimental option, \"Let the headset sleep when nothing plays\": after the number of minutes you choose without any sound, ASM releases the audio so the headset's own automatic power-off can engage. Off by default."
                 ),
             },

@@ -346,6 +346,19 @@ class WatchdogMixin:
                         # so the user's app→sink pins were dropped with the old
                         # one. This path never restored them.
                         _overrides_needed = True
+                        # Every loopback dying at once is PipeWire restarting
+                        # under the daemon (a package upgrade, a repair). With
+                        # the headset off, WirePlumber has meanwhile put the
+                        # default wherever it likes: send it back to the
+                        # disconnect device, as at daemon start.
+                        try:
+                            if (len(restarted) == len(self.loopback_manager.specs())
+                                    and self.is_device_online() is False):
+                                self._offline_redirect_at_start = True
+                                self._schedule_offline_redirect()
+                        except Exception as exc:  # noqa: BLE001
+                            self.logger.debug("offline redirect after a PipeWire restart "
+                                              "skipped: %r", exc)
                     # Log once per cooldown period for any channel we are skipping.
                     for ch in cooled_channels:
                         if not _cooldown_logged.get(ch, False):

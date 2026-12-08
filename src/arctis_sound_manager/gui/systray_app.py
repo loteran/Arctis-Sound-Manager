@@ -1150,35 +1150,41 @@ class QSystrayApp(QBaseDesktopApp):
         self.logger.debug('Received shutdown signal, shutting down.')
 
         # On quit we either restore the pre-ASM default sink (so EasyEffects or
-        # hardware takes over), or — when the user configured "redirect on
-        # disconnect" — route to their chosen device. The daemon's own shutdown
-        # redirect cannot handle the latter here: the tray restarts pipewire/
-        # wireplumber right after, which wipes any default it set. So resolve
-        # the target sink now (while ASM is still up) and re-assert it *after*
-        # the restart settles (see below). The setting stores node.nick, but
-        # pactl needs node.name, so resolve nick -> name via pulsectl.
+        # hardware takes over), or — when the user switched "redirect on
+        # disconnect" on — route to their chosen device. The daemon's own
+        # shutdown redirect already did the latter; it is re-asserted below as
+        # a safety net once the services are stopped.
+        #
+        # With the redirect on, the pre-ASM default is never restored, even
+        # when the chosen device cannot be found: that default was captured
+        # when the tray started, possibly hours earlier, and on one machine it
+        # was a S/PDIF jack with nothing plugged in. Restoring it after "HDMI 0"
+        # (the TV's nick while it was off) matched no sink made that jack the
+        # configured default, and every stream followed it. The target is
+        # resolved like the daemon does (redirect_target): the device, the
+        # node.name it last resolved to, the Output channel's device, the best
+        # other output.
         redirect_target_name = ''
+        redirect_on = False
         try:
             from arctis_sound_manager.settings import GeneralSettings
             gs = GeneralSettings.read_from_file()
-            if gs.redirect_audio_on_disconnect and gs.redirect_audio_on_disconnect_device:
-                dev = gs.redirect_audio_on_disconnect_device
+            redirect_on = gs.redirect_audio_on_disconnect is True
+            if redirect_on:
                 import pulsectl
+                from arctis_sound_manager.redirect_target import resolve_for_settings
                 with pulsectl.Pulse('asm-quit-redirect') as _p:
-                    _sink = next(
-                        (s for s in _p.sink_list()
-                         if s.proplist.get('node.nick', '') == dev
-                         or s.proplist.get('node.name', '') == dev
-                         or s.name == dev),
-                        None,
-                    )
-                    if _sink is not None:
-                        redirect_target_name = _sink.proplist.get('node.name', '') or _sink.name
+                    target = resolve_for_settings(gs, _p.sink_list())
+                redirect_target_name = target.sink or ''
+                if gs.redirect_audio_on_disconnect_device and not target.is_users_choice:
+                    self.logger.warning(
+                        'redirect device %r matches no output; quitting to %r instead',
+                        gs.redirect_audio_on_disconnect_device, redirect_target_name or None)
         except Exception as exc:
             self.logger.debug('could not resolve redirect-on-disconnect device: %r', exc)
 
         prev = getattr(self, '_previous_default_sink', '')
-        if not redirect_target_name and prev and not prev.startswith(('Arctis_', 'effect_input.')):
+        if not redirect_on and prev and not prev.startswith(('Arctis_', 'effect_input.')):
             try:
                 subprocess.run(
                     ["pactl", "set-default-sink", prev], capture_output=True, timeout=2

@@ -290,6 +290,13 @@ class GeneralSettings(JsonSerializable):
     # When disconnecting, redirect to this device
     redirect_audio_on_disconnect: bool = False
     redirect_audio_on_disconnect_device: str|None = None
+    # The node.name that device last resolved to, and the device value it was
+    # resolved from (written by the daemon, never shown). An HDMI sink's nick
+    # is the kernel PCM name when PipeWire created the node — the TV's name
+    # with the TV on, "HDMI 0" with it off — so a saved nick can match nothing
+    # later; the node.name does not follow the TV. See redirect_target.py.
+    redirect_audio_on_disconnect_node: str|None = None
+    redirect_audio_on_disconnect_node_for: str|None = None
 
     # Let the daemon restart the filter-chain (then WirePlumber, never
     # PipeWire itself) when PipeWire stops answering pw-dump for several

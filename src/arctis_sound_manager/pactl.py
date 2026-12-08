@@ -333,6 +333,33 @@ class PulseAudioManager:
         # is how every other consumer of this file matches them.
         return pinned in current_name
 
+    @staticmethod
+    def _find_redirect_sink(sinks, target: str):
+        """The sink *target* names: resolved like every saved output.
+
+        Exact node.name, then nick, then the same card and connector under
+        another profile (pw_utils.resolve_device_name) — an HDMI card switched
+        to hdmi-surround71 renames its sink. A nick several sinks share still
+        picks the first of them, as before.
+        """
+        from arctis_sound_manager.pw_utils import resolve_device_name
+
+        def node_name(s):
+            return s.proplist.get('node.name', '') or getattr(s, 'name', '') or ''
+
+        resolved = resolve_device_name(
+            target, [(node_name(s), s.proplist.get('node.nick', '')) for s in sinks])
+        if resolved:
+            found = next((s for s in sinks if node_name(s) == resolved), None)
+            if found is not None:
+                return found
+        return next(
+            (s for s in sinks
+             if s.proplist.get('node.nick', '') == target
+             or s.proplist.get('node.name', '') == target),
+            None,
+        )
+
     @_queued(timeout=60.0)
     def redirect_audio(self, output_sink_node_name: str) -> None:
         self.logger.info(f'Redirecting audio to {output_sink_node_name}...')
@@ -341,12 +368,7 @@ class PulseAudioManager:
         sink = None
         for attempt in range(1, self._REDIRECT_MAX_ATTEMPTS + 1):
             sinks = self.sink_list_wrapper()
-            sink = next(
-                (s for s in sinks
-                 if s.proplist.get('node.nick', '') == output_sink_node_name
-                 or s.proplist.get('node.name', '') == output_sink_node_name),
-                None,
-            )
+            sink = self._find_redirect_sink(sinks, output_sink_node_name)
             if sink is not None:
                 break
             if attempt < self._REDIRECT_MAX_ATTEMPTS:

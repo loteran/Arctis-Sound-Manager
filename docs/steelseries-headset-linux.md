@@ -43,6 +43,10 @@ something provides it.
   connecting or disconnecting, its mic muted, left unused, taken off, and you
   logging in. Each tile says what it does in a few words; click it to change
   where the sound goes, which microphone takes over, the sleep timer and the rest.
+  With the headset off, the sound goes to the device you picked; if it can't
+  be found (an HDMI TV's output is renamed when the TV is off), it goes to the
+  Output channel's device or the best other output instead, never to a stale
+  default — also after ASM or PipeWire restarts with the headset already off.
 - **Health strip and automatic repair** — dots for PipeWire, audio effects,
   USB and the headset; if the sound stops answering, ASM restarts the audio
   effects service (then WirePlumber, never PipeWire) by itself, and the Home

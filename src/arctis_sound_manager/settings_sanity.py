@@ -62,12 +62,15 @@ def _default_of(config):
 
 
 def check(general_settings, *, headset_names: set[str], connected_device_ids: set[str],
-          available_sinks: set[str]) -> list[Finding]:
+          available_sinks: set[str],
+          sink_ids: list[tuple[str, str]] | None = None) -> list[Finding]:
     """Return the inconsistencies found in *general_settings* (no mutation).
 
     *available_sinks* is accepted for the caller's convenience and future
-    rules; no current rule needs it, because a sink that is merely absent
-    right now (headset off) is a legitimate value to keep.
+    rules. *sink_ids* — ``(node.name, node.nick)`` of the sinks in the graph —
+    lets the disconnect device be checked: one that matches nothing is only
+    reported, never cleared, because an unplugged device is a legitimate value
+    to keep.
     """
     from arctis_sound_manager.settings import GeneralSettings
     findings: list[Finding] = []
@@ -81,6 +84,27 @@ def check(general_settings, *, headset_names: set[str], connected_device_ids: se
                 f"{key}={value!r} is the headset itself (or one of ASM's own sinks); "
                 "redirecting away from the headset to the headset does nothing — cleared",
                 new_value=''))
+
+    # (a2) a disconnect device that matches no output right now: reported so
+    # the user can see why the headset-off sound went elsewhere, but kept —
+    # the device may just be unplugged or the TV switched off.
+    device = getattr(general_settings, 'redirect_audio_on_disconnect_device', None)
+    if (sink_ids is not None and isinstance(device, str) and device
+            and getattr(general_settings, 'redirect_audio_on_disconnect', False) is True
+            and not any(f.key == 'redirect_audio_on_disconnect_device' for f in findings)):
+        from arctis_sound_manager.pw_utils import resolve_device_name
+        remembered = getattr(general_settings, 'redirect_audio_on_disconnect_node', None)
+        remembered_for = getattr(general_settings, 'redirect_audio_on_disconnect_node_for', None)
+        found = resolve_device_name(device, sink_ids)
+        if not found and isinstance(remembered, str) and remembered and remembered_for == device:
+            found = resolve_device_name(remembered, sink_ids)
+        if not found:
+            findings.append(Finding(
+                'redirect_audio_on_disconnect_device', 'matches no output', 'kept',
+                f"redirect_audio_on_disconnect_device={device!r} matches no output right "
+                "now; kept (it may be unplugged or switched off). Until it is back, the "
+                "headset-off sound goes to the Output channel's device or the best other "
+                "output — pick the device again in Settings if it was renamed"))
 
     # (b) preferred headset not connected: legitimate (may be plugged later)
     preferred = getattr(general_settings, 'preferred_device', None)

@@ -736,6 +736,10 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
                 # quick, and done here rather than on a thread that could
                 # still be touching PulseAudio after the call returned.
                 try:
+                    # Note the node.name the new pick resolves to while its
+                    # sink is here: its nick may not match it later.
+                    if setting == 'redirect_audio_on_disconnect_device':
+                        self.core_engine.remember_disconnect_node()
                     self.core_engine.follow_disconnect_target()
                 except Exception:
                     self.logger.warning("Could not follow the new disconnect device", exc_info=True)
