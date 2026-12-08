@@ -166,6 +166,7 @@ func Run(o Options) {
 				FirstStatus:      func() { time.AfterFunc(prebuildAfterReady, a.prebuildMainWindow) },
 				ApplyProfile:     a.applyProfile,
 				ApplySonarPreset: a.applySonarPreset,
+				ListGamePresets:  func() []string { return server.ListPresetNames("game") },
 				SettingsChanged:  a.osd.RefreshSettings,
 			},
 		})

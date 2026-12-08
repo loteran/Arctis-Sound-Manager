@@ -91,6 +91,37 @@ var gameRuntimeHints = []string{
 	"/steam/", "gamescope", "vkd3d", "dxvk",
 }
 
+// HasGameRuntimeHint reports whether a process's cmdline + environ (lower
+// case) show a game runtime: Proton, Wine, a Steam library, a launcher…
+func HasGameRuntimeHint(haystack string) bool {
+	for _, h := range gameRuntimeHints {
+		if strings.Contains(haystack, h) {
+			return true
+		}
+	}
+	return false
+}
+
+// ClientList is pulsectl's client_list(): each audio-server client's
+// properties (a variable for tests).
+var ClientList = func() ([]map[string]string, error) {
+	b, err := pactlJSON("list", "clients")
+	if err != nil {
+		return nil, err
+	}
+	var raw []struct {
+		Props map[string]any `json:"properties"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return nil, err
+	}
+	out := make([]map[string]string, 0, len(raw))
+	for _, c := range raw {
+		out = append(out, strProps(c.Props))
+	}
+	return out, nil
+}
+
 // pyLower is str.lower (full Unicode, incl. the few expanding mappings).
 func pyLower(s string) string { return strings.ToLower(s) }
 

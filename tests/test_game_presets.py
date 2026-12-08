@@ -373,3 +373,18 @@ def test_game_stream_without_pid_takes_it_from_its_client(monkeypatch):
 
     assert cc.detect_game_process(strict=True) == ("b1", 24576)
     assert gp.detect_current_game().key == "steam:2358720"
+
+
+def test_launched_client_beats_plain_game_channel_stream(monkeypatch):
+    """RustDesk routed to the Game channel while the game plays on Media: the
+    game a launcher started wins over the plain app on the Game channel."""
+    _fake_clients(monkeypatch, [_Client("RustDesk", 7), _Client("PetitPlanet.exe", 8)],
+                  {8: "x:/games/heroic/petitplanet.exe proton"},
+                  {8: {"HEROIC_APP_NAME": "abc"}})
+    from arctis_sound_manager import clip_capture as cc
+    monkeypatch.setattr(cc, "detect_game_process", lambda strict=True: ("RustDesk", 7))
+    g = gp.detect_current_game()
+    assert (g.key, g.pid) == ("heroic:abc", 8)
+    # No launched client: the Game-channel stream still counts.
+    _FakePulse.clients = []
+    assert gp.detect_current_game().key == "exe:rustdesk"

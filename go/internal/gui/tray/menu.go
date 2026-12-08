@@ -102,8 +102,8 @@ func (t *Tray) BuildMenu() []*Item {
 	m.Separator()
 	m.AddMenu(eqItem, eq)
 
-	// Per-game preset choice: only while a game is detected — game
-	// detection is not part of this port, so never (see the package doc).
+	// Per-game preset choice (only while a game is detected).
+	t.addGamePresetMenu(m)
 
 	// Reclaim audio
 	m.Separator()
@@ -245,10 +245,24 @@ func (t *Tray) onTrayEQPreset(mode, channel, name string) {
 		}()
 		return
 	}
+	t.applySonarPreset(channel, name, nil)
+}
+
+// sonarBusy is SonarPresetApplier.is_running().
+func (t *Tray) sonarBusy() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.sonarRunning
+}
+
+// applySonarPreset is SonarPresetApplier.apply: false when one is already
+// running (nothing started). done, when set, gets the result.
+func (t *Tray) applySonarPreset(channel, name string, done func(error)) bool {
 	t.mu.Lock()
 	if t.sonarRunning {
 		t.mu.Unlock()
-		return
+		t.log.Warn("SonarPresetApplier: already running, ignoring " + channel + "/" + name)
+		return false
 	}
 	t.sonarRunning = true
 	t.mu.Unlock()
@@ -271,7 +285,11 @@ func (t *Tray) onTrayEQPreset(mode, channel, name string) {
 			t.log.Warn("Sonar preset apply failed", "channel", channel, "preset", name, "err", err)
 			t.sni.SetToolTip(t.tr("ui", "preset_apply_failed") + ": " + name)
 		}
+		if done != nil {
+			done(err)
+		}
 	}()
+	return true
 }
 
 func (t *Tray) onReclaimAudio() {

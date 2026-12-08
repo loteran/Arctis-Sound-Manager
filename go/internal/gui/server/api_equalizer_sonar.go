@@ -1353,3 +1353,14 @@ func eqLoadAndEmit(ch, name string) map[string]any {
 	}
 	return out
 }
+
+// ListPresetNames is list(_list_presets(channel).keys()): every preset's
+// name for a channel, in the order the preset picker shows them.
+func ListPresetNames(channel string) []string {
+	l := eqListPresets(channel)
+	out := make([]string, 0, len(l.list))
+	for _, e := range l.list {
+		out = append(out, e.Name)
+	}
+	return out
+}

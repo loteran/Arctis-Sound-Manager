@@ -244,15 +244,30 @@ def _detect_game_client() -> tuple[str, int] | None:
     return None
 
 
+def _looks_launched(pid: int | None, cc) -> bool:
+    """Under a game runtime, or started by a launcher with the game's identity."""
+    if pid is None:
+        return False
+    haystack = cc._process_cmdline(pid) + cc._process_environ(pid)
+    return (any(h in haystack for h in cc._GAME_RUNTIME_HINTS)
+            or _is_launched_game(cc.process_environ_dict(pid)))
+
+
 def detect_current_game() -> DetectedGame | None:
     """The game running right now, if any.
 
     Strict stream detection first (the game is already playing sound), then
     the audio-server clients (the game just launched and is still silent).
+    A stream picked only for playing on the Game channel — a remote-desktop
+    or voice app routed there, while the game itself plays on Media — gives
+    way to a client that a launcher or game runtime started.
     """
+    from arctis_sound_manager import clip_capture as cc
     from arctis_sound_manager.clip_capture import (
         detect_game_process, process_environ_dict)
-    found = detect_game_process(strict=True) or _detect_game_client()
+    found = detect_game_process(strict=True)
+    if not found or not _looks_launched(found[1], cc):
+        found = _detect_game_client() or found
     if not found:
         return None
     name, pid = found

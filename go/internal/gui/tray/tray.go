@@ -50,6 +50,9 @@ type Hooks struct {
 	// ApplySonarPreset is SonarPresetApplier.apply, run to completion
 	// (nil: not available).
 	ApplySonarPreset func(channel, name string) error
+	// ListGamePresets is _list_presets("game"): every Game preset's name
+	// (nil: no automatic preset per game).
+	ListGamePresets func() []string
 	// ReportProblem / Probe open the "Report a problem now" and probe
 	// dialogs (nil: the main window is opened instead).
 	ReportProblem func()
@@ -93,6 +96,7 @@ type Tray struct {
 	lastIconKey    string
 	stop           chan struct{}
 	menuBuildCount int
+	games          *gameWatcher
 }
 
 func (t *Tray) tr(section, key string) string { return t.cfg.I18n.T(section, key) }
@@ -105,6 +109,7 @@ func New(cfg Config) (*Tray, error) {
 	}
 	t := &Tray{cfg: cfg, log: cfg.Log.With("logger", "SystrayApp"), conn: cfg.Conn,
 		last: Status{M: map[string]any{}}, stop: make(chan struct{})}
+	t.games = newGameWatcher(t)
 	img, err := RenderIcon(nil, t.iconColor())
 	if err != nil {
 		return nil, err
@@ -163,6 +168,7 @@ func (t *Tray) Start() {
 	t.watchStatusChanged()
 	go t.pollLoop()
 	go t.watchSettings()
+	go t.games.run(t.stop)
 }
 
 // showSplash is DbusWrapper.show_splash().
