@@ -1,3 +1,24 @@
+arctis-sound-manager (1.7.16-1) noble; urgency=medium
+
+  * The headset is unmuted again after the upgrade from 1.7.14. Stopped by
+    the package upgrade, a 1.7.14 daemon could leave the headset output
+    muted for good, and WirePlumber restored that mute on every start,
+    across restarts and reboots. The first audio rebuild of this version
+    lifts that leftover mute once, then leaves any later mute of yours alone
+    (#452).
+  * The sound follows you when the headset turns off, even if the device you
+    picked was renamed. An HDMI TV's output changes name when the TV is off,
+    and the redirect then did nothing, leaving the sound on a stale default.
+    ASM now also tries the device it last found, then the Output channel's
+    device, then the best other output — including after ASM or PipeWire
+    restarts with the headset already off.
+  * Dropdowns no longer close on their own when no headset is connected. The
+    Events tiles were shown and hidden again every second, which closed any
+    open list (Spatial Audio HRIR, fallback device). Found and fixed by
+    @IgnisAstra (#453).
+
+ -- loteran <axel.valadon@gmail.com>  Wed, 09 Dec 2026 00:00:00 +0000
+
 arctis-sound-manager (1.7.15-1) noble; urgency=medium
 
   * True Passthrough on the Output channel. With Passthrough ticked, the

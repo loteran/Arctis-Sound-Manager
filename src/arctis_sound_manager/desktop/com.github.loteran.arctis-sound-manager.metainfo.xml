@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.16" date="2026-12-09">
+      <description>
+        <p>The headset is unmuted again after the upgrade from 1.7.14. Stopped by the package upgrade, a 1.7.14 daemon could leave the headset output muted for good, and WirePlumber restored that mute on every start, across restarts and reboots. The first audio rebuild of this version lifts that leftover mute once, then leaves any later mute of yours alone (#452). The sound follows you when the headset turns off, even if the device you picked was renamed. An HDMI TV's output changes name when the TV is off, and the redirect then did nothing, leaving the sound on a stale default. ASM now also tries the device it last found, then the Output channel's device, then the best other output — including after ASM or PipeWire restarts with the headset already off. Dropdowns no longer close on their own when no headset is connected. The Events tiles were shown and hidden again every second, which closed any open list (Spatial Audio HRIR, fallback device). Found and fixed by @IgnisAstra (#453).</p>
+      </description>
+    </release>
     <release version="1.7.15" date="2026-12-06">
       <description>
         <p>True Passthrough on the Output channel. With Passthrough ticked, the sound of any application goes to the external output exactly as it is: no EQ hop, no downmix, and Dolby/DTS bitstreams (AC3, E-AC3, TrueHD, DTS-HD) reach the TV or receiver untouched. Media players are routed straight to the device, and an HDMI output left stuck in passthrough after a film is reset so the Output channel is not silent. Multichannel external outputs. HDMI and other external outputs are no longer left on their stereo profile: ASM picks the widest one the device offers (5.1/7.1), so a 5.1 game or film keeps its channels. The external_max_channels setting (on by default) turns it off. Per-application pins follow the device when its profile changes. The headset is no longer left muted after ASM restarts or stops. The delayed unmute was killed along with the daemon; it now runs outside the service and fires on time, and anything still muted is unmuted at the next start.</p>
@@ -199,11 +204,6 @@
     <release version="1.4.32" date="2026-10-01">
       <description>
         <p>ChatMix on-screen display. Turning the ChatMix dial (or the mixer page's bar) floats the ChatMix bar at the bottom of the screen for 1.5 s, above the taskbar and over fullscreen games. Works on KDE and wlroots Wayland (layer-shell), X11, and GNOME Wayland (through a small bundled GNOME Shell extension). On by default, can be turned off in the settings. Plasma 6 widget. Shows the headset power state and battery, the base station's spare battery, noise cancelling and microphone state, and opens asm-gui. It is fed by a new StatusChanged D-Bus signal emitted by the daemon, so it no longer needs to poll. Its strings are translated through Crowdin. OLED: now-playing line. The base station / GameDAC custom display can show "Artist - Title" of the playing MPRIS player, with a marquee.</p>
-      </description>
-    </release>
-    <release version="1.4.31" date="2026-09-29">
-      <description>
-        <p>asm-cli status shows the headset state: battery, power, mic and. Drag an application onto a channel card to move it, from its icon on. New documentation pages: SteelSeries headsets on Linux, one page per.</p>
       </description>
     </release>
   </releases>
