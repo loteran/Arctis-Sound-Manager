@@ -2,7 +2,7 @@
 // above the clip library. The capture itself runs in the asm-gui backend
 // (clips.Recorder); this view draws its State and sends the user's actions.
 
-import { askText, asm, messageBox, pyFixed, tr } from './util.js';
+import { askText, asm, dragFiles, messageBox, pyFixed, tr } from './util.js';
 import { confirmAndRemove } from './remove.js';
 import { openEditor } from './editor.js';
 
@@ -177,7 +177,16 @@ export class RecorderView {
     return box;
   }
 
-  toggleSettings() { this.settings.hidden = !this.settings.hidden; }
+  // The popover opens under the gear, shifted left as far as it must to
+  // stay inside the window (its 420 px run past the edge of a narrow one).
+  toggleSettings() {
+    const box = this.settings;
+    box.hidden = !box.hidden;
+    if (box.hidden) return;
+    box.style.left = '0px';
+    const over = box.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+    if (over > 0) box.style.left = `${-over}px`;
+  }
 
   async load() {
     const A = asm();
@@ -219,7 +228,9 @@ export class RecorderView {
   }
 
   showFolder(f) {
-    this.folderLbl.textContent = f.current;
+    // Left-to-right marks: the label is right-to-left so a long path loses
+    // its start to the ellipsis, which would also move the leading / to the end.
+    this.folderLbl.textContent = `\u200e${f.current}\u200e`;
     this.folderLbl.title = f.current;
     this.resetFolder.hidden = !f.configured;
   }
@@ -231,7 +242,7 @@ export class RecorderView {
     let chosen = r.path;
     if (r.error) {
       // No FileChooser portal: ask for the path as text.
-      chosen = await askText(title, tr('clips_folder', 'Folder:'), this.folderLbl.textContent);
+      chosen = await askText(title, tr('clips_folder', 'Folder:'), this.folderLbl.title);
     }
     if (!chosen) return;
     await this.setFolder(chosen);
@@ -305,10 +316,7 @@ export class RecorderView {
     el.addEventListener('dragstart', e => {
       if (!this.selected.has(c.path)) { this.selected = new Set([c.path]); this.drawSelection(); }
       const chosen = this.items.filter(i => this.selected.has(i.path));
-      e.dataTransfer.effectAllowed = 'copy';
-      e.dataTransfer.setData('text/uri-list', chosen.map(i => i.uri).join('\r\n'));
-      e.dataTransfer.setData('text/plain', chosen.map(i => i.path).join('\n'));
-      if (!img.hidden) e.dataTransfer.setDragImage(img, 40, 22);
+      if (!dragFiles(e, chosen) && !img.hidden) e.dataTransfer.setDragImage(img, 40, 22);
     });
     return el;
   }

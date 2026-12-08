@@ -172,7 +172,8 @@ export class TrimBand {
     for (let t = 0; t <= this.duration + 1e-6 && this.duration > 0; t += step) {
       const x = this.x(t);
       g.beginPath(); g.moveTo(x, bandTop + bandH + 1); g.lineTo(x, bandTop + bandH + 5); g.stroke();
-      g.textAlign = t === 0 ? 'left' : 'center';
+      // The first and last labels sit inside the band's ends, not half past them.
+      g.textAlign = t === 0 ? 'left' : x + g.measureText(mmss(t)).width / 2 > this.width() ? 'right' : 'center';
       g.fillText(mmss(t), x, bandTop + bandH + 5);
     }
   }

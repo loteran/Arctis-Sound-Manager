@@ -39,6 +39,64 @@ static gboolean on_delete(GtkWidget *w, GdkEvent *e, gpointer _) {
 	return TRUE;
 }
 
+// Dragging a clip out to a file manager or chat app. WebKitGTK keeps a
+// page's text/uri-list in its private pasteboard format and only exports
+// text/plain, so the drop target gets the path as text, not the file. The
+// page posts the file:// URI to asmDrag instead, and GTK runs the drag
+// (clip_share_dialog.py's QDrag with setUrls).
+static char **drag_uris;
+static GtkTargetList *drag_targets;
+
+// The message: file:// URIs, one per line.
+static void on_drag_message(WebKitUserContentManager *m, WebKitJavascriptResult *r, gpointer _) {
+	char *msg = jsc_value_to_string(webkit_javascript_result_get_js_value(r));
+	char **uris = g_strsplit(msg ? msg : "", "\n", -1);
+	g_free(msg);
+	if (!uris[0] || !*uris[0]) {
+		g_strfreev(uris);
+		return;
+	}
+	for (char **u = uris; *u; u++)
+		if (!g_str_has_prefix(*u, "file://")) {
+			g_strfreev(uris);
+			return;
+		}
+	g_strfreev(drag_uris);
+	drag_uris = uris;
+	if (!drag_targets) {
+		drag_targets = gtk_target_list_new(NULL, 0);
+		gtk_target_list_add_uri_targets(drag_targets, 0);
+		gtk_target_list_add_text_targets(drag_targets, 1);
+	}
+	gtk_drag_begin_with_coordinates(win, drag_targets, GDK_ACTION_COPY, 1, NULL, -1, -1);
+}
+
+static void on_drag_begin(GtkWidget *w, GdkDragContext *c, gpointer _) {
+	gtk_drag_set_icon_name(c, "video-x-generic", 0, 0);
+}
+
+static void on_drag_data_get(GtkWidget *w, GdkDragContext *c, GtkSelectionData *d,
+                             guint info, guint t, gpointer _) {
+	if (!drag_uris)
+		return;
+	if (info == 0) {
+		gtk_selection_data_set_uris(d, drag_uris);
+		return;
+	}
+	GString *paths = g_string_new(NULL);
+	for (char **u = drag_uris; *u; u++) {
+		char *p = g_filename_from_uri(*u, NULL, NULL);
+		if (!p)
+			continue;
+		if (paths->len)
+			g_string_append_c(paths, '\n');
+		g_string_append(paths, p);
+		g_free(p);
+	}
+	gtk_selection_data_set_text(d, paths->str, -1);
+	g_string_free(paths, TRUE);
+}
+
 int asm_gtk_init(void) {
 	g_set_prgname("ArctisManager");          // the desktop entry (portals, app id)
 	g_set_application_name("Arctis Sound Manager");
@@ -62,6 +120,11 @@ void asm_win_build(const char *uri, const char *origin, const char *title, const
 	WebKitSettings *s = webkit_web_view_get_settings(view);
 	webkit_settings_set_enable_developer_extras(s, getenv("ASM_GUI_DEVTOOLS") != NULL);
 	g_signal_connect(view, "decide-policy", G_CALLBACK(on_decide_policy), g_strdup(origin));
+	WebKitUserContentManager *ucm = webkit_web_view_get_user_content_manager(view);
+	webkit_user_content_manager_register_script_message_handler(ucm, "asmDrag");
+	g_signal_connect(ucm, "script-message-received::asmDrag", G_CALLBACK(on_drag_message), NULL);
+	g_signal_connect(win, "drag-begin", G_CALLBACK(on_drag_begin), NULL);
+	g_signal_connect(win, "drag-data-get", G_CALLBACK(on_drag_data_get), NULL);
 	gtk_container_add(GTK_CONTAINER(win), GTK_WIDGET(view));
 	g_signal_connect(win, "delete-event", G_CALLBACK(on_delete), NULL);
 	webkit_web_view_load_uri(view, uri);

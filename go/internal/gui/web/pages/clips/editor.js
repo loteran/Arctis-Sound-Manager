@@ -1,7 +1,7 @@
 // clip_editor.ClipEditor: trim a clip, set its channel levels, and export it
 // at a share size; clip_share_dialog.ClipShareDialog once the export is done.
 
-import { asm, mmss, pyFixed, tr } from './util.js';
+import { asm, dragFiles, mmss, pyFixed, tr } from './util.js';
 import { DEFAULT_TAIL_S, LENGTH_PRESETS_S, TrimBand } from './trim_band.js';
 
 const SIZE_LABELS = ['Original quality', '10 MB', '25 MB', '50 MB', '100 MB'];
@@ -315,11 +315,7 @@ function shareDialog(info) {
   } else {
     card.textContent = '📎';
   }
-  card.addEventListener('dragstart', e => {
-    e.dataTransfer.effectAllowed = 'copy';
-    e.dataTransfer.setData('text/uri-list', info.uri);
-    e.dataTransfer.setData('text/plain', info.path);
-  });
+  card.addEventListener('dragstart', e => dragFiles(e, [info]));
   const detail = h('div', { class: 'muted small clips-center' }, `${info.name}   ·   ${info.size_mb.toFixed(1)} MB`);
   const copy = h('button', { onclick: async () => {
     const r = await A.api('clips.share.copy', { path: info.path });

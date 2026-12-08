@@ -5,6 +5,22 @@ let A = null;
 export function init(asm) { A = asm; }
 export function asm() { return A; }
 
+// dragFiles: drag clip files out of the page. In the app window WebKitGTK
+// would hand other apps only text/plain, so the GTK side (asmDrag) runs the
+// drag with real text/uri-list; in a browser the page's own dataTransfer.
+export function dragFiles(e, items) {
+  const native = window.webkit?.messageHandlers?.asmDrag;
+  if (native) {
+    e.preventDefault();
+    native.postMessage(items.map(i => i.uri).join('\n'));
+    return true;
+  }
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData('text/uri-list', items.map(i => i.uri).join('\r\n'));
+  e.dataTransfer.setData('text/plain', items.map(i => i.path).join('\n'));
+  return false;
+}
+
 // _tr(key, fallback): the translation, or the fallback while the .ini catches up.
 export function tr(key, fallback) {
   const v = A.t('ui', key);
