@@ -79,6 +79,7 @@ var notAGame = []string{
 	"haruna", "celluloid", "totem", "smplayer", "dragon", "dragonplayer",
 	"elisa", "audacious", "strawberry", "clementine", "rhythmbox",
 	"steam", "steamwebhelper",
+	"rustdesk", "anydesk", "teamviewer", "remmina", "krdc",
 	"webrtc voiceengine",
 	"asm", "arctis", "notification", "notifications", "canberra", "libcanberra",
 	"kded", "kded6", "kwin", "kwin_wayland", "xdg-desktop-portal",
