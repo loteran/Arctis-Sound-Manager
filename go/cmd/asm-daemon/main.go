@@ -35,7 +35,6 @@ import (
 	"github.com/loteran/arctis-sound-manager/go/internal/pw"
 	"github.com/loteran/arctis-sound-manager/go/internal/pwconf"
 	"github.com/loteran/arctis-sound-manager/go/internal/sonarrt"
-	"github.com/loteran/arctis-sound-manager/go/internal/softsidetone"
 	"github.com/loteran/arctis-sound-manager/go/internal/svc"
 	"github.com/loteran/arctis-sound-manager/go/internal/version"
 	"github.com/loteran/arctis-sound-manager/go/internal/watchdog"
@@ -296,21 +295,6 @@ func main() {
 
 	c.Start()
 	go d.WatchSleep(stop)
-	go (&softsidetone.Manager{Log: log, Want: func() softsidetone.Want {
-		e := d.Engine()
-		if e == nil || e.Profile.SoftwareSidetone == "" || !e.Online() {
-			return softsidetone.Want{}
-		}
-		// A muted mic plays nothing back (it still streams its noise).
-		if fmt.Sprint(e.Status()["mic_status"]) == "muted" {
-			return softsidetone.Want{}
-		}
-		return softsidetone.Want{
-			Level:  e.SettingValue(e.Profile.SoftwareSidetone),
-			Source: devstate.PhysicalIn(),
-			Sink:   devstate.PhysicalOutChat(),
-		}
-	}}).Run(ctx)
 	go func() {
 		if err := wd.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			log.Warn("loopback watchdog ended", "err", err)

@@ -194,7 +194,6 @@ type Profile struct {
 	SettingsReadback     []Readback
 	SettingsReadbackWins bool
 	SaveCommand          []int
-	SoftwareSidetone     string
 	ProbeQueries         []ProbeQuery
 	// StatusPollInterval in seconds; 0 = never polled after connect.
 	StatusPollInterval       float64
@@ -435,9 +434,6 @@ func LoadFile(path string) (*Profile, error) {
 	// save_command: the frame that stores the headset's settings in its flash
 	// (sent once a change made here has settled), so a readback that wins at
 	// the next connect finds what was chosen here and not the old value.
-	// software_sidetone: the sidetone setting whose level ASM also plays
-	// through PipeWire (mic → headset), for firmware sidetone too quiet to hear.
-	p.SoftwareSidetone = str(dev["software_sidetone"])
 	if v, ok := dev["save_command"]; ok && v != nil {
 		if n, ok := toIntAny(v); ok {
 			p.SaveCommand = []int{n}

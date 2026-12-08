@@ -139,9 +139,6 @@ device:
   # readback finds it.
   settings_readback_wins: true
   save_command: 0x09
-  # The firmware sidetone is barely audible even at "high": ASM also plays the
-  # headset mic back into the headset at the chosen level (off stops it).
-  software_sidetone: mic_side_tone
   settings_readback:
     - request: 0x20
       starts_with: 0x20
