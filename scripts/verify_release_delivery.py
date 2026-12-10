@@ -223,6 +223,39 @@ def check_copr(v: str):
     return MISSING, f"last succeeded: {succ_ver or 'none'}"
 
 
+def _pending_build_note(pending) -> str:
+    """Say whether a still-Pending source has already been built.
+
+    "Pending" covers two different waits: the build has not run yet, or it
+    ran and the package only awaits Launchpad's publisher. v1.7.16 sat in the
+    second state for over a day (#456) and the issue filed for it read like a
+    packaging failure, when there was nothing on our side to rebuild. Saying
+    which wait it is tells the reader whether to act or to wait.
+    """
+    built, other = [], []
+    for entry in pending:
+        series = entry.get("distro_series_link", "").rsplit("/", 1)[-1]
+        try:
+            builds = _get(entry["self_link"] + "?ws.op=getBuilds").get("entries", [])
+        except Exception:
+            return ""
+        if not builds:
+            other.append(f"{series} (no build yet)")
+        for b in builds:
+            state = b.get("buildstate", "")
+            tag = f"{series}/{b.get('arch_tag', '?')}"
+            (built if state == "Successfully built" else other).append(
+                tag if state == "Successfully built" else f"{tag}: {state}")
+    if built and not other:
+        since = min(e.get("date_created", "")[:16] for e in pending)
+        return (f"; every build succeeded ({', '.join(sorted(built))}), "
+                f"waiting on Launchpad's publisher since {since} UTC — "
+                f"nothing to rebuild on our side")
+    if other:
+        return "; " + "; ".join(other)
+    return ""
+
+
 def check_ppa(v: str):
     url = (
         f"https://api.launchpad.net/1.0/~{OWNER}/+archive/ubuntu/{PROJECT}"
@@ -237,7 +270,8 @@ def check_ppa(v: str):
 
     if not published:
         if pending:
-            return PENDING, f"{len(pending)} series Pending ({pending[0].get('source_package_version')})"
+            note = f"{len(pending)} series Pending ({pending[0].get('source_package_version')})"
+            return PENDING, note + _pending_build_note(pending)
         return MISSING, f"only {entries[0].get('status')}"
 
     # A published SOURCE is not an installable package. Launchpad accepts the

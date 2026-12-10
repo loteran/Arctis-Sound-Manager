@@ -244,6 +244,10 @@ restart_asm() {
     say "Restarting ASM"
     systemctl --user restart arctis-manager.service 2>/dev/null \
         || warn "Could not restart the daemon — log out and back in, or reboot."
+    # The media router and stream guard are separate services that import the
+    # package too: without a restart they keep running the old code (#444).
+    systemctl --user try-restart arctis-video-router.service \
+        arctis-stream-guard.service 2>/dev/null || true
     if pgrep -f 'bin/asm-gui' >/dev/null 2>&1; then
         asm-gui --restart >/dev/null 2>&1 || warn "Close and reopen the ASM window to finish."
     fi

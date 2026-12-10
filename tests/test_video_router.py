@@ -315,6 +315,50 @@ def test_confirm_manual_move_physical_arctis_ignored_immediately():
     assert "mpv" not in _pending_moves
 
 
+HW = "alsa_output.usb-SteelSeries_Arctis_Nova_Pro_Omni-00.analog-stereo"
+SPEAKERS = "alsa_output.pci-0000_10_00.6.analog-stereo"
+
+
+def test_move_back_to_headset_drops_an_off_headset_pin(tmp_path):
+    """#444: Brave pinned to the speakers, moved back onto the headset from
+    the desktop's sound settings. The move is the user's and must undo the
+    pin, or the router sends Brave back to the speakers a second later."""
+    _pending_moves.clear()
+    _move_times.clear()
+    overrides = {"Brave": SPEAKERS, "Spotify": "Arctis_Media"}
+    f = tmp_path / "overrides.json"
+    with patch("arctis_sound_manager.scripts.video_router.OVERRIDES_FILE", f):
+        assert _confirm_manual_move("Brave", "Brave", HW, overrides, now=0.0) is False
+        assert overrides["Brave"] == SPEAKERS  # not before it is stable
+        assert _confirm_manual_move("Brave", "Brave", HW, overrides, now=2.5) is True
+    assert overrides == {"Spotify": "Arctis_Media"}
+    assert json.loads(f.read_text()) == {"Spotify": "Arctis_Media"}
+    assert "Brave" not in _pending_moves
+
+
+def test_move_back_to_headset_drops_the_legacy_name_key_too(tmp_path):
+    _pending_moves.clear()
+    _move_times.clear()
+    key = app_override_key("Chromium", "brave")
+    overrides = {"Chromium": SPEAKERS}
+    f = tmp_path / "overrides.json"
+    with patch("arctis_sound_manager.scripts.video_router.OVERRIDES_FILE", f):
+        assert _confirm_manual_move(key, "Chromium", HW, overrides, now=0.0) is False
+        assert _confirm_manual_move(key, "Chromium", HW, overrides, now=2.5) is True
+    assert overrides == {}
+
+
+def test_headset_move_with_a_channel_override_is_still_wireplumber():
+    """The original rule stands: an app on a channel that lands on the raw
+    headset is WirePlumber restoring, not the user."""
+    _pending_moves.clear()
+    _move_times.clear()
+    overrides = {"Brave": "Arctis_Media"}
+    assert _confirm_manual_move("Brave", "Brave", HW, overrides, now=0.0) is True
+    assert overrides == {"Brave": "Arctis_Media"}
+    assert "Brave" not in _pending_moves
+
+
 def test_confirm_manual_move_flapping_keeps_existing_override():
     _pending_moves.clear()
     _move_times.clear()

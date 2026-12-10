@@ -321,6 +321,19 @@ def _confirm_manual_move(
         # Same candidate as the previous tick(s) — not a new move, just
         # check whether it has now been stable long enough to persist.
         if now - pending[1] >= _STABILITY_DELAY:
+            if _is_physical_arctis(save_name):
+                # Back onto the headset from a pin elsewhere (see below): the
+                # pin is what the user just undid. Forget it rather than pin
+                # the raw device — the normal pass then puts the app on a
+                # channel, as for any app with no saved choice.
+                log.info("Manual move detected: '%s' back to the headset "
+                         "(dropping override)", app)
+                overrides.pop(key, None)
+                if app != key:
+                    overrides.pop(app, None)
+                save_overrides(overrides)
+                _pending_moves.pop(key, None)
+                return True
             log.info("Manual move detected: '%s' -> %s (saving override)", app, save_name)
             overrides[key] = save_name
             save_overrides(overrides)
@@ -329,9 +342,15 @@ def _confirm_manual_move(
         return False
 
     # A genuinely new move (no pending candidate, or a different target).
-    if _is_physical_arctis(save_name):
+    if _is_physical_arctis(save_name) and not _pinned_off_headset(
+            _lookup_override(overrides, key, app)):
         # WirePlumber restoring its target.object preference — not a user
         # move, do not save and drop any stale pending candidate.
+        # Not when the saved choice points away from the headset (speakers,
+        # HDMI): nothing of ours puts a stream from there onto the raw
+        # headset, so it is the user moving it back from the desktop's sound
+        # settings. Ignoring it let the old pin win: the app was sent back to
+        # the speakers a second later, for ever (#444).
         log.debug("Ignoring WirePlumber move of '%s' -> %s", app, save_name)
         _pending_moves.pop(key, None)
         return True
@@ -344,6 +363,13 @@ def _confirm_manual_move(
     log.debug("Manual move candidate: '%s' -> %s (awaiting stability)", app, save_name)
     _pending_moves[key] = (save_name, now)
     return False
+
+
+def _pinned_off_headset(target: str | None) -> bool:
+    """True when a saved override sends the app somewhere other than the
+    headset: neither one of ASM's channels nor the headset's own sink."""
+    return bool(target) and not _is_asm_channel(target) \
+        and not _is_physical_arctis(target)
 
 
 def _resolve_pin(target: str | None, sinks) -> str | None:

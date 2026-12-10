@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Moving an app back to the headset from your desktop's sound settings now sticks.** If the app had once been sent to the speakers or the TV, ASM kept that old choice and sent it back there a second later, so only a blip reached the headset. Moving it onto the headset now forgets the old choice, and the app lands on its channel as usual (#444).
+- **Bug reports include the saved app routing and the media router's log**, which are what explain an app that will not stay where you put it (#444).
+
 ## [1.7.16] - 9 December 2026
 
 ### Fixed
