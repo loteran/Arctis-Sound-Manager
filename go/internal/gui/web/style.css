@@ -1,0 +1,102 @@
+/* gui/theme.py build_qss, as CSS. Colours are the theme's, set on :root by
+   app.js (--BG_MAIN, --ACCENT, ...). */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+/* the hidden attribute must win over any display a stylesheet gives (Qt's
+   setVisible(False) always did) */
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  display: flex; background: var(--BG_MAIN); color: var(--TEXT_PRIMARY);
+  font-family: sans-serif; font-size: 11pt; user-select: none;
+}
+a { color: var(--ACCENT); }
+
+/* ── sidebar (main_app._Sidebar) ── */
+#sidebar {
+  width: 150px; flex: none; display: flex; flex-direction: column; align-items: center;
+  background: var(--BG_SIDEBAR); border-right: 1px solid var(--BORDER); padding: 12px 15px;
+}
+#nav-buttons { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.navbtn {
+  width: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; padding: 8px 0; border: none; border-radius: 16px; background: transparent;
+  color: var(--TEXT_SECONDARY); font-size: 10pt; cursor: pointer;
+}
+.navbtn:hover { background: var(--BG_BUTTON_HOVER); color: var(--TEXT_PRIMARY); }
+.navbtn.active { background: var(--BG_SIDEBAR_ACTIVE); color: var(--TEXT_PRIMARY); }
+.navbtn .icon { background: var(--TEXT_SECONDARY); -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }
+.navbtn.active .icon { background: var(--ACCENT); }
+.navbtn[hidden] { display: none; }
+#sidebar-bottom { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+#logo img { width: 55px; display: block; }
+#support { color: #aaaaaa; font-size: 7pt; }
+#kofi {
+  background: #FF5E5B; color: #fff; border-radius: 4px; padding: 4px 10px; font-size: 9pt;
+  font-weight: bold; text-decoration: none;
+}
+#kofi:hover { background: #e04f4c; }
+#version { color: var(--TEXT_SECONDARY); font-size: 8pt; padding: 2px 0; }
+
+/* ── page stack ── */
+#stack { flex: 1; min-width: 0; position: relative; }
+.page { position: absolute; inset: 0; overflow: auto; display: none; }
+.page.active { display: block; }
+
+/* ── common widgets ── */
+button {
+  background: var(--BG_BUTTON); color: var(--TEXT_PRIMARY); border: 1px solid var(--BORDER);
+  border-radius: 6px; padding: 6px 16px; font: inherit; font-size: 11pt; cursor: pointer;
+}
+button:hover { background: var(--BG_BUTTON_HOVER); border-color: var(--ACCENT); }
+button:active { background: var(--ACCENT); }
+button:disabled { background: var(--BG_CARD); color: var(--TEXT_SECONDARY); border-color: var(--BORDER); cursor: default; }
+button.accent {
+  background: var(--ACCENT-GRADIENT); color: #fff; border: none; border-radius: 8px;
+  font-size: 12pt; font-weight: bold; padding: 0 20px; min-height: 36px;
+}
+button.accent:hover { background: var(--BG_BUTTON_HOVER); color: var(--TEXT_PRIMARY); }
+button.rounded { border: none; border-radius: 8px; padding: 8px 20px; }
+button.chip {
+  color: var(--TEXT_SECONDARY); border: 2px solid var(--BORDER); border-radius: 14px; padding: 4px 14px; font-size: 10pt;
+}
+button.chip.active { border-color: var(--ACCENT); color: var(--TEXT_PRIMARY); background: var(--BG_SIDEBAR_ACTIVE); }
+select, input[type=text], input[type=number], input[type=search] {
+  background: var(--BG_BUTTON); color: var(--TEXT_PRIMARY); border: 1px solid transparent;
+  border-radius: 8px; padding: 5px 12px; font: inherit; min-width: 120px; outline: none;
+}
+select:hover, input:hover { background: var(--BG_BUTTON_HOVER); border-color: var(--BORDER); }
+select:focus, input:focus { border-color: var(--ACCENT); }
+input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; height: 16px; }
+input[type=range]::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--ACCENT), var(--ACCENT2)) 0/var(--fill, 0%) 100% no-repeat, var(--BG_BUTTON);
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 8px; background: var(--ACCENT); border: none;
+}
+.toggle { position: relative; width: 44px; height: 24px; flex: none; display: inline-block; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle span { position: absolute; inset: 0; border-radius: 12px; background: var(--TOGGLE_OFF); transition: .15s; cursor: pointer; }
+.toggle span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 9px; background: #fff; transition: .15s; }
+.toggle input:checked + span { background: var(--TOGGLE_ON); }
+.toggle input:checked + span::after { transform: translateX(20px); }
+.toggle input:disabled + span { opacity: .4; cursor: default; }
+.card { background: var(--BG_CARD); border: 1px solid var(--BORDER); border-radius: 12px; padding: 16px; }
+.muted { color: var(--TEXT_SECONDARY); }
+.title { font-size: 18pt; font-weight: bold; }
+.section-title { font-size: 13pt; font-weight: bold; margin: 0 0 8px; }
+hr { border: none; border-top: 1px solid var(--BORDER); }
+::-webkit-scrollbar { width: 8px; height: 8px; background: var(--BG_CARD); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: var(--BG_BUTTON); border-radius: 4px; min-height: 30px; }
+::-webkit-scrollbar-thumb:hover { background: var(--BG_BUTTON_HOVER); }
+[title] { }
+#toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--BG_CARD);
+  border: 1px solid var(--BORDER); border-radius: 8px; padding: 8px 14px; display: none; z-index: 1000;
+}
+#toast.show { display: block; }
+.dialog-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 900; }
+.dialog { background: var(--BG_MAIN); border: 1px solid var(--BORDER); border-radius: 12px; padding: 20px; max-width: 80vw; max-height: 85vh; overflow: auto; }
+.dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.placeholder { padding: 40px; color: var(--TEXT_SECONDARY); }

@@ -1,0 +1,22 @@
+/* help_page.py */
+.help-page { display: flex; flex-direction: column; height: 100%; background: var(--BG_MAIN); }
+.help-header { padding: 28px 36px 16px; display: flex; flex-direction: column; gap: 6px; flex: none; }
+.help-title-row { display: flex; align-items: center; gap: 16px; }
+.help-title { flex: 1; color: var(--TEXT_SECONDARY); font-size: 20pt; font-weight: bold; }
+button.help-report {
+  background: var(--BG_BUTTON); color: var(--TEXT_PRIMARY); border: none; border-radius: 6px;
+  padding: 6px 14px; font-size: 9pt; cursor: pointer;
+}
+button.help-report:hover { background: var(--BG_BUTTON_HOVER); }
+.help-subtitle { color: var(--TEXT_SECONDARY); font-size: 11pt; }
+.help-divider { height: 1px; background: var(--BORDER); flex: none; }
+.help-scroll { flex: 1; overflow-y: auto; }
+.help-content { padding: 24px 36px 36px; display: flex; flex-direction: column; gap: 12px; }
+.help-card {
+  background: var(--BG_CARD); border: 1px solid var(--BORDER); border-radius: 10px;
+  padding: 16px 20px; display: flex; flex-direction: column; gap: 8px;
+}
+.help-heading { color: var(--TEXT_PRIMARY); font-size: 14pt; font-weight: bold; }
+.help-sep { height: 1px; background: var(--BORDER); }
+.help-body { color: var(--TEXT_SECONDARY); font-size: 11pt; user-select: text; overflow-wrap: anywhere; }
+.help-body a.help-link { color: var(--ACCENT); }

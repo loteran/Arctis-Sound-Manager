@@ -2572,7 +2572,36 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             # A value kept only to be sent inside another setting's frame.
             return
 
-        self._send_setting(config, value)
+        if self._send_setting(config, value):
+            self._schedule_save()
+
+    # A run of changes (a slider drag) is saved once, after it settles: the
+    # firmware blocks every command for 1.5 s after a save.
+    _SAVE_DELAY_S = 2.0
+
+    def _schedule_save(self) -> None:
+        save = getattr(self.device_config, 'save_command', None)
+        if not save:
+            return
+        lock = self.__dict__.setdefault('_save_lock', threading.Lock())
+        with lock:
+            old = getattr(self, '_save_timer', None)
+            if old is not None:
+                old.cancel()
+            timer = threading.Timer(self._SAVE_DELAY_S, self._save_to_flash, args=(list(save),))
+            timer.daemon = True
+            self._save_timer = timer
+            timer.start()
+
+    def _save_to_flash(self, save: list[int]) -> None:
+        if self.device_config is None or self.usb_device is None:
+            return
+        self.logger.info("Saving the headset's settings to its flash (%s)",
+                         ' '.join(f'{b:02x}' for b in save))
+        try:
+            self.send_command(save, self.get_command_endpoint_address())
+        except Exception as e:
+            self.logger.warning('Saving the settings to flash failed: %s', e)
 
     def _send_setting(self, config, value: int) -> bool:
         """Write one setting the way its profile entry says: a plain command

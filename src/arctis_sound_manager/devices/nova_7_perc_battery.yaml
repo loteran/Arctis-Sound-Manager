@@ -132,6 +132,13 @@ device:
   # the muted-mic LED brightness. These only fill in settings the user has
   # never chosen here — a headset configured in GG on a dual-boot keeps what
   # it had instead of being flattened to our defaults.
+  # The headset's values win at every connect, not only for settings never
+  # chosen here: a change made in the phone app (sidetone, say) is no longer
+  # overwritten each time the headset comes back on. A change made here is
+  # saved to the headset's flash (save_command) once it settles, so the next
+  # readback finds it.
+  settings_readback_wins: true
+  save_command: 0x09
   settings_readback:
     - request: 0x20
       starts_with: 0x20

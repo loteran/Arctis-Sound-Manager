@@ -1,0 +1,8 @@
+/* ReportBugDialog (pages/settings/report_dialog.js). */
+.report-dialog { width: min(820px, 90vw); }
+.report-dialog .asm-modal-body { min-height: 0; }
+.report-dialog textarea.report-desc { max-height: 140px; min-height: 80px; resize: vertical; }
+.report-dialog textarea.report-preview {
+  flex: 1; min-height: 220px; resize: none; white-space: pre; overflow: auto;
+  font-family: monospace; font-size: 9pt;
+}

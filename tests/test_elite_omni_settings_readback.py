@@ -150,7 +150,47 @@ def test_only_base_stations_let_the_device_win():
         return cfg.settings_readback_wins
     assert wins("nova_pro_wireless") and wins("nova_pro_omni") and wins("nova_elite")
     # Headsets that may power back on with factory values keep the user's file.
-    assert not wins("nova_5") and not wins("nova_7_perc_battery")
+    assert not wins("nova_5")
+
+
+def test_a_headset_whose_readback_wins_saves_changes_to_flash():
+    # The Nova 7 Gen 2 lets the device win only because a change made here is
+    # saved to its flash; without that it would come back with factory values.
+    for name in DEVICES_DIR.glob("*.yaml"):
+        cfg = DeviceConfiguration(YAML(typ="safe").load(name))
+        if cfg.settings_readback_wins and not _is_base_station(name.stem):
+            assert cfg.save_command, name.stem
+
+
+def _is_base_station(name: str) -> bool:
+    return name in ("nova_pro_wireless", "nova_pro_omni", "nova_elite")
+
+
+def test_a_setting_change_is_saved_to_flash_once(monkeypatch):
+    sent = []
+
+    class FakeTimer:
+        def __init__(self, _delay, fn, args=()):
+            self.fn, self.args, self.cancelled = fn, args, False
+            timers.append(self)
+        def cancel(self):
+            self.cancelled = True
+        def start(self):
+            pass
+    timers: list[FakeTimer] = []
+    monkeypatch.setattr("arctis_sound_manager.core.threading.Timer", FakeTimer)
+
+    engine = MagicMock()
+    engine.device_config.save_command = [0x09]
+    engine._save_timer = None
+    engine.__dict__.pop('_save_lock', None)
+    engine.send_command.side_effect = lambda cmd, _ep: sent.append(cmd) or True
+    engine._save_to_flash = lambda save: CoreEngine._save_to_flash(engine, save)
+    CoreEngine._schedule_save(engine)
+    CoreEngine._schedule_save(engine)
+    assert [t.cancelled for t in timers] == [True, False]
+    timers[-1].fn(*timers[-1].args)
+    assert sent == [[0x09]]
 
 
 def test_init_device_closes_the_window_before_device_init(monkeypatch):
