@@ -10,12 +10,12 @@
   "kernel-release": "v7.3",
   "kernel-usb-audio": "d6d13c617d694beea9f5b00b1395bb466533b0ed",
   "libusb": "v1.0.30",
-  "linux-arctis-manager": "4c181e11a31a79c105eca63fc687b0e1186fe379",
+  "linux-arctis-manager": "bad00c392fabfb6df5d2e7a096ec27be53d6ebb2",
   "pipewire": "1.6.12",
   "pulsectl": "24.12.0",
   "pyside6": "6.12.1",
   "pyudev": "0.24.5",
   "pyusb": "1.3.1",
-  "steelvoicemix": "v0.4.2",
+  "steelvoicemix": "v0.4.4",
   "wireplumber": "0.5.21"
 }
