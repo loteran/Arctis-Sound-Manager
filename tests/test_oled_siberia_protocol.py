@@ -125,7 +125,11 @@ def _manager(monkeypatch, clock: list[float]) -> tuple[OledManager, _Recorder]:
     monkeypatch.setattr(time_mod, "sleep", lambda *_: None)
     monkeypatch.setattr(time_mod, "monotonic", lambda: clock[0])
     manager = OledManager(core)
-    monkeypatch.setattr(manager._renderer, "crop_frame", lambda *a, **k: bytes(768))
+    # A different picture each time: identical frames are not resent (they
+    # would hide what this test is about, the preamble's own pacing).
+    frames = iter(range(1, 1000))
+    monkeypatch.setattr(manager._renderer, "crop_frame",
+                        lambda *a, **k: bytes([next(frames)]) * 768)
     manager._current_image = object()
     return manager, device
 

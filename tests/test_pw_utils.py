@@ -827,3 +827,34 @@ def test_relink_refuses_a_duplicated_target_name(monkeypatch):
 
     assert ok is False
     assert calls == [], "no metadata may be written while the target is ambiguous"
+
+
+def test_pw_dump_falls_back_to_pipe_when_tempfile_unavailable(monkeypatch):
+    """A TMPDIR that cannot be written must not blind pw_dump_or_none."""
+    import subprocess
+    import tempfile
+
+    def boom(*a, **k):
+        raise OSError("read-only")
+    monkeypatch.setattr(tempfile, "TemporaryFile", boom)
+    seen = {}
+
+    def fake_run(argv, **kw):
+        seen.update(kw)
+        return subprocess.CompletedProcess(argv, 0, stdout='[{"id": 1}]', stderr="")
+    monkeypatch.setattr(pw_utils, "_pw_run", fake_run)
+    assert pw_utils.pw_dump_or_none() == [{"id": 1}]
+    assert seen.get("capture_output") is True and "stdout" not in seen
+
+
+def test_pw_dump_failure_is_not_retried_via_pipe(monkeypatch):
+    """A pw-dump failure/timeout still returns None, no second attempt."""
+    import subprocess
+    calls = []
+
+    def fake_run(argv, **kw):
+        calls.append(kw)
+        raise subprocess.TimeoutExpired(argv, 3)
+    monkeypatch.setattr(pw_utils, "_pw_run", fake_run)
+    assert pw_utils.pw_dump_or_none() is None
+    assert len(calls) == 1
