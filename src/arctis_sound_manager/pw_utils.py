@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -1159,17 +1160,27 @@ def pw_dump_or_none() -> list | None:
     indistinguishable from an unreadable graph anyway.
     """
     try:
-        r = _pw_run(["pw-dump"], capture_output=True, text=True, timeout=3)
+        # stdout goes to a file, not a pipe: pw-dump writes its ~1.5 MB in
+        # chunks of a couple hundred bytes, and subprocess.communicate()
+        # answers each one with a poll+read round trip — ~9000 of them, 50 ms
+        # of CPU in the calling thread for a 60 ms dump. A file costs ~1 ms.
+        with tempfile.TemporaryFile("w+", encoding="utf-8") as out:
+            r = _pw_run(["pw-dump"], stdout=out, stderr=subprocess.PIPE,
+                        text=True, timeout=3)
+            text = r.stdout
+            if text is None:
+                out.seek(0)
+                text = out.read()
         try:
-            return json.loads(r.stdout)
+            return json.loads(text)
         except json.JSONDecodeError:
-            recovered = _parse_pw_dump_output(r.stdout)
+            recovered = _parse_pw_dump_output(text)
             if recovered is not None:
                 logger.info(
                     "pw-dump: output had concatenated JSON documents "
                     "(%d bytes) — recovered the real dump (%d objects) "
                     "instead of treating the graph as empty",
-                    len(r.stdout), len(recovered),
+                    len(text), len(recovered),
                 )
                 return recovered
             raise
