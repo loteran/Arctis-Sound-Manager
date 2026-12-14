@@ -43,6 +43,23 @@ def _abs_exe(name: str) -> str:
     return _ABS_EXE_CACHE[name]
 
 
+def release_freed_heap() -> None:
+    """Hand freed heap pages back to the OS (glibc ``malloc_trim``).
+
+    A ``pw-dump`` snapshot is ~1.5 MB of JSON that becomes ~10 MB of Python
+    objects; once freed, glibc keeps most of it mapped, so the resident size of
+    the small long-lived helper processes (asm-router, asm-stream-guard) climbs
+    by that much and stays there. Call it right after a snapshot has been
+    consumed, never before acting on one. ``ctypes`` is imported lazily and any
+    failure (musl, non-glibc) is ignored: this is purely a memory courtesy.
+    """
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
 def _pw_run(argv: list[str], **kwargs) -> subprocess.CompletedProcess:
     """subprocess.run pinned to the posix_spawn path for PipeWire CLI tools.
 
