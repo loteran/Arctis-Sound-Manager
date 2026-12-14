@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.17" date="2026-12-14">
+      <description>
+        <p>Much less CPU and memory while nothing plays. Turning Spatial Audio off or switching Aux off now unloads their audio chains instead of leaving them running, and an equalizer that changes nothing (every band at 0 dB, Smart Volume off) loads a plain pass-through. Switching Spatial Off/On or moving a flat EQ away from flat restarts the audio engine once, a gap of a couple of seconds; Auto never does. On a Nova Pro Wireless, PipeWire's filter-chain went from 208 to 49 MB (#460). ASM's own processes idle lighter. The daemon reads PipeWire's state about half as often and no longer re-parses unchanged settings twice a second; the OLED screen is only redrawn when its picture changes; the media router and stream guard hand back memory after each scan; the tray stops refreshing pages nobody is looking at. Measured on the same machine: daemon 3.6 % → 0.65 % CPU and 116 → 72 MB, media router 1.3 % → 0.3 % (#460). The main window is built the first time you open it instead of at startup when Clips is off, which saves about 120 MB until then. The first open takes a moment, with a wait cursor; later opens are instant. With Clips on, nothing changes: its shortcut and capture still work with the window closed.</p>
+      </description>
+    </release>
     <release version="1.7.16" date="2026-12-09">
       <description>
         <p>The headset is unmuted again after the upgrade from 1.7.14. Stopped by the package upgrade, a 1.7.14 daemon could leave the headset output muted for good, and WirePlumber restored that mute on every start, across restarts and reboots. The first audio rebuild of this version lifts that leftover mute once, then leaves any later mute of yours alone (#452). The sound follows you when the headset turns off, even if the device you picked was renamed. An HDMI TV's output changes name when the TV is off, and the redirect then did nothing, leaving the sound on a stale default. ASM now also tries the device it last found, then the Output channel's device, then the best other output — including after ASM or PipeWire restarts with the headset already off. Dropdowns no longer close on their own when no headset is connected. The Events tiles were shown and hidden again every second, which closed any open list (Spatial Audio HRIR, fallback device). Found and fixed by @IgnisAstra (#453).</p>
@@ -199,11 +204,6 @@
     <release version="1.4.33" date="2026-10-01">
       <description>
         <p>Headset disconnecting every couple of minutes (#299). When a headset stopped answering commands, ASM reset its USB connection after every failed initialisation, so it kept dropping and reconnecting, interrupting audio. ASM now tries the reset only once; if that does not help, it leaves the device connected and logs that it needs a replug or power cycle.</p>
-      </description>
-    </release>
-    <release version="1.4.32" date="2026-10-01">
-      <description>
-        <p>ChatMix on-screen display. Turning the ChatMix dial (or the mixer page's bar) floats the ChatMix bar at the bottom of the screen for 1.5 s, above the taskbar and over fullscreen games. Works on KDE and wlroots Wayland (layer-shell), X11, and GNOME Wayland (through a small bundled GNOME Shell extension). On by default, can be turned off in the settings. Plasma 6 widget. Shows the headset power state and battery, the base station's spare battery, noise cancelling and microphone state, and opens asm-gui. It is fed by a new StatusChanged D-Bus signal emitted by the daemon, so it no longer needs to poll. Its strings are translated through Crowdin. OLED: now-playing line. The base station / GameDAC custom display can show "Artist - Title" of the playing MPRIS player, with a marquee.</p>
       </description>
     </release>
   </releases>
