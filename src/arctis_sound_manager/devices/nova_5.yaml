@@ -200,16 +200,14 @@ device:
     # Not from the spec: seen on a 0x2232 (dongle firmware 0.1.22.0,
     # headset 1.7). 0x10 carries both firmware versions as text, the
     # dongle's at 1 and the headset's at 25, the latter all zeros while the
-    # headset is off. 0x12 carries the serial number, 19 digits. 0x36 and
+    # headset is off. 0x12 carries the serial number (19 ASCII digits at 1),
+    # deliberately not probed: probe output is pasted publicly (#331). 0x36 and
     # 0xab answer with the wireless mode (0 range, 1 speed) and the
     # microphone source (0 dongle, 1 Bluetooth). A reply is not cleared past its own
     # length, so only these bytes mean anything.
     - name: firmware_version
       frame: [0x10]
       fields: {dongle_firmware: [1, 12], headset_firmware: [25, 12]}
-    - name: serial_number
-      frame: [0x12]
-      fields: {serial_number: [1, 19]}
     - name: wireless_mode
       frame: [0x36]
       fields: {wireless_mode: 1}

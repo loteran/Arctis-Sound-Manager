@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
 Nova 5: `asm-cli tools probe` also reads the firmware versions (0x10), the
-serial number (0x12), the wireless mode (0x36) and the microphone source (0xab),
+wireless mode (0x36) and the microphone source (0xab),
 at the offsets a 0x2232 answers with (dongle firmware 0.1.22.0, headset
-1.7). The frames below follow those layouts; the serial number is made up.
+1.7). The frames below follow those layouts.
 
 A reply is not cleared past its own length: the bytes after it are what the
 previous reply left there, which the fields must not reach into.
@@ -47,12 +47,6 @@ def test_headset_firmware_is_empty_while_the_headset_is_off():
     reply = _firmware_reply(b"0.01.022.000", bytes(12))
     values = probe_field_values(_entry("firmware_version", reply))
     assert values == {"dongle_firmware": "0.01.022.000", "headset_firmware": ""}
-
-
-def test_serial_number_is_nineteen_digits():
-    reply = [0x12] + list(b"0123456789012345678")
-    assert probe_field_values(_entry("serial_number", reply)) == {
-        "serial_number": "0123456789012345678"}
 
 
 def test_wireless_mode_and_mic_source_are_byte_one():
