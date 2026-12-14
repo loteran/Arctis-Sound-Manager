@@ -58,6 +58,12 @@ Spatial audio is there too, through HeSuVi-compatible HRIR convolution — the
 Linux equivalent of Sonar's virtual surround — with Sonar's per-speaker levels:
 raise the centre for dialogue or the rear speakers for footsteps.
 
+It stays light when idle: switching Aux off or Spatial Audio to Off unloads
+their chains, and an equalizer that changes nothing (every band at 0 dB) is a
+plain pass-through instead of idle filters. Switching Spatial Audio between Off
+and On, or moving a flat equalizer away from flat, restarts the audio engine
+once, a gap of a couple of seconds; Auto never does.
+
 ## Sonar's game presets are included
 
 You do not start from a flat curve. **354 Sonar presets ship with the

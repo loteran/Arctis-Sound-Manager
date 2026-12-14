@@ -70,7 +70,10 @@ something provides it.
   [SteelSeries Sonar on Linux](steelseries-sonar-linux.md).
 - **Real 7.1** on the Game, Media and Aux channels: spatial audio through HRIR
   convolution on the headset, the counterpart of Sonar's virtual surround, or
-  surround passed straight through to a 5.1/7.1 receiver.
+  surround passed straight through to a 5.1/7.1 receiver. Switching Aux off or
+  Spatial Audio to Off unloads their chains, and a flat equalizer is a plain
+  pass-through, so an idle setup uses little CPU and RAM (toggling Spatial Audio
+  Off and On restarts the audio engine once, a couple of seconds).
 - **Streamer mode** — a second, independent mix for OBS, like Sonar's Stream
   mode.
 - **Microphone effects** — noise suppression, noise gate, compressor, and the
