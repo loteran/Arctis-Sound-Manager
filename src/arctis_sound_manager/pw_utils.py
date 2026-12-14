@@ -1164,13 +1164,23 @@ def pw_dump_or_none() -> list | None:
         # chunks of a couple hundred bytes, and subprocess.communicate()
         # answers each one with a poll+read round trip — ~9000 of them, 50 ms
         # of CPU in the calling thread for a 60 ms dump. A file costs ~1 ms.
-        with tempfile.TemporaryFile("w+", encoding="utf-8") as out:
-            r = _pw_run(["pw-dump"], stdout=out, stderr=subprocess.PIPE,
-                        text=True, timeout=3)
+        try:
+            out = tempfile.TemporaryFile("w+", encoding="utf-8")
+        except OSError:
+            # Read-only/missing TMPDIR (some containers): the pipe path still
+            # works, it is just slower. Only the file creation falls back.
+            out = None
+        if out is None:
+            r = _pw_run(["pw-dump"], capture_output=True, text=True, timeout=3)
             text = r.stdout
-            if text is None:
-                out.seek(0)
-                text = out.read()
+        else:
+            with out:
+                r = _pw_run(["pw-dump"], stdout=out, stderr=subprocess.PIPE,
+                            text=True, timeout=3)
+                text = r.stdout
+                if text is None:
+                    out.seek(0)
+                    text = out.read()
         try:
             return json.loads(text)
         except json.JSONDecodeError:

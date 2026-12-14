@@ -773,6 +773,13 @@ class OledManager:
         packets = self._protocol.build_frame_packets(
             frame, self._protocol.DISPLAY_WIDTH, self._protocol.DISPLAY_HEIGHT
         )
+
+        # Every strip is sent, even after one fails (issue #197). A frame is
+        # split into strips of at most 64 px, each its own SET_REPORT; giving
+        # up at the first failure meant the right half of a 128 px panel was
+        # never sent at all, and the DAC kept whatever it had drawn there.
+        # On the wired GameDAC that happened on every single frame, because it
+        # executes screen writes without ever acknowledging them.
         frame_ok = True
         for packet in packets:
             if not self._send_oled_packet(packet):
