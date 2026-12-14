@@ -290,6 +290,14 @@ def _hesuvi_conf_has_speakers_drift(content: str, channel: str) -> bool:
             or ("Levels" in segments) != (_passthrough_level_gains(channel) is not None))
 
 
+_HESUVI_OFF_MARKER = "|  Spatial off"
+
+
+def _hesuvi_conf_has_off_drift(content: str, channel: str) -> bool:
+    """True if the conf's convolver presence disagrees with the Spatial toggle (#460)."""
+    return (_HESUVI_OFF_MARKER in content) == _hesuvi_wanted(channel)
+
+
 def _hesuvi_boost_db(channel: str) -> float:
     """Read the channel's saved Volume Boost, clamped to what the limiter's
     "Input gain (dB)" port accepts ([-20, 20], see generate_hesuvi_conf).
@@ -325,6 +333,48 @@ def _aux_enabled() -> bool:
 def spatial_channels() -> tuple[str, ...]:
     """The channels that own an 8-channel HeSuVi chain right now."""
     return _SPATIAL_BASE + (("aux",) if _aux_enabled() else ())
+
+
+def _hesuvi_wanted(channel: str) -> bool:
+    """Whether *channel* needs its HeSuVi convolver loaded at all (#460).
+
+    Spatial Audio explicitly switched OFF means nothing can ever be routed into
+    the HRTF chain, yet an idle convolver still costs ~160 us per cycle (about
+    10 % of a core for the three chains) because filter-chain keeps processing
+    silence. Auto counts as wanted: it engages and disengages by itself, and
+    restarting filter-chain on every engage is what crashed the convolver in
+    #230, so its chain stays loaded.
+    """
+    return bool(_spatial_enabled(channel))
+
+
+def _aux_conf_names() -> tuple[str, ...]:
+    """Every conf of the Aux channel (its EQ, and the HeSuVi/downmix/levels one)."""
+    return ("sonar-aux-eq.conf", _hesuvi_conf_name("aux"))
+
+
+def remove_unused_aux_confs() -> bool:
+    """Delete the Aux channel's confs while Aux is switched off (#460).
+
+    Nothing ever removed them: switching Aux off only dropped the loopback, so
+    the Aux EQ and HeSuVi chains kept running (silence, but a full convolver
+    every cycle) until the user deleted the files by hand. True when a file was
+    removed, i.e. the caller owes filter-chain one restart. Safe mode wins:
+    the confs are deliberately moved aside there.
+    """
+    if _aux_enabled() or _filter_chain_safe_mode or _SAFE_MODE_MARKER.exists():
+        return False
+    removed = False
+    for name in _aux_conf_names():
+        path = _CONF_DIR / name
+        try:
+            if path.exists():
+                path.unlink()
+                _log.info("Aux is off: removed %s (#460)", name)
+                removed = True
+        except OSError as exc:
+            _log.warning("remove_unused_aux_confs: %s: %s", name, exc)
+    return removed
 
 
 # Where the HeSuVi convolver reads its impulse response from. generate_hesuvi_conf
@@ -2404,6 +2454,10 @@ def check_and_fix_stale_configs() -> tuple[bool, bool]:
         # registered there), so the daemon detects the drift here, regenerates,
         # and the caller restarts the filter-chain (see `fixed`).
         _dev = _device_attached()
+        # Aux off: its chains must not be loaded (#460). Folded into `fixed`,
+        # so the restart the caller already does covers it.
+        if remove_unused_aux_confs():
+            fixed = True
         for _hz_channel in spatial_channels():
             immersion_pct, distance_pct = _load_spatial_pct(_hz_channel)
             hesuvi_path = _CONF_DIR / _hesuvi_conf_name(_hz_channel)
@@ -2452,6 +2506,10 @@ def check_and_fix_stale_configs() -> tuple[bool, bool]:
                 _reason = "per-channel gain changed"
             elif _hesuvi_conf_has_speakers_drift(hesuvi_content, _hz_channel):
                 _reason = "speakers mode changed"
+            elif _hesuvi_conf_has_off_drift(hesuvi_content, _hz_channel):
+                # Spatial Audio switched off/on while the daemon was down: the
+                # conf must lose/regain its convolver (#460).
+                _reason = "Spatial Audio off/on changed (#460)"
 
             if _reason is None:
                 continue  # conf is current — no needless regen/restart.
@@ -3260,8 +3318,13 @@ def ensure_physical_output_links(
         # is additive. ensure_loopback_link already reports False when the node
         # is absent (media's stage only exists once it has been generated), so
         # no separate existence check is needed here.
+        # Not for a channel whose HeSuVi is intentionally not loaded (Spatial
+        # off, #460): a missing node there is the expected state, and reporting
+        # it as a failed hop would have the watchdog restart filter-chain
+        # for ever (#233).
         _key = "hesuvi" if _ch == "game" else "hesuvi_media"
-        results[_key] = ensure_loopback_link(_hes_node, _dest, data=data)
+        if _hesuvi_wanted(_ch):
+            results[_key] = ensure_loopback_link(_hes_node, _dest, data=data)
         # The stereo downmix lives in the same conf and reaches the same
         # device. Not reported: idle unless Spatial is off on a stereo device,
         # and absent until the conf has been regenerated with it.
@@ -3678,6 +3741,25 @@ def generate_hesuvi_conf(
     # Per-virtual-speaker gain (Sonar-style), read like Boost from the saved
     # state so callers never pass it. 0 dB everywhere = historical conf.
     channel_gains = _load_channel_gains(channel)
+
+    if not _hesuvi_wanted(channel):
+        # Spatial Audio explicitly off (#460): no convolver, or filter-chain
+        # would keep convolving silence. The stereo downmix and the surround
+        # levels live in this same conf and are what the EQ links into while
+        # Spatial is off, so they stay; only the HRTF module is left out. The
+        # header keeps the Immersion/Distance/Boost/gains segments so the
+        # drift checks read the same fields, plus the marker that tells an
+        # off conf from an on one (_hesuvi_conf_has_off_drift).
+        _boost_seg = f"  |  Boost: {boost_db:.1f} dB" if boost_db > 0.01 else ""
+        text = f"""\
+# Auto-generated by Arctis Sound Manager — DO NOT EDIT
+{_conf_version_header()}
+# HeSuVi 7.1 Virtual Surround  |  Immersion: {immersion_pct}%  |  Distance: {distance_pct}%{_boost_seg}{_hesuvi_gains_segment(channel_gains)}  {_HESUVI_OFF_MARKER}
+context.modules = [
+{_downmix_module(channel, _hes_dest, None)}{_levels_module(channel, _hes_dest, None)}]
+"""
+        _write_conf(output_path, text)
+        return text
 
     # ── Nodes ────────────────────────────────────────────────────────────
     node_lines: list[str] = []
