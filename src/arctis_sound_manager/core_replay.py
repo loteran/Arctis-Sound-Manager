@@ -294,6 +294,11 @@ class ReplayMixin:
         and would watch revert, so they go out too — but only when the user
         actually chose them, since for the rest whatever the headset came up
         with is as good an answer as the profile default.
+
+        A setting the profile marks `replay: false` is left out: a choice the
+        headset can also make on its own, like the Nova 5's audio source
+        (its QuickSwitch button), would otherwise be reverted to the last
+        value picked in ASM every time the headset powers on.
         """
         if self.device_config is None:
             return
@@ -306,6 +311,8 @@ class ReplayMixin:
         for section in self.device_config.settings.keys():
             for config in self.device_config.settings[section]:
                 if config.name in covered:
+                    continue
+                if getattr(config, 'replay', True) is False:
                     continue
                 if not config.update_sequence and getattr(config, 'ten_band_eq', None) is None:
                     continue
