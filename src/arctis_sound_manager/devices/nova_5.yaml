@@ -145,7 +145,10 @@ device:
     # stored curve with mic volume, sidetone and the limiter. Its band 1
     # starts at offset 1 (no connection_type echo), and its gain is the
     # offset_binary form above. Both mistakes decode without raising.
-    # Wireless curve only: 0x22 is the Bluetooth one, untested so far.
+    # Wireless curve only. 0x22 is the Bluetooth one, same band layout at
+    # the same offsets, written by 0x34 + the ten bands; both read back on a
+    # 0x2232 (dongle firmware 0.1.22.0, headset 1.7). ASM does not drive the
+    # Bluetooth curve.
     readback:
       band_query: 0x20
       name_query: 0xa6
@@ -194,6 +197,25 @@ device:
     - name: headset_status
       frame: [0xb0]
       fields: {connection_status: 1, battery_status: 3, charging_status: 4, game_chatmix_level: 5, chat_chatmix_level: 6}
+    # Not from the spec: seen on a 0x2232 (dongle firmware 0.1.22.0,
+    # headset 1.7). 0x10 carries both firmware versions as text, the
+    # dongle's at 1 and the headset's at 25, the latter all zeros while the
+    # headset is off. 0x12 carries the serial number, 19 digits. 0x36 and
+    # 0xab answer with the wireless mode (0 range, 1 speed) and the
+    # microphone source (0 dongle, 1 Bluetooth). A reply is not cleared past its own
+    # length, so only these bytes mean anything.
+    - name: firmware_version
+      frame: [0x10]
+      fields: {dongle_firmware: [1, 12], headset_firmware: [25, 12]}
+    - name: serial_number
+      frame: [0x12]
+      fields: {serial_number: [1, 19]}
+    - name: wireless_mode
+      frame: [0x36]
+      fields: {wireless_mode: 1}
+    - name: mic_source
+      frame: [0xab]
+      fields: {mic_source: 1}
 
   settings:
     headset:
