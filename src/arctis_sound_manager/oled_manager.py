@@ -61,6 +61,7 @@ def _active_eq_preset(channel: str) -> str:
 _EQ_CHANNEL_PRIORITY = ("game", "media", "aux", "output", "chat")
 
 _REFRESH_INTERVAL_S = 5.0
+_PLAYING_SNAPSHOT_MAX_AGE_S = 4.0
 _SPLASH_DURATION_S = 3.0
 # Fallback OLED transport parameters for devices that carry no ``oled:``
 # section in their YAML.  These values match the Nova Pro Wireless defaults
@@ -1044,7 +1045,10 @@ class OledManager:
         Chat never wins over another channel: a Discord call stays open while
         the game is what is actually being listened to.
         """
-        playing = playing_channels()
+        # Display only: the daemon watchdog dumps the graph every 5 s too, so
+        # reuse its snapshot when it is fresh enough (ASM's own graph changes
+        # drop it) instead of spawning a second pw-dump.
+        playing = playing_channels(max_age=_PLAYING_SNAPSHOT_MAX_AGE_S)
         if playing and playing != {"chat"}:
             playing = playing - {"chat"}
         if not playing or self._eq_channel in playing:

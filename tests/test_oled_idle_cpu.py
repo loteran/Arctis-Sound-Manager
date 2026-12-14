@@ -166,7 +166,7 @@ def test_keepalive_device_still_gets_brightness_every_cycle(mgr):
 
 def test_eq_probe_skipped_when_eq_line_hidden(mgr, monkeypatch):
     calls = []
-    monkeypatch.setattr(oled_manager, "playing_channels", lambda: calls.append(1) or set())
+    monkeypatch.setattr(oled_manager, "playing_channels", lambda **_kw: calls.append(1) or set())
     gs = mgr._core.general_settings
     gs.oled_show_eq = False
     # Only the gate is under test: stop right after it.

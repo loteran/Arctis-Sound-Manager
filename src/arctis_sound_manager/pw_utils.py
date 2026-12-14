@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -53,7 +54,50 @@ def _pw_run(argv: list[str], **kwargs) -> subprocess.CompletedProcess:
     """
     resolved = [_abs_exe(argv[0]), *argv[1:]]
     kwargs.setdefault("close_fds", False)
-    return subprocess.run(resolved, **kwargs)
+    if not _is_read_only_pw_call(argv):
+        invalidate_pw_snapshot()
+    try:
+        return subprocess.run(resolved, **kwargs)
+    finally:
+        # A write that lands while a dump is being read must not leave that
+        # dump looking current: bump again once the command has returned.
+        if not _is_read_only_pw_call(argv):
+            invalidate_pw_snapshot()
+
+
+# --- short-lived shared pw-dump snapshot -------------------------------------
+# The daemon's watchdog thread and the OLED refresh thread each used to spawn
+# their own ~1.5 MB ``pw-dump`` every 5 s. Display-only readers may reuse the
+# last successful dump when it is younger than their ``max_age``; anything that
+# *decides to heal* keeps calling ``pw_dump_or_none()`` with the default
+# ``max_age=0`` and so always reads the live graph (CHA-11, #233). Every
+# command ASM itself runs that can change the graph (any ``_pw_run`` other than
+# a read-only one, a loopback start/stop, a service restart) drops the cache
+# via :func:`invalidate_pw_snapshot`.
+_snap_lock = threading.Lock()
+_snap_gen = 0
+_snap: tuple[float, int, list] | None = None   # (taken_at, generation, data)
+
+
+def invalidate_pw_snapshot() -> None:
+    """Forget the shared pw-dump snapshot: the graph has (or may have) changed."""
+    global _snap_gen, _snap
+    with _snap_lock:
+        _snap_gen += 1
+        _snap = None
+
+
+def _is_read_only_pw_call(argv: list[str]) -> bool:
+    exe = os.path.basename(argv[0]) if argv else ""
+    if exe in ("pw-dump", "pw-top"):
+        return True
+    rest = argv[1:]
+    if exe == "pw-cli":
+        rest = [a for a in rest if a != "--"]
+        return bool(rest) and rest[0] in ("get-permissions", "ls", "list-objects", "info")
+    if exe == "pw-link":
+        return bool(rest) and rest[0] in ("-l", "-o", "-i", "-I", "-lI", "-Il", "-io", "-oi")
+    return False
 
 
 # --- WirePlumber < 0.5.18 hiding ASM's nodes (#325) ------------------------
@@ -1139,8 +1183,13 @@ def _parse_pw_dump_output(text: str) -> list | None:
     return best
 
 
-def pw_dump_or_none() -> list | None:
+def pw_dump_or_none(max_age: float = 0.0) -> list | None:
     """Read the PipeWire graph, or ``None`` when it could not be read.
+
+    *max_age* (seconds, default 0 = always read the live graph) lets a
+    display-only caller reuse the last successful dump taken by anyone in this
+    process, as long as ASM has not touched the graph since. Healing decisions
+    must leave it at 0. The returned list is shared: do not mutate it.
 
     "The graph is empty" and "I could not read the graph" are different
     facts, and conflating them is expensive (CHA-11). A pw-dump slower than
@@ -1159,6 +1208,25 @@ def pw_dump_or_none() -> list | None:
     empty-list contract for read-only lookups, where a missing node is
     indistinguishable from an unreadable graph anyway.
     """
+    global _snap
+    if max_age > 0:
+        with _snap_lock:
+            cached = _snap
+            if (cached is not None and cached[1] == _snap_gen
+                    and time.monotonic() - cached[0] <= max_age):
+                return cached[2]
+    with _snap_lock:
+        gen_before = _snap_gen
+    taken_at = time.monotonic()
+    data = _read_pw_dump()
+    if data is not None:
+        with _snap_lock:
+            if _snap_gen == gen_before:
+                _snap = (taken_at, gen_before, data)
+    return data
+
+
+def _read_pw_dump() -> list | None:
     try:
         # stdout goes to a file, not a pipe: pw-dump writes its ~1.5 MB in
         # chunks of a couple hundred bytes, and subprocess.communicate()
@@ -1592,7 +1660,7 @@ _CHANNEL_SINKS = {
 }
 
 
-def playing_channels(data: list | None = None) -> set[str] | None:
+def playing_channels(data: list | None = None, max_age: float = 0.0) -> set[str] | None:
     """Return the ASM channels ("game", "chat", ...) an app is playing into.
 
     A channel counts when at least one app stream — native or pipewire-pulse,
@@ -1603,10 +1671,11 @@ def playing_channels(data: list | None = None) -> set[str] | None:
     device (the same ones the Output card lists) counts as Output too.
     A paused/corked stream is ``"paused"``/``"idle"`` and does not count.
 
-    ``None`` when the graph could not be read.
+    ``None`` when the graph could not be read. *max_age* is forwarded to
+    :func:`pw_dump_or_none` (display callers only).
     """
     if data is None:
-        data = pw_dump_or_none()
+        data = pw_dump_or_none(max_age)
         if data is None:
             return None
 

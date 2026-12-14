@@ -104,7 +104,17 @@ def _abs_exe(name: str) -> str:
     return _ABS_EXE_CACHE[name]
 
 
+def _invalidate_graph_snapshot() -> None:
+    """Starting/stopping/restarting a service changes the PipeWire graph."""
+    try:
+        from arctis_sound_manager.pw_utils import invalidate_pw_snapshot
+        invalidate_pw_snapshot()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _run(cmd: list[str], timeout: float | None, capture: bool) -> bool:
+    _invalidate_graph_snapshot()
     try:
         kwargs: dict = {"close_fds": False}
         if capture:
@@ -471,6 +481,7 @@ def restart_detached(*services: str, delay: float = 1.0) -> None:
     else:
         chain = " && ".join(f"dinitctl restart {svc}" for svc in real)
         inner = f"sleep {delay} && {chain}"
+    _invalidate_graph_snapshot()
     try:
         subprocess.Popen(["sh", "-c", inner],
                          start_new_session=True,

@@ -185,7 +185,7 @@ class WatchdogMixin:
         _idle_disarmed_logged = False
 
         from arctis_sound_manager.bt_reconnect import BluetoothReconnector
-        from arctis_sound_manager.pw_utils import pw_node_exists
+        from arctis_sound_manager.pw_utils import pw_dump_or_none, pw_node_exists
         from arctis_sound_manager.sonar_to_pipewire import _load_channel_outputs
         _bt_reconnect = BluetoothReconnector()
 
@@ -205,9 +205,19 @@ class WatchdogMixin:
                 # earbuds does not sit on the headset until the user notices
                 # and reconnects by hand.
                 try:
-                    _bt_reconnect.tick(
-                        _load_channel_outputs(),
-                        lambda n: pw_node_exists(n), now)
+                    # One dump per tick however many Bluetooth outputs are
+                    # saved (it used to be one per node), and none at all when
+                    # there are none.
+                    _bt_snap: list = []
+
+                    def _bt_node_exists(n: str) -> bool:
+                        if not _bt_snap:
+                            _bt_snap.append(pw_dump_or_none())
+                        # Unreadable graph: say "present", never "gone", so a
+                        # failed dump cannot trigger a reconnect attempt.
+                        return True if _bt_snap[0] is None else pw_node_exists(n, _bt_snap[0])
+
+                    _bt_reconnect.tick(_load_channel_outputs(), _bt_node_exists, now)
                 except Exception:  # noqa: BLE001 — never let this stop the watchdog
                     self.logger.debug("bluetooth reconnect tick failed", exc_info=True)
 

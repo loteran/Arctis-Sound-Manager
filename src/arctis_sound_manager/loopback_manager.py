@@ -102,6 +102,15 @@ def _resolve_pipewire_socket() -> str | None:
         return None
 
 
+def _invalidate_graph_snapshot() -> None:
+    """Drop the shared pw-dump snapshot: a loopback node is coming or going."""
+    try:
+        from arctis_sound_manager.pw_utils import invalidate_pw_snapshot
+        invalidate_pw_snapshot()
+    except Exception:  # noqa: BLE001 - never let bookkeeping break a spawn
+        pass
+
+
 def _pw_loopback_env() -> dict[str, str] | None:
     """Build an env dict that pins the active PipeWire socket for pw-loopback.
 
@@ -656,6 +665,7 @@ class LoopbackManager:
             # _pw_loopback_env() returns None when no socket is found, and
             # Popen(env=None) inherits the parent env unchanged — safe fallback.
             proc = subprocess.Popen(argv, env=_pw_loopback_env(), close_fds=False)
+            _invalidate_graph_snapshot()
             self._handles[spec.channel] = proc
             # Remember spec AFTER a successful Popen so a failed launch
             # (OSError) doesn't leave a stale entry that the watchdog would
@@ -813,6 +823,7 @@ class LoopbackManager:
                     # Same socket-pinning as in start() — ensures the revived
                     # process connects to the correct PipeWire socket (issue #90).
                     new_proc = subprocess.Popen(argv, env=_pw_loopback_env(), close_fds=False)
+                    _invalidate_graph_snapshot()
                     self._handles[channel] = new_proc
                     restarted.append(channel)
                     _log.info(
@@ -871,6 +882,7 @@ class LoopbackManager:
             _log.debug("Loopback %r had already exited (rc=%s)", channel, proc.returncode)
             return
         _log.info("Stopping loopback %r (pid=%d)", channel, proc.pid)
+        _invalidate_graph_snapshot()
         try:
             proc.terminate()
             try:

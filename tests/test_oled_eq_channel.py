@@ -71,7 +71,7 @@ def manager():
 
 
 def _playing(monkeypatch, channels):
-    monkeypatch.setattr(oled_manager, "playing_channels", lambda: channels)
+    monkeypatch.setattr(oled_manager, "playing_channels", lambda **_kw: channels)
 
 
 def test_switches_to_the_channel_that_plays(manager, monkeypatch):
