@@ -4357,7 +4357,9 @@ class SonarPage(QWidget):
         self._safe_mode_timer = QTimer(self)
         self._safe_mode_timer.setInterval(3000)
         self._safe_mode_timer.timeout.connect(self._refresh_safe_mode_banner)
-        self._safe_mode_timer.start()
+        # Runs only while the page is shown (showEvent / hideEvent below): the
+        # banner is invisible with the window closed, so a 3 s poll of the
+        # marker file there is wasted wakeups. showEvent re-reads it at once.
         self._refresh_safe_mode_banner()
 
         # ── Screen-share guard ────────────────────────────────────────────────
@@ -4510,6 +4512,16 @@ class SonarPage(QWidget):
 
         banner.setVisible(False)
         return banner
+
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().showEvent(event)
+        # Catch up on whatever changed while hidden, then resume the poll.
+        self._refresh_safe_mode_banner()
+        self._safe_mode_timer.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().hideEvent(event)
+        self._safe_mode_timer.stop()
 
     def _refresh_safe_mode_banner(self) -> None:
         """Poll the on-disk safe-mode marker and show/hide the banner."""
