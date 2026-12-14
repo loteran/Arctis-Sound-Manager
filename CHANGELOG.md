@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.17] - 14 December 2026
+
+### Changed
+- **Much less CPU and memory while nothing plays.** Turning Spatial Audio off or switching Aux off now unloads their audio chains instead of leaving them running, and an equalizer that changes nothing (every band at 0 dB, Smart Volume off) loads a plain pass-through. Switching Spatial Off/On or moving a flat EQ away from flat restarts the audio engine once, a gap of a couple of seconds; Auto never does. On a Nova Pro Wireless, PipeWire's filter-chain went from 208 to 49 MB (#460).
+- **ASM's own processes idle lighter.** The daemon reads PipeWire's state about half as often and no longer re-parses unchanged settings twice a second; the OLED screen is only redrawn when its picture changes; the media router and stream guard hand back memory after each scan; the tray stops refreshing pages nobody is looking at. Measured on the same machine: daemon 3.6 % → 0.65 % CPU and 116 → 72 MB, media router 1.3 % → 0.3 % (#460).
+- **The main window is built the first time you open it** instead of at startup when Clips is off, which saves about 120 MB until then. The first open takes a moment, with a wait cursor; later opens are instant. With Clips on, nothing changes: its shortcut and capture still work with the window closed.
+- **`asm-cli tools probe` on the Arctis Nova 5 shows the right EQ gains and more.** Gains were decoded with another family's encoding, so a 0 dB band showed +2 dB. The probe now also reads the dongle and headset firmware, the wireless mode and the microphone source. Contributed by @BrBrRoman (#463, #464).
+
 ### Fixed
 - **Moving an app back to the headset from your desktop's sound settings now sticks.** If the app had once been sent to the speakers or the TV, ASM kept that old choice and sent it back there a second later, so only a blip reached the headset. Moving it onto the headset now forgets the old choice, and the app lands on its channel as usual (#444).
 - **Bug reports include the saved app routing and the media router's log**, which are what explain an app that will not stay where you put it (#444).
