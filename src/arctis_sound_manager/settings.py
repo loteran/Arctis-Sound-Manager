@@ -2,8 +2,11 @@
 # Copyright (C) 2026 loteran — modifications
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import copy
 import logging
 import os
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -88,6 +91,7 @@ def _atomic_yaml_dump(data: dict, path: Path) -> None:
             except OSError:
                 pass
         tmp.replace(path)
+        _invalidate_yaml_cache(path)
     finally:
         if tmp.exists():
             try:
@@ -135,6 +139,60 @@ def _load_yaml_with_backup(path: Path, *, logger: logging.Logger) -> dict | None
             pass
         return None
 
+    return data
+
+
+# --- parse cache for general_settings.yaml -------------------------------
+# GeneralSettings.read_from_file() is called from ~50 places, many "per call"
+# so a setting flipped in another process is seen at once, which meant a YAML
+# parse a couple of times per second for an unchanged file. We cache the raw
+# parsed mapping keyed on (path, st_mtime_ns, st_size, st_ino); the inode is
+# part of the key because _atomic_yaml_dump replaces the file by rename.
+_YAML_CACHE_LOCK = threading.Lock()
+_YAML_CACHE: dict[Path, tuple[tuple[int, int, int], dict]] = {}
+# Filesystem timestamps are coarse (up to 1-2 s on some filesystems): a second
+# write with the same size and inode inside the same tick would keep the same
+# key. So a file modified less than this many seconds ago is never served from
+# the cache.
+_YAML_CACHE_RECENT_S = 2.0
+
+
+def _invalidate_yaml_cache(path: Path) -> None:
+    with _YAML_CACHE_LOCK:
+        _YAML_CACHE.pop(path, None)
+
+
+def _load_yaml_cached(path: Path, *, logger: logging.Logger) -> dict | None:
+    """``_load_yaml_with_backup`` with an unchanged-file cache.
+
+    Always returns an independent deep copy (callers mutate it). Only
+    successful parses are cached; a missing, unreadable or wrongly shaped file
+    goes through ``_load_yaml_with_backup`` every time, so its backup/rename
+    handling is untouched. Any stat failure falls back to the uncached path.
+    """
+    try:
+        st = os.stat(path)
+    except OSError:
+        return _load_yaml_with_backup(path, logger=logger)
+
+    key = (st.st_mtime_ns, st.st_size, st.st_ino)
+    trusted = (time.time_ns() - st.st_mtime_ns) > _YAML_CACHE_RECENT_S * 1e9
+
+    if trusted:
+        with _YAML_CACHE_LOCK:
+            entry = _YAML_CACHE.get(path)
+        if entry is not None and entry[0] == key:
+            return copy.deepcopy(entry[1])
+
+    # The key was taken before parsing: if the file changes meanwhile, the
+    # stored key is already stale and the next call re-parses.
+    data = _load_yaml_with_backup(path, logger=logger)
+    if data is None:
+        _invalidate_yaml_cache(path)
+        return None
+    if trusted:
+        with _YAML_CACHE_LOCK:
+            _YAML_CACHE[path] = (key, copy.deepcopy(data))
     return data
 
 
@@ -686,7 +744,7 @@ class GeneralSettings(JsonSerializable):
         settings_file = SETTINGS_FOLDER / 'general_settings.yaml'
         logger = logging.getLogger(__name__)
 
-        data = _load_yaml_with_backup(settings_file, logger=logger)
+        data = _load_yaml_cached(settings_file, logger=logger)
         if data is None:
             return GeneralSettings()
 
