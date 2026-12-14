@@ -192,9 +192,15 @@ class ProbeMixin:
         return result
 
     async def _run_probe_queries(self, config, endpoint, window, result, hexed) -> None:
+        # How this family encodes an EQ band's gain, for the decoder to read
+        # the eq_band fields with (the Nova 5's differs from the others').
+        options = getattr(config, 'hardware_eq_options', None)
+        gain_encoding = options.get('gain_encoding') if isinstance(options, dict) else None
         for query in config.probe_queries:
             entry: dict = {'name': query['name'], 'sent': hexed(query['frame']),
                            'fields': query['fields']}
+            if gain_encoding:
+                entry['gain_encoding'] = gain_encoding
             tap: list[list[int]] = []
             self._frame_taps.append(tap)
             try:

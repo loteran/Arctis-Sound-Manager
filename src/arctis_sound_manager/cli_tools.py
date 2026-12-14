@@ -284,10 +284,15 @@ def usb_reenumerate_current_device(vendor_id: int = 0x1038) -> int:
 
 
 
-def _eq_band_text(raw: bytes) -> str:
-    """An EQ band as the headset sends it back (6 bytes), readable (#331)."""
+def _eq_band_text(raw: bytes, gain_encoding: str = 'decibel_signed') -> str:
+    """An EQ band as the headset sends it back (6 bytes), readable (#331).
+
+    *gain_encoding* is the family's (hardware_eq.GAIN_OFFSET_BINARY on the
+    Nova 5): read as signed tenths, a Nova 5 band at 0 dB (byte 20) printed
+    as +2.0 dB and one at -10 dB (byte 0) as +0.0 dB.
+    """
     from arctis_sound_manager.hardware_eq import decode_band
-    band = decode_band(raw)
+    band = decode_band(raw, gain_encoding)
     return (f"{band.frequency} Hz, type {band.filter_type}, "
             f"{band.gain_db:+.1f} dB, Q {band.q}")
 
@@ -313,7 +318,8 @@ def probe_field_values(entry: dict[str, Any]) -> dict[str, Any] | None:
             raw = bytes(frame[start + at:start + at + size])
             if len(raw) < size:
                 continue
-            values[name] = (_eq_band_text(raw) if size == 6 and 'eq_band' in name
+            values[name] = (_eq_band_text(raw, entry.get('gain_encoding') or 'decibel_signed')
+                            if size == 6 and 'eq_band' in name
                             else raw.split(b'\0')[0].decode(errors='replace') if size > 4
                             else int.from_bytes(raw, 'little'))
         return values
