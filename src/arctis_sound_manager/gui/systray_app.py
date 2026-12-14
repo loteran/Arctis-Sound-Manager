@@ -15,7 +15,7 @@ from time import monotonic, sleep
 from dbus_next.aio.message_bus import MessageBus
 from dbus_next.constants import MessageType
 from dbus_next.message import Message
-from PySide6.QtCore import QFileSystemWatcher, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QFileSystemWatcher, QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
@@ -93,13 +93,6 @@ def _tray_icon_color() -> str:
         pass
     return resolve_tray_icon_color(0)
 
-
-# The main window is built in the background once the daemon has a device up
-# (its first non-empty status), plus a moment for the channels to settle — the
-# build runs the Sonar config check, which must not race the daemon's own
-# set-up. Without a headset no such status comes, hence the fallback.
-_PREBUILD_AFTER_READY_MS = 1000
-_PREBUILD_FALLBACK_MS = 20000
 
 class _ServiceActionWorker(QThread):
     """Run a blocking service_control call off the Qt UI thread.
@@ -309,11 +302,6 @@ class QSystrayApp(QBaseDesktopApp):
 
         self.last_device_status = status
         self._update_tray_icon(status)
-        if status and not getattr(self, '_prebuild_scheduled', False):
-            # The daemon is up with a device: build the window now rather than
-            # on the fallback timer (see _prebuild_main_window).
-            self._prebuild_scheduled = True
-            QTimer.singleShot(_PREBUILD_AFTER_READY_MS, self._prebuild_main_window)
         # Do NOT call menu_setup() here: the menu popup window may already be
         # visible (Wayland surface exists) and clear()-ing it while paint events
         # are queued causes a use-after-free SIGSEGV in QWaylandWindow.
@@ -327,6 +315,11 @@ class QSystrayApp(QBaseDesktopApp):
             self._settings_watcher.addPath(path)
         self._update_tray_icon(self.last_device_status)
         self._refresh_chatmix_osd_settings()
+        # Clips switched on while no window was ever built: its shortcut and
+        # capture live in the window's Clips page, so build it (hidden) now.
+        # Deferred: this runs inside the file watcher's callback.
+        if getattr(self, '_main_app', None) is None:
+            QTimer.singleShot(0, self.arm_background_pages)
 
     def _refresh_chatmix_osd_settings(self) -> None:
         data = _read_general_settings_file()
@@ -417,7 +410,6 @@ class QSystrayApp(QBaseDesktopApp):
     async def start(self):
         self.logger.info('Starting Systray app.')
         self.tray_icon.show()
-        QTimer.singleShot(_PREBUILD_FALLBACK_MS, self._prebuild_main_window)
 
         # start (not restart): just ensure filter-chain is up without cutting audio.
         sc.start("filter-chain")
@@ -964,35 +956,6 @@ class QSystrayApp(QBaseDesktopApp):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
             QTimer.singleShot(0, self.open_main_window)
 
-    def _prebuild_main_window(self) -> None:
-        """Build the main window in the background, so the first open is instant.
-
-        Building it takes seconds (every page, the Sonar config check, the Clips
-        install screen probing GStreamer), and it used to happen on the first
-        tray click. Built here, hidden, a while after login; open_main_window()
-        then only shows it, and a click landing mid-build is already handled
-        there (it retries until the build is done).
-
-        Skipped while Clips is active: its page binds the global shortcut and
-        starts following games as soon as it exists, which until now only
-        happened once the window was opened, and should stay that way.
-        """
-        if getattr(self, '_main_app', None) is not None or self.is_stopping():
-            return
-        try:
-            from arctis_sound_manager.gui import clips_setup
-            if clips_setup.clips_active():
-                return
-        except Exception:  # noqa: BLE001 — unsure: build on first open, as before
-            return
-        started = monotonic()
-        try:
-            self._ensure_main_app()
-        except Exception:  # noqa: BLE001 — the first open builds it instead
-            self.logger.warning('Background build of the main window failed', exc_info=True)
-            return
-        self.logger.info('Main window prebuilt in %.1f s', monotonic() - started)
-
     def _ensure_main_app(self):
         """The one main window, built at most once.
 
@@ -1022,8 +985,15 @@ class QSystrayApp(QBaseDesktopApp):
     def arm_background_pages(self) -> None:
         """Build the main window, hidden, when a page has work to do while
         the window is closed — today that is Clips (global shortcut, rolling
-        capture). Nothing is built when the feature is off."""
-        if hasattr(self, '_main_app'):
+        capture). Nothing is built when the feature is off.
+
+        This is the only background build: the window is no longer prebuilt
+        for a quicker first open (it cost ~120 MB of resident memory in a tray
+        that is mostly never opened). Every other path that needs the window
+        goes through open_main_window(), which builds it on demand, or guards
+        on `_main_app` being absent.
+        """
+        if getattr(self, '_main_app', None) is not None or self.is_stopping():
             return
         try:
             from arctis_sound_manager.gui import clips_setup
@@ -1034,7 +1004,16 @@ class QSystrayApp(QBaseDesktopApp):
         self._ensure_main_app()
 
     def open_main_window(self):
-        app = self._ensure_main_app()
+        building = getattr(self, '_main_app', None) is None
+        if building:
+            # The build takes seconds; say so rather than look frozen.
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            QApplication.processEvents()
+        try:
+            app = self._ensure_main_app()
+        finally:
+            if building:
+                QApplication.restoreOverrideCursor()
         if app is None:
             # Asked while the window is still being built (see
             # _ensure_main_app). Show it once that finishes rather than build
