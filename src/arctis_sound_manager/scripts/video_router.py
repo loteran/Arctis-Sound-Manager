@@ -27,7 +27,8 @@ from arctis_sound_manager.external_output import (OUTPUT_EQ_SINK,
                                                   passthrough_sink_name)
 from arctis_sound_manager.pw_utils import (app_override_key, get_native_streams,
                                            is_asm_internal_stream, move_native_stream,
-                                           resolve_device_name, sink_candidates)
+                                           release_freed_heap, resolve_device_name,
+                                           sink_candidates)
 
 from arctis_sound_manager.log_setup import configure_logging
 configure_logging(default=logging.INFO, fmt="[%(levelname)s] %(message)s")
@@ -1233,6 +1234,8 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         return
     _last_native_check = now
     native_streams = get_native_streams()
+    # The full pw-dump behind that list is garbage now; give its pages back.
+    release_freed_heap()
     # Forget streams that are gone, so a recycled node id starts clean.
     live_ids = {s["id"] for s in native_streams}
     for gone in [i for i in _native_targeted if i not in live_ids]:

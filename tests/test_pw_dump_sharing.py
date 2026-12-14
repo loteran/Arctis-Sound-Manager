@@ -43,6 +43,11 @@ def dumps(calls):
 
 
 def test_steady_state_tick_spawns_one_dump(spawns):
+    # The daemon's OLED reader has already asked for a reusable dump once
+    # (that is what opts the process in to retaining snapshots).
+    pw_utils.pw_dump_or_none(max_age=4.0)
+    spawns.clear()
+    pw_utils.invalidate_pw_snapshot()
     # watchdog snapshot, then the OLED display reader in the same window
     assert pw_utils.pw_dump_or_none() is not None
     assert pw_utils.playing_channels(max_age=4.0) == set()
@@ -154,3 +159,14 @@ def test_unreadable_recheck_does_not_count_towards_escalation(monkeypatch):
     asyncio.run(WatchdogMixin._enforce_link_hop(
         host, "h", lambda d: False, (), ["stale"], fails, 1))
     assert fails == {}
+
+
+def test_max_age_zero_only_process_retains_no_snapshot(spawns, monkeypatch):
+    """Router / stream-guard / GUI never ask for a reusable dump: keep nothing."""
+    monkeypatch.setattr(pw_utils, "_snap_wanted", False)
+    assert pw_utils.pw_dump_or_none() is not None
+    assert pw_utils.pw_dump_or_none() is not None
+    assert pw_utils._snap is None
+    # The first reusable request opts the process in and is served/stored.
+    assert pw_utils.pw_dump_or_none(max_age=60) is not None
+    assert pw_utils._snap is not None

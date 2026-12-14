@@ -94,6 +94,10 @@ def _pw_run(argv: list[str], **kwargs) -> subprocess.CompletedProcess:
 _snap_lock = threading.Lock()
 _snap_gen = 0
 _snap: tuple[float, int, list] | None = None   # (taken_at, generation, data)
+# Only retain a snapshot once this process has asked for a reusable one
+# (max_age > 0). The router, stream-guard and GUI never do, so for them keeping
+# the last ~10 MB of parsed objects alive would be pure waste.
+_snap_wanted = False
 
 
 def invalidate_pw_snapshot() -> None:
@@ -1225,8 +1229,9 @@ def pw_dump_or_none(max_age: float = 0.0) -> list | None:
     empty-list contract for read-only lookups, where a missing node is
     indistinguishable from an unreadable graph anyway.
     """
-    global _snap
+    global _snap, _snap_wanted
     if max_age > 0:
+        _snap_wanted = True
         with _snap_lock:
             cached = _snap
             if (cached is not None and cached[1] == _snap_gen
@@ -1238,7 +1243,7 @@ def pw_dump_or_none(max_age: float = 0.0) -> list | None:
     data = _read_pw_dump()
     if data is not None:
         with _snap_lock:
-            if _snap_gen == gen_before:
+            if _snap_gen == gen_before and _snap_wanted:
                 _snap = (taken_at, gen_before, data)
     return data
 
