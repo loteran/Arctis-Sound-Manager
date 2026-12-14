@@ -884,6 +884,36 @@ def apply_hrir_choice(hrir_id: str | None) -> None:
     ensure_spatial_eq_links(spatial_channels())
 
 
+def _is_neutral_band(band: EqBand) -> bool:
+    """A band that is an exact identity: a gain-controlled filter at 0 dB (#460).
+
+    Low/high-pass, notch and band-pass types filter at any gain and are never
+    neutral — the same split the rack uses (_RACK_TYPES)."""
+    return band.type in _RACK_TYPES and abs(float(band.gain)) < 0.01
+
+
+def _conf_is_flat_bypass(path: Path) -> bool:
+    """Whether *path* currently holds a biquad-free pass-through conf (#460)."""
+    try:
+        text = path.read_text()
+    except OSError:
+        return False
+    return "label = copy" in text and "label = bq_" not in text
+
+
+def eq_state_is_neutral(channel: str) -> bool:
+    """Whether the saved EQ state of *channel* is an identity transform (#460)."""
+    state = _load_eq_state(channel)
+    if state is None:
+        return False
+    if (state["smart_volume"] or {}).get("enabled"):
+        return False
+    if any(abs(float(state[k])) >= 0.01
+           for k in ("basses_db", "voix_db", "aigus_db", "boost_db")):
+        return False
+    return all(not _is_active(b) or _is_neutral_band(b) for b in state["bands"])
+
+
 # ── Config generator — game / chat ────────────────────────────────────────────
 
 def generate_sonar_eq_conf(
@@ -898,9 +928,17 @@ def generate_sonar_eq_conf(
     boost_db: float = 0.0,
     smart_volume: dict | None = None,
     target_override: str | None = None,
+    collapse_neutral: bool | None = None,
 ) -> str:
     """
     Build and optionally write a filter-chain .conf for a game/chat/media/output EQ channel.
+
+    *collapse_neutral* (#460): whether enabled bands sitting at 0 dB count as
+    "no bands" for the flat-bypass decision. ``True`` at natural regeneration
+    points (daemon start, stale-config repair); ``False`` never collapses them;
+    ``None`` (the GUI apply path) keeps whatever shape is already on disk — a
+    channel already flat stays flat, a channel with a full rack keeps it, so a
+    band dragged through 0 dB never swaps the graph shape (= never restarts).
 
     Game channel: 8ch 7.1, single filter nodes (PipeWire auto-duplicates per channel),
     no explicit inputs/outputs, targets HeSuVi virtual surround.
@@ -1021,9 +1059,21 @@ def generate_sonar_eq_conf(
     # still takes the cheap _bypass_conf "copy" path below — the one-time
     # transition in/out of that state is the only structural change left.
     active_bands: list[EqBand] = [b for b in bands if _is_active(b)]
+    # #460: an idle chain still costs one biquad per slot per channel, even at
+    # 0 dB. Bands that cannot change the signal (a gain-controlled type at
+    # 0 dB) do not make the channel non-flat. Smart Volume is a compressor,
+    # not an identity, so it always keeps the full chain.
+    if collapse_neutral is None:
+        collapse_neutral = _conf_is_flat_bypass(output_path)
+    smart_on = bool(smart_volume and smart_volume.get("enabled"))
+    if collapse_neutral and not smart_on:
+        shaping_bands = [b for b in active_bands if not _is_neutral_band(b)]
+    else:
+        shaping_bands = active_bands
     macro_values = {"basses": basses_db, "voix": voix_db, "aigus": aigus_db}
     is_flat = (
-        not active_bands
+        not shaping_bands
+        and not smart_on
         and all(abs(v) < 0.01 for v in macro_values.values())
         and abs(boost_db) < 0.01
     )
@@ -1875,6 +1925,7 @@ def _regenerate_eq_conf(
             boost_db=state["boost_db"],
             smart_volume=state["smart_volume"],
             target_override=target,
+            collapse_neutral=True,
         )
         log.warning(
             "%s regenerated (%s) — rebuilt from the last saved EQ state, "
@@ -2270,6 +2321,18 @@ def check_and_fix_stale_configs() -> tuple[bool, bool]:
             if name in ("sonar-game-eq.conf", "sonar-media-eq.conf") and "audio.channels = 2" in content:
                 log.warning("Stale config (%s uses 2ch, should be 8ch), regenerating", name)
                 regen_reason = "2ch, should be 8ch"
+
+            # #460: a full rack whose saved state is an identity transform
+            # (every band at 0 dB, macros/boost 0, Smart Volume off) burns
+            # DSP for nothing while idle. Collapse it to the pass-through
+            # here — a natural regeneration point, never mid-drag. One-way:
+            # once collapsed the conf has no biquads, so this stops matching
+            # (no flip-flop); only a non-neutral Apply grows it back.
+            if (regen_reason is None and not _conf_is_flat_bypass(path)
+                    and eq_state_is_neutral(name.replace("sonar-", "").replace("-eq.conf", ""))):
+                log.info("%s is an identity EQ — loading the pass-through "
+                         "conf instead of idle biquads (#460)", name)
+                regen_reason = "identity EQ (flat bypass)"
 
             # NOTE: _conf_is_outdated() is deliberately NOT a regeneration
             # trigger here — see the "Scope" note on _CONF_VERSION. The regen
