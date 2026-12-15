@@ -59,3 +59,14 @@ def test_out_of_range_slider_is_reset_to_default():
     assert [(f.key, f.action) for f in findings] == [('oled_brightness', 'reset')]
     ss.apply(gs, findings)
     assert gs.oled_brightness == 8
+
+
+def test_preferred_device_on_another_port_is_not_reported():
+    kw = dict(KW, connected_device_ids={'1038:12e0@1-2'})
+    assert ss.check(_gs(preferred_device='1038:12e0@6-6.1'), **kw) == []
+
+
+def test_preferred_device_is_reported_when_two_units_of_that_model_are_plugged():
+    kw = dict(KW, connected_device_ids={'1038:12e0@1-2', '1038:12e0@1-3'})
+    findings = ss.check(_gs(preferred_device='1038:12e0@6-6.1'), **kw)
+    assert [f.key for f in findings] == ['preferred_device']

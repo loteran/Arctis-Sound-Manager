@@ -332,9 +332,13 @@ class HeadsetPage(QWidget):
         right now, leaves the index at -1 rather than silently showing the
         first entry as though it had been chosen.
         """
-        if self._preferred_id and self._preferred_id in self._device_ids:
-            self._device_selector.setCurrentIndex(
-                self._device_ids.index(self._preferred_id))
+        from arctis_sound_manager.settings_sanity import same_model_unit
+        shown = self._preferred_id
+        if shown and shown not in self._device_ids:
+            # The same unit on another USB port: the daemon uses it (#199).
+            shown = same_model_unit(shown, self._device_ids)
+        if shown and shown in self._device_ids:
+            self._device_selector.setCurrentIndex(self._device_ids.index(shown))
         else:
             self._device_selector.setCurrentIndex(-1)
 

@@ -189,6 +189,12 @@ class ArctisManagerDbusStatusService(ServiceInterface):
 
     @method('GetHealth')
     def get_health(self) -> 's': # type: ignore
+        # Only the GUI calls this, and only while its page is visible: the
+        # moment the settings notes are actually seen (HealthChanged is not).
+        try:
+            self.core_engine.note_settings_findings_seen()
+        except Exception:  # noqa: BLE001
+            pass
         return self.health_json()
 
     @method('RepairAudio')

@@ -448,6 +448,10 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         # Contradictions found by settings_sanity at device setup (#444);
         # read by the bug reporter.
         self._settings_findings: list[str] = []
+        # Findings about the system as it is now (a device absent), kept apart:
+        # the health tick re-checks them and drops each one once it is no
+        # longer true (settings_sanity.live_findings).
+        self._settings_live_findings: list[str] = []
         self._settings_sanity_key: str | None = None
 
         self.logger = logging.getLogger('CoreEngine')
@@ -2854,12 +2858,23 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         the ordinary first-match scan in that case rather than leaving the
         daemon without a headset.
         """
+        found: dict[str, tuple] = {}
         for device_config in self.device_configurations:
             if getattr(device_config, 'generic', False):
                 continue
             for dev in self._find_all_hid_devices(device_config.vendor_id, device_config.product_ids):
-                if _device_identity(dev) == preferred_id:
+                ident = _device_identity(dev)
+                if ident == preferred_id:
                     return device_config, dev
+                found.setdefault(ident, (device_config, dev))
+        # Same headset on another USB port: the id's port suffix changed, the
+        # unit did not. Only when that model is plugged in once.
+        from arctis_sound_manager.settings_sanity import same_model_unit
+        moved = same_model_unit(preferred_id, found)
+        if moved is not None:
+            self.logger.info("Preferred device %r found on another USB port (%s)",
+                             preferred_id, moved)
+            return found[moved]
         return None, None
 
     def _run_settings_sanity(self, device_config, *sink_names) -> None:
@@ -2907,11 +2922,31 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             )
             if settings_sanity.apply(self.general_settings, findings):
                 self.general_settings.write_to_file()
-            self._settings_findings = [f.message for f in findings]
+            self._settings_findings = [f.message for f in findings if f.action != 'kept']
+            self._settings_findings_seen_at = None
+            self._settings_live_findings = [f.message for f in findings if f.action == 'kept']
             for f in findings:
                 self.logger.warning("settings sanity: %s", f.message)
         except Exception as exc:
             self.logger.warning("settings sanity check failed: %r", exc)
+
+    def _settings_live_inputs(self) -> tuple[set[str], list[tuple[str, str]]]:
+        """What settings_sanity.live_findings needs: the connected Arctis ids
+        and the ``(node.name, node.nick)`` of the sinks, read now."""
+        from arctis_sound_manager.pw_utils import sink_candidates
+        connected_ids: set[str] = set()
+        for cfg in self.device_configurations:
+            if getattr(cfg, 'generic', False):
+                continue
+            for dev in self._find_all_hid_devices(cfg.vendor_id, cfg.product_ids):
+                connected_ids.add(_device_identity(dev))
+        try:
+            sinks = self.pa_audio_manager.sink_list_wrapper()
+        except Exception as exc:
+            self.logger.debug("settings sanity: could not list sinks: %r", exc)
+            sinks = []
+        return connected_ids, sink_candidates(
+            [s for s in sinks if isinstance(getattr(s, 'name', None), str)])
 
     def list_connected_devices(self) -> list[dict[str, str]]:
         """Every Arctis unit plugged in right now, for the preferred_device picker.
