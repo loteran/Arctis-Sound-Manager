@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+# Bench shim for `systemctl --user ...`: see oracle/bench/units.py.
+import os
+import sys
+
+_repo = os.environ.get("ORACLE_REPO") or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, _repo)
+from oracle.bench import units  # noqa: E402
+
+try:
+    units.log_event(sys.argv[1:])
+except Exception:  # the log must never break the call
+    pass
+sys.exit(units.run_systemctl(sys.argv[1:]))

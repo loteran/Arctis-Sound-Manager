@@ -1,0 +1,4 @@
+# Known findings of the oracle: entries here are reported as "tracked" and do
+# not fail the run. Format: a list of {rule, match, reason, issue}; `match` is a
+# regex searched in "<role> <kind> <key>" of the finding.
+known: []
