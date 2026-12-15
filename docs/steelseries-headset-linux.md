@@ -41,7 +41,7 @@ something provides it.
   microphone and Bluetooth EQ presets, the Arctis Pro GameDAC's gain, line
   out and stream mix, the Arctis Pro Wireless' volume limiter and screen
   settings, the Nova Pro Wired's line out and stream mix, the mic volume of the
-  Arctis 7 and Arctis 1 Wireless families, the GameBuds' audio source and touch-gesture remapping (the 4 gestures GG offers), spoken over the headset's own USB protocol. On the Elite, Omni and Nova Pro Wireless, ASM takes the settings
+  Arctis 7 and Arctis 1 Wireless families, the GameBuds' audio source and touch-gesture remapping (the 4 gestures GG offers), the Nova 5's audio source, spoken over the headset's own USB protocol. On the Elite, Omni and Nova Pro Wireless, ASM takes the settings
   the base reports at start, so a change made on the base or in GG is kept.
 - **Events** (Settings page) — what happens on its own, one tile per event: the headset
   connecting or disconnecting, its mic muted, left unused, taken off, and you

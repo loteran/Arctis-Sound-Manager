@@ -68,13 +68,17 @@ device:
     # anything (#364). So no periodic poll: ASM still asks at connect, after
     # resume and after power-on.
     poll_interval_s: 0
+    # The audio source (0xab) is asked alongside, at connect, after resume
+    # and after power-on: the button may have switched it in between.
+    extra_requests: [0xab]
     response_mapping:
       # Offset 0x02 is the spec's `(field unused uint8)` — see
       # base_arctis_nova_5_tx.device, `(struct headset_status)`. It used to be
-      # read as bluetooth_connection, which is doubly wrong: the byte carries
-      # nothing, and this headset has no Bluetooth at all (the profile
-      # declares no Bluetooth setting either). What it displayed was padding,
-      # dressed up as a connection state.
+      # read as bluetooth_connection, which was wrong: the byte carries
+      # nothing. What it displayed was padding, dressed up as a connection
+      # state. The headset does have Bluetooth, but its state is not in this
+      # frame. Whether it uses Bluetooth next to the dongle is the audio
+      # source, 0xab below.
       #
       # The remaining offsets follow the -1 shift the rest of this frame
       # confirms: connection_status 2→0x01, battery_status 4→0x03,
@@ -87,6 +91,16 @@ device:
 
       - starts_with: 0x36
         wireless_mode: 0x01
+
+      # Audio source: 0 the 2.4 GHz dongle alone, 1 Bluetooth next to it
+      # (see the audio_source setting). 0xab answers with it at byte 1.
+      # Pressing the headset's QuickSwitch button makes the dongle push
+      # `aa <source> 03` on interface 5, the same byte at the same place.
+      # Verified on a 0x2232 (dongle firmware 0.1.22.0, headset 1.7).
+      - starts_with: 0xab
+        audio_source: 0x01
+      - starts_with: 0xaa
+        audio_source: 0x01
 
       # Pushed by the dongle on interface 5 without a request: GG's
       # translate_sync_data (base_arctis_nova_5_tx) handles 0xB7 battery,
@@ -121,6 +135,7 @@ device:
         - media_mix
       wireless:
         - wireless_mode
+        - audio_source
 
   # On-device parametric EQ (parametric_eq, opcode 0xA5). Same shape as the
   # Nova 7 Gen 2 but with no commit frame: the spec declares no
@@ -180,6 +195,12 @@ device:
       mapping:
         pm_shutdown: 0x01
         mic_mute_led_brightness: 0x02
+    # The audio source (0 dongle, 1 Bluetooth) at byte 1, same reply the
+    # status reads above.
+    - request: 0xab
+      starts_with: 0xab
+      mapping:
+        audio_source: 0x01
 
   # Read-only queries for `asm-cli tools probe` (generated from the
   # spec by gg_draft.py): their raw replies check a spec layout
@@ -202,8 +223,8 @@ device:
     # dongle's at 1 and the headset's at 25, the latter all zeros while the
     # headset is off. 0x12 carries the serial number (19 ASCII digits at 1),
     # deliberately not probed: probe output is pasted publicly (#331). 0x36 and
-    # 0xab answer with the wireless mode (0 range, 1 speed) and the
-    # microphone source (0 dongle, 1 Bluetooth). A reply is not cleared past its own
+    # 0xab answer with the wireless mode (0 range, 1 speed) and the audio
+    # source (0 dongle, 1 Bluetooth). A reply is not cleared past its own
     # length, so only these bytes mean anything.
     - name: firmware_version
       frame: [0x10]
@@ -211,9 +232,9 @@ device:
     - name: wireless_mode
       frame: [0x36]
       fields: {wireless_mode: 1}
-    - name: mic_source
+    - name: audio_source
       frame: [0xab]
-      fields: {mic_source: 1}
+      fields: {audio_source: 1}
 
   settings:
     headset:
@@ -260,6 +281,41 @@ device:
           0x0a: high
         default: 0x0a
         update_sequence: [0xae, 'value']
+    audio:
+      audio_source:
+        # audio_mode (0xaa), what the QuickSwitch button toggles: the
+        # headset's audio source, the same switch as the GameBuds'. Measured
+        # on a 0x2232 (dongle firmware 0.1.22.0, headset 1.7) with the
+        # dongle and Bluetooth both connected:
+        #   0 (2.4 GHz): the headset withdraws A2DP. Its Bluetooth card no
+        #     longer offers the A2DP sink, so Bluetooth media stops at once
+        #     (HFP is still offered). The dongle plays, and its USB
+        #     microphone carries signal.
+        #   1 (Bluetooth): A2DP is offered and plays, heard together with the
+        #     dongle's playback. The dongle's USB microphone is digital
+        #     silence.
+        # While a Bluetooth call (HFP) is up, the microphone goes to
+        # Bluetooth at either value and the dongle's microphone is silent
+        # (CVSD and mSBC). Sent, it takes effect without a save command and 0xab
+        # reads the new value back at once. The headset keeps the value
+        # through a power cycle, and with it at 1 the dongle keeps reporting
+        # the headset online (0xb0 and 0xb9 change only when the headset is
+        # switched off). Switching to 0 stops whatever plays over Bluetooth,
+        # and switching to 1 takes the microphone off the dongle, hence the
+        # "Switches connection" note, as on the GameBuds.
+        #
+        # Not replayed at power-on (`replay: false`): the button changes it
+        # without ASM knowing, and pushing the last value picked here would
+        # undo that every time the headset comes back on. Not in device_init
+        # either, for the same reason.
+        effect: switches_connection
+        type: button_group
+        default: 0x00
+        update_sequence: [0xaa, 'value']
+        replay: false
+        values_mapping:
+          0x00: audio_source_dongle
+          0x01: audio_source_bluetooth
     wireless:
       wireless_mode:
         type: button_group
@@ -318,3 +374,8 @@ device:
       values:
         0x00: range
         0x01: speed
+    audio_source:
+      type: int_str_mapping
+      values:
+        0x00: audio_source_dongle
+        0x01: audio_source_bluetooth
