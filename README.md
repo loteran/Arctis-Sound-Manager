@@ -25,26 +25,6 @@
 >
 > Then attach `~/asm-probe.json` to **[#331](https://github.com/loteran/Arctis-Sound-Manager/issues/331)** with your headset's name. One file per model is enough to add what its specification defines.
 
-> [!WARNING]
-> ## ⚠️ WARNING — Pacman repository users
-> (Arch, CachyOS, EndeavourOS, Manjaro): **the repository signing key changed again on 2026-10-12.** The key announced in [#239](https://github.com/loteran/Arctis-Sound-Manager/issues/239) was lost in a CI mistake, and v1.6.0 briefly went out signed with the older retired key ([#322](https://github.com/loteran/Arctis-Sound-Manager/issues/322)). The repository now has a dedicated key, pinned in the release workflow so this cannot silently happen again:
->
-> ```
-> 76AA 4ED4 A738 B4FF 07E1  70A2 49F4 994D 1453 1BD4
-> ```
->
-> If `sudo pacman -Syu` fails with an `unknown trust` signature error, trust the new key with either:
-> - `curl -fsSL https://loteran.github.io/Arctis-Sound-Manager/install.sh | bash -s -- --force`
-> - or by hand:
->   ```bash
->   curl -fsSL https://github.com/loteran/Arctis-Sound-Manager/releases/download/pacman-repo/arctis-sound-manager.key -o /tmp/asm.key
->   sudo pacman-key --add /tmp/asm.key
->   sudo pacman-key --lsign-key 76AA4ED4A738B4FF07E170A249F4994D14531BD4
->   sudo pacman -Syu
->   ```
->
-> Not affected: AUR, COPR, PPA, PyPI users.
-
 The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Arctis headset on Linux** — device settings, 4-channel audio mixer (Game / Chat / Media / Output), automatic media routing, and a full **Sonar EQ** system powered by PipeWire filter-chain. New here? [What works on Linux out of the box, and what ASM adds](https://loteran.github.io/Arctis-Sound-Manager/steelseries-headset-linux.html).
 
 <p align="center">
@@ -319,9 +299,6 @@ curl -fsSL https://loteran.github.io/Arctis-Sound-Manager/install.sh | bash
 It detects your distribution, installs the matching native package (pacman repository / COPR / PPA — or a Distrobox container on Bazzite / Silverblue / SteamOS), and runs `asm-setup` for you. Prefer to read it first? `curl … -o asm-install.sh`, inspect it, then `bash asm-install.sh`.
 
 Or install manually for your distribution below. All native packages (AUR / COPR / PPA) pull in every dependency automatically. After installing, run `asm-setup` once — it configures udev rules, systemd services, PipeWire and downloads the HRIR file.
-
-> [!IMPORTANT]
-> **Arch users — use the signed pacman repository, not the AUR, for now.** The AUR package is behind the latest release: our release automation stopped being able to push to it (issue #229), and the fix has to reach the AUR through that same automation. The **signed pacman repository below is independent of the AUR and always carries the latest release** — it's the recommended way to install and update ASM on Arch until the AUR catches up.
 
 <details open>
 <summary><strong>Arch Linux / CachyOS / Manjaro (signed repository — recommended)</strong></summary>
@@ -630,33 +607,6 @@ asm-cli desktop write   # writes ~/.config/autostart/arctis-sound-manager.deskto
 ---
 
 ## Upgrading
-
-> ⚠️ **Upgrading to 1.2.1 on Arch — remove, then reinstall**
->
-> Up to 1.2.0, the Arch package shipped its own copies of `dbus-next` and `pulsectl` inside
-> `site-packages`. From 1.2.1 they are proper dependencies (`python-dbus-next`,
-> `python-pulsectl`), so pacman refuses to install those packages over the files the old version
-> still owns, and the upgrade aborts:
->
-> ```
-> error: failed to commit transaction (conflicting files)
-> python-dbus-next: /usr/lib/python3.14/site-packages/dbus_next/... exists in filesystem
-> ```
->
-> Remove the old package first — it takes its bundled copies with it — then install:
->
-> ```bash
-> paru -R arctis-sound-manager
-> paru -S arctis-sound-manager
-> ```
->
-> Your audio profiles in `~/.config/arctis_manager/profiles/` are preserved, and `asm-setup` runs
-> again on install. Fresh installs are unaffected, and later upgrades work normally.
->
-> **Do not** reach for `pacman --overwrite` here: it leaves the files owned by *both* packages, and
-> the ASM upgrade then deletes them on its way out — gutting `python-dbus-next` and
-> `python-pulsectl`. If you already did, repair them with
-> `sudo pacman -S python-dbus-next python-pulsectl`.
 
 <details>
 <summary><strong>Arch / CachyOS / Manjaro</strong></summary>
