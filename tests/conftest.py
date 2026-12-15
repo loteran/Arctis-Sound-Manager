@@ -251,3 +251,14 @@ def _isolated_routing_overrides_suitewide(tmp_path_factory, monkeypatch):
         raising=False,
     )
     yield
+
+
+@pytest.fixture(autouse=True)
+def _fresh_shared_pulse():
+    """gui.shared_pulse keeps one connection for the process (#469); a test
+    that fakes pulsectl must not get the previous test's fake back."""
+    import sys
+    yield
+    module = sys.modules.get("arctis_sound_manager.gui.shared_pulse")
+    if module is not None:
+        module._pulse = None

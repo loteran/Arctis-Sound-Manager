@@ -114,12 +114,8 @@ class ChannelOutputSelector(QWidget):
 
     def _available(self) -> list[tuple[str, str]]:
         try:
-            import pulsectl
-        except ImportError:
-            return []
-        try:
-            with pulsectl.Pulse("asm-channel-output-selector") as pulse:
-                return channel_output_options(pulse.sink_list())
+            from arctis_sound_manager.gui import shared_pulse
+            return channel_output_options(shared_pulse.sink_list())
         except Exception as exc:
             logger.debug("could not list outputs: %s", exc)
             return []
