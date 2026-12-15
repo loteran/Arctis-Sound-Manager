@@ -1,0 +1,118 @@
+# Copyright (C) 2026 loteran
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Arctis Sound Manager for Decky — backend.
+
+A remote control: every action runs the ``asm-cli`` of the ASM already
+installed on the machine (status, volume, preset, route, repair). Nothing
+about audio lives here, so the plugin never drifts from what ASM does.
+
+Runs as the Deck's user (no "root" flag): ASM's daemon and PipeWire live on
+that user's session bus, which a root process could not reach without
+impersonating the user anyway.
+"""
+import asyncio
+import json
+import os
+import shutil
+
+import decky
+
+_TIMEOUT = 20.0      # a preset that restarts the filter-chain takes ~2 s
+_REPAIR_TIMEOUT = 60.0
+
+
+def _env() -> dict:
+    """The user's environment, minus what Decky's bundled Python adds.
+
+    Decky is a PyInstaller bundle: its LD_LIBRARY_PATH points at its own
+    libraries, which would be loaded by the system Python behind asm-cli and
+    break it. PyInstaller keeps the original value in *_ORIG.
+    """
+    env = dict(os.environ)
+    for var in ("LD_LIBRARY_PATH", "LD_PRELOAD", "PYTHONHOME", "PYTHONPATH"):
+        orig = env.pop(var + "_ORIG", None)
+        env.pop(var, None)
+        if orig:
+            env[var] = orig
+    home = decky.DECKY_USER_HOME
+    run = f"/run/user/{os.getuid()}"
+    env["HOME"] = home
+    env.setdefault("XDG_RUNTIME_DIR", run)
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={run}/bus")
+    env["PATH"] = ":".join(p for p in (
+        f"{home}/.local/bin", "/usr/local/bin", "/usr/bin", "/bin", env.get("PATH", "")) if p)
+    return env
+
+
+def _asm_cli(env: dict) -> str | None:
+    return shutil.which("asm-cli", path=env["PATH"])
+
+
+async def _run(*args: str, timeout: float = _TIMEOUT) -> tuple[int, str, str]:
+    env = _env()
+    exe = _asm_cli(env)
+    if exe is None:
+        return 127, "", "asm-cli not found: is Arctis Sound Manager installed?"
+    proc = await asyncio.create_subprocess_exec(
+        exe, *args, env=env,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return 124, "", f"asm-cli {args[0]} timed out"
+    return proc.returncode, out.decode(errors="replace"), err.decode(errors="replace")
+
+
+def _result(code: int, err: str) -> dict:
+    return {"ok": code == 0, "error": err.strip().splitlines()[-1] if code and err.strip() else ""}
+
+
+async def _json(*args: str):
+    code, out, err = await _run(*args)
+    try:
+        return json.loads(out) if out.strip() else None, ("" if code in (0, 1) else err.strip())
+    except ValueError:
+        return None, err.strip() or "unreadable answer from asm-cli"
+
+
+class Plugin:
+    async def get_state(self) -> dict:
+        """Everything the panel shows, in one call."""
+        if _asm_cli(_env()) is None:
+            return {"installed": False}
+        (status, e1), (presets, e2), (streams, e3) = await asyncio.gather(
+            _json("status", "--json"), _json("preset", "--json"), _json("route", "--json"))
+        return {"installed": True, "status": status, "presets": presets,
+                "streams": streams or [], "error": e1 or e2 or e3}
+
+    async def set_volume(self, channel: str, value: int) -> dict:
+        code, _, err = await _run("volume", channel, str(int(value)))
+        return _result(code, err)
+
+    async def set_mute(self, channel: str, muted: bool) -> dict:
+        code, _, err = await _run("volume", channel, "mute" if muted else "unmute")
+        return _result(code, err)
+
+    async def apply_preset(self, channel: str, name: str) -> dict:
+        code, _, err = await _run("preset", channel, name)
+        return _result(code, err)
+
+    async def route(self, app: str, channel: str) -> dict:
+        code, _, err = await _run("route", app, channel)
+        return _result(code, err)
+
+    async def repair(self) -> dict:
+        code, out, err = await _run("repair", timeout=_REPAIR_TIMEOUT)
+        if code == 1:   # asm-cli prints the daemon's answer, with its error, as JSON
+            try:
+                err = json.loads(out).get("error") or err
+            except ValueError:
+                pass
+        return _result(code, err)
+
+    async def _main(self):
+        decky.logger.info("ASM plugin loaded; asm-cli: %s", _asm_cli(_env()))
+
+    async def _unload(self):
+        pass

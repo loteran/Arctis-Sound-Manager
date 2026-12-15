@@ -82,7 +82,10 @@ something provides it.
   track per channel; see [Clips](clips.md).
 - **Stream Guard** — a Discord screen share carries only the audio you allow,
   not the whole system.
-- **Desktop integration** — tray icon, Plasma 6 widget, and `asm-cli status`.
+- **Desktop integration** — tray icon, Plasma 6 widget, and `asm-cli` for
+  shortcuts and scripts: `status`, `volume`, `preset`, `route`, `repair`.
+- **Steam Deck Game Mode** — a Decky plugin puts volumes, mute, EQ presets,
+  app routing and audio repair in the Quick Access menu.
 
 ## Supported SteelSeries headsets
 

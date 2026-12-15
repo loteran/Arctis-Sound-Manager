@@ -64,6 +64,9 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "sha256=$SHA" >> $GITHUB_OUTPUT
 
+      - name: Build the Decky plugin zip
+        run: bash scripts/build-decky-zip.sh "${RELEASE_TAG#v}"
+
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
@@ -75,6 +78,7 @@ jobs:
             dist/*.tar.gz
             build/aur/*.tar.gz
             build/deb/*.deb
+            build/decky/arctis-sound-manager-decky.zip
           draft: false
           prerelease: ${{ contains(github.event.inputs.tag || github.ref_name, 'b') }}
 

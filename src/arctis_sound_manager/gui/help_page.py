@@ -140,10 +140,31 @@ HELP_CONTENT: dict[str, dict] = {
                     "• asm-cli volume media 40 — set an exact level\n"
                     "• asm-cli volume game mute — also unmute, or toggle\n"
                     "• asm-cli volume game +5 chat -5 — several channels from one key\n"
-                    "• asm-cli volume --list — what each channel is at right now\n\n"
+                    "• asm-cli volume --list — what each channel is at right now\n"
+                    "• asm-cli preset game \"Counter-Strike 2\" — apply a Sonar preset\n"
+                    "• asm-cli route Firefox media — send an app to a channel, saved\n"
+                    "• asm-cli repair — restart the audio effects and WirePlumber\n\n"
                     "The change goes straight to PipeWire, so a bound key works whether or not "
                     "this window is open, and the new level is remembered exactly as the sliders' "
-                    "are."
+                    "are.\n\n"
+                    "A muted channel shows it on its card: the percentage is struck through and "
+                    "the speaker button beside it is lit. Click it to hear the channel again — "
+                    "a mute set from the keyboard's mute key or the taskbar's volume icon shows "
+                    "there too."
+                ),
+            },
+            {
+                "heading": "Steam Deck: Game Mode (Decky plugin)",
+                "body": (
+                    "In Game Mode there is no tray and no ASM window. With Decky Loader "
+                    "installed, the Arctis Sound Manager plugin puts the channel volumes and "
+                    "mutes, the Sonar preset of each channel, the channel of each playing app "
+                    "and a Repair audio button in the Quick Access menu.\n\n"
+                    "Install it from Decky → Settings → Developer → Install plugin from URL:\n"
+                    "https://github.com/loteran/Arctis-Sound-Manager/releases/latest/download/"
+                    "arctis-sound-manager-decky.zip\n\n"
+                    "It drives the asm-cli of this installation, so it always matches the ASM "
+                    "version you have."
                 ),
             },
             {

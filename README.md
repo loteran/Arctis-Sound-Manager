@@ -90,6 +90,8 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
     - [Community site — ASM Presets](#community-site--asm-presets)
   - [Controlling channels from a key](#controlling-channels-from-a-key)
   - [Headset status in scripts and status bars](#headset-status-in-scripts-and-status-bars)
+  - [EQ presets, app routing and repair from the command line](#eq-presets-app-routing-and-repair-from-the-command-line)
+  - [Steam Deck: control from Game Mode (Decky)](#steam-deck-control-from-game-mode-decky)
   - [Virtual surround 7.1](#virtual-surround-71)
   - [Themes](#themes)
     - [Custom themes](#custom-themes)
@@ -196,6 +198,8 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 - **Check for updates** — in-app button forces an immediate GitHub check; installs via terminal (pacman / dnf / apt) or in-app wheel (pipx)
 - **One-click bug reports** — auto-uploads a full diagnostic (including the kernel's USB and sound messages from this boot and the previous one) as a GitHub gist and opens a pre-filled issue
 - **Built-in diagnostics** — `asm-daemon --verify-setup`, `asm-cli diagnose -o file.txt`, and `asm-cli tools probe`, which asks the headset for its state with read-only queries and saves the raw replies
+- **Steam Deck Game Mode** — a Decky plugin brings volumes, mute, EQ presets, app routing and audio repair to the Quick Access menu ([details](#steam-deck-control-from-game-mode-decky))
+- **Presets, routing and repair from the command line** — `asm-cli preset`, `asm-cli route`, `asm-cli repair` ([details](#eq-presets-app-routing-and-repair-from-the-command-line))
 - **Status for scripts and bars** — `asm-cli status --json` gives battery, power, mic and channel levels to Waybar, Polybar or any script ([details](#headset-status-in-scripts-and-status-bars))
 - **Plasma 6 widget** — headset power and battery, spare battery, noise cancelling and mic state, one click to open ASM
 - **Themes** — 6 built-in color themes plus a custom theme editor with live preview; share your own on the [community site](https://loteran.github.io/asm-presets/) or import one in a click ([details](#themes))
@@ -824,6 +828,39 @@ Example Waybar module showing the battery, hidden when the headset is off:
     "on-click": "asm-gui"
 }
 ```
+
+## EQ presets, app routing and repair from the command line
+
+What the tray and the mixer do, without the window — for shortcuts, scripts
+and the Steam Deck plugin below:
+
+```bash
+asm-cli preset                       # active preset and favorites of each channel
+asm-cli preset game "Counter-Strike 2"   # apply a Sonar preset (Sonar mode only)
+asm-cli route                        # the apps playing and their channel
+asm-cli route Firefox media          # send an app to a channel, saved like a drag in the mixer
+asm-cli repair                       # restart the audio effects and WirePlumber (never PipeWire)
+```
+
+`preset` and `route` take `--json`. An app saved with `route` keeps its
+channel next time it plays, even if it is not playing now.
+
+## Steam Deck: control from Game Mode (Decky)
+
+In Game Mode there is no tray and no ASM window. The **Decky plugin** puts ASM
+in the Quick Access menu (the `…` button): headset state and battery, volume
+and mute of each channel, the Sonar preset of each channel from your
+favorites, the channel each playing app goes to, and **Repair audio**.
+
+It needs [Decky Loader](https://decky.xyz) and ASM itself installed (from
+Desktop Mode). Then Decky → Settings → Developer → *Install plugin from URL*:
+
+```
+https://github.com/loteran/Arctis-Sound-Manager/releases/latest/download/arctis-sound-manager-decky.zip
+```
+
+The plugin is only a remote control for the installed `asm-cli`: it updates
+with each ASM release and never holds audio logic of its own.
 
 ---
 
