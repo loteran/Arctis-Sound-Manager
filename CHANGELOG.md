@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.19] - 15 December 2026
+
+### Added
+- **Automatic ducking.** While someone speaks in the Chat channel, Game, Media and Aux are lowered by 6, 12 or 20 dB, then brought back smoothly when the voice stops. Off by default: turn it on under ChatMix on the Home page ("Lower the others when Chat speaks"). The ChatMix balance you set is kept underneath.
+- **A profile per audio output.** A profile can be tied to an output (the headset, speakers, an HDMI TV): when the sound moves to that output, ASM applies the profile by itself, a few seconds after the switch. Set it from a profile chip's right-click menu; off by default. Output routing is never changed by it, and a running game's preset is kept.
+- **The ChatMix balance without opening the window.** Hovering the tray icon now shows it next to the battery (e.g. "ChatMix: Game 100% · Chat 60%"), and the KDE Plasma widget shows it too.
+- **Each channel card shows when the channel is muted**, and one click on the indicator unmutes it. A muted channel was easy to miss and looked like a broken headset.
+- **New `asm-cli` commands:** `asm-cli preset` applies a Sonar preset to a channel, `asm-cli route` moves an application to a channel, `asm-cli repair` rebuilds the audio chain, and `asm-cli profile` lists or applies profiles. They are made for scripts, status bars and the Steam Deck.
+- **A Decky Loader plugin for Steam Deck Game Mode** (experimental, attached to the release as a zip): channel volumes and mute, Sonar presets, app routing and Repair from the Quick Access menu. It has not been tested on a Deck yet; testers are welcome (#467).
+
+### Fixed
+- **Automatic presets per game now work in Steam Deck Game Mode.** They were applied by the tray, which does not run in Game Mode. The media router now applies them, so they work with or without the window, and the tray just shows the notification (#325).
+- **Settings notes clear themselves once they no longer apply**, and a base station plugged into another USB port is followed instead of being reported as missing.
+
 ## [1.7.18] - 15 December 2026
 
 ### Fixed
