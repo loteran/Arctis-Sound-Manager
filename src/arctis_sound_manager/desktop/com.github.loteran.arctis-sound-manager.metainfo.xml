@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.18" date="2026-12-15">
+      <description>
+        <p>A game that reopens its audio stays on the channel you chose. Some Wine/Proton games (Warframe and its launcher) close their audio stream and open a new one a few seconds after starting. The new stream appeared wherever WirePlumber last put it, and ASM took that for you moving the game, so it saved that channel over your choice at every launch. A newly opened stream now simply gets the app's saved channel (#458).</p>
+      </description>
+    </release>
     <release version="1.7.17" date="2026-12-14">
       <description>
         <p>Much less CPU and memory while nothing plays. Turning Spatial Audio off or switching Aux off now unloads their audio chains instead of leaving them running, and an equalizer that changes nothing (every band at 0 dB, Smart Volume off) loads a plain pass-through. Switching Spatial Off/On or moving a flat EQ away from flat restarts the audio engine once, a gap of a couple of seconds; Auto never does. On a Nova Pro Wireless, PipeWire's filter-chain went from 208 to 49 MB (#460). ASM's own processes idle lighter. The daemon reads PipeWire's state about half as often and no longer re-parses unchanged settings twice a second; the OLED screen is only redrawn when its picture changes; the media router and stream guard hand back memory after each scan; the tray stops refreshing pages nobody is looking at. Measured on the same machine: daemon 3.6 % → 0.65 % CPU and 116 → 72 MB, media router 1.3 % → 0.3 % (#460). The main window is built the first time you open it instead of at startup when Clips is off, which saves about 120 MB until then. The first open takes a moment, with a wait cursor; later opens are instant. With Clips on, nothing changes: its shortcut and capture still work with the window closed.</p>
@@ -199,11 +204,6 @@
     <release version="1.4.34" date="2026-10-04">
       <description>
         <p>DAC Wheel Overlay. Turning the volume wheel on the base station / GameDAC floats a "DAC wheel" bar at the bottom of the screen, in the same place as the ChatMix bar (now called Chat/Mix Overlay). Can be turned off in the settings. Arctis Pro Wireless: spare battery and base station screen. The spare battery charging in the base is shown on the Channels page, and the base's OLED can be used from the DAC page. Arctis Pro Wireless battery stuck at 50% (#305). ASM read the radio link state instead of the battery; it now reads the real battery level.</p>
-      </description>
-    </release>
-    <release version="1.4.33" date="2026-10-01">
-      <description>
-        <p>Headset disconnecting every couple of minutes (#299). When a headset stopped answering commands, ASM reset its USB connection after every failed initialisation, so it kept dropping and reconnecting, interrupting audio. ASM now tries the reset only once; if that does not help, it leaves the device connected and logs that it needs a replug or power cycle.</p>
       </description>
     </release>
   </releases>
