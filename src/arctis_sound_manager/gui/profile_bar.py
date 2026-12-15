@@ -279,12 +279,55 @@ class ProfileBar(QWidget):
             f"QMenu::item {{ padding: 6px 16px; border-radius: 4px; }}"
             f"QMenu::item:selected {{ background: {_theme.c('ACCENT')}; color: #fff; }}"
         )
+        auto_actions = self._add_output_profile_actions(menu, profile)
+        menu.addSeparator()
         delete_action = menu.addAction(I18n.translate('ui', 'delete'))
         action = menu.exec(btn.mapToGlobal(pos))
         if action == delete_action:
             profile.delete()
             self.refresh()
             self.sig_changed.emit()
+        elif action in auto_actions:
+            auto_actions[action]()
+
+    def _add_output_profile_actions(self, menu: QMenu, profile: Profile) -> dict:
+        """A profile per output device (output_profiles.py): tie this profile
+        to the output playing now, make it the fallback for unknown outputs,
+        and the feature's own switches. Returns {action: what to do}."""
+        from arctis_sound_manager import output_profiles as op
+        cfg = op.load_config()
+        out = op.current_output()
+        actions: dict = {}
+
+        def add(text: str, checked: bool, do, enabled: bool = True):
+            a = menu.addAction(text)
+            a.setCheckable(True)
+            a.setChecked(checked)
+            a.setEnabled(enabled)
+            actions[a] = do
+            return a
+
+        if out is not None:
+            key, label = out
+            mine = cfg["outputs"].get(key, {}).get("profile") == profile.name
+            add(I18n.translate('ui', 'output_profile_use_for').format(output=label), mine,
+                lambda: op.set_output_profile(key, label, None if mine else profile.name))
+        is_fb = cfg["fallback"] == profile.name
+        add(I18n.translate('ui', 'output_profile_fallback'), is_fb,
+            lambda: op.set_fallback(None if is_fb else profile.name))
+        used_for = [v.get("label") or k for k, v in cfg["outputs"].items()
+                    if v.get("profile") == profile.name]
+        if used_for:
+            info = menu.addAction(I18n.translate('ui', 'output_profile_used_for').format(
+                outputs=", ".join(used_for)))
+            info.setEnabled(False)
+        menu.addSeparator()
+        on = cfg["enabled"]
+        add(I18n.translate('ui', 'output_profile_enabled'), on, lambda: op.set_enabled(not on))
+        vol = cfg["include_volumes"]
+        add(I18n.translate('ui', 'output_profile_volumes'), vol,
+            lambda: op.set_include_volumes(not vol), enabled=on)
+        return actions
 
     def _on_add(self) -> None:
         dlg = SaveProfileDialog(parent=self)

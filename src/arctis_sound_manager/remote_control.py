@@ -202,3 +202,58 @@ def repair_audio() -> dict:
     if result is None:
         return {"ok": False, "steps": [], "error": "the ASM daemon is not answering"}
     return result
+
+
+# ── Profiles ─────────────────────────────────────────────────────────────────
+
+def profiles_state() -> dict:
+    """``{"active", "profiles": [names], "output": {"key", "label"} | None,
+    "auto": output_profiles config}``."""
+    from arctis_sound_manager import output_profiles as op
+    from arctis_sound_manager.profile_manager import Profile, active_profile_name
+    out = op.current_output()
+    return {
+        "active": active_profile_name(),
+        "profiles": [p.name for p in Profile.list_all()],
+        "output": {"key": out[0], "label": out[1]} if out else None,
+        "auto": op.load_config(),
+    }
+
+
+def automatic_subset(profile, *, include_volumes: bool, game_running: bool):
+    """What an automatic (output change) apply restores: no per-channel
+    output devices, no DAC/OLED, no visible cards; volumes only if wanted;
+    and not the Game channel's preset while a game's own preset holds it."""
+    from dataclasses import replace
+    presets = dict(profile.presets)
+    macros = dict(profile.macros)
+    if game_running:
+        presets.pop("game", None)
+        macros.pop("game", None)
+    return replace(profile, presets=presets, macros=macros,
+                   volumes=dict(profile.volumes) if include_volumes else {},
+                   output_devices={}, dac={}, channels={})
+
+
+def apply_profile(name: str, *, auto: bool = False) -> None:
+    """Apply profile *name* as clicking it does, EQ included. *auto*: the
+    lighter apply of an output change (see :func:`automatic_subset`)."""
+    from arctis_sound_manager import profile_manager as pm
+    profile = next((p for p in pm.Profile.list_all() if p.name == name), None)
+    if profile is None:
+        raise RemoteError(f"no profile named {name!r}")
+    if auto:
+        from arctis_sound_manager import game_preset_runner, game_presets
+        from arctis_sound_manager import output_profiles as op
+        game_running = game_presets.is_enabled() and bool(game_preset_runner.read_state().get("game"))
+        profile = automatic_subset(profile, include_volumes=op.load_config()["include_volumes"],
+                                   game_running=game_running)
+    mode_before = pm._current_eq_mode()
+    pm.apply_profile(profile)
+    from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper
+    if pm._current_eq_mode() != mode_before:
+        DbusWrapper.recreate_loopbacks_sync()
+    if pm._current_eq_mode() == "sonar":
+        # The window's own path: one filter-chain restart for every channel.
+        from arctis_sound_manager.gui.sonar_page import _ApplyAllWorker
+        _ApplyAllWorker().run()

@@ -919,10 +919,20 @@ def _start_game_preset_runner() -> None:
         log.warning("Automatic game preset unavailable: %s", e)
 
 
+def _start_output_profile_runner() -> None:
+    """A profile per output device (off unless the user turns it on)."""
+    try:
+        from arctis_sound_manager.output_profiles import start_thread
+        start_thread()
+    except Exception as e:  # noqa: BLE001 — routing must not depend on it
+        log.warning("Automatic profile per output unavailable: %s", e)
+
+
 def main():
     if not _acquire_singleton():
         sys.exit(0)
     _start_game_preset_runner()
+    _start_output_profile_runner()
     try:
         _main_loop()
     finally:

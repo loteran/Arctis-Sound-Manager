@@ -49,6 +49,11 @@ class GamePresetWatcher(QObject):
         self._last_seq = int((state.get("event") or {}).get("seq", 0) or 0)
         self._game = None
         self._stop = None
+        # The profile-per-output runner (asm-router) reports through the same
+        # bubble: read its last event here rather than add a second timer.
+        from arctis_sound_manager import output_profiles as op
+        self._op = op
+        self._last_out_seq = int((op.read_state().get("event") or {}).get("seq", 0) or 0)
         if start_fallback_runner:
             try:
                 _thread, self._stop = gpr.start_thread()
@@ -97,5 +102,13 @@ class GamePresetWatcher(QObject):
                     self.notify.emit(msg)
             elif seq < self._last_seq:
                 self._last_seq = seq      # the state file was reset
+            ev = self._op.read_state().get("event") or {}
+            oseq = int(ev.get("seq", 0) or 0)
+            if oseq > self._last_out_seq:
+                self._last_out_seq = oseq
+                self.notify.emit(I18n.translate("ui", "output_profile_applied").format(
+                    profile=ev.get("profile", ""), output=ev.get("output", "")))
+            elif oseq < self._last_out_seq:
+                self._last_out_seq = oseq
         except Exception:
             logger.exception("game preset: reading the state failed")

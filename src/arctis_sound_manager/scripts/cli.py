@@ -620,7 +620,7 @@ def remove_desktop_entries() -> int:
 
 
 def _remote_command(args) -> int:
-    """asm-cli preset / route / repair. Returns the exit code."""
+    """asm-cli preset / route / repair / profile. Returns the exit code."""
     import json
 
     from arctis_sound_manager import remote_control as rc
@@ -657,6 +657,21 @@ def _remote_command(args) -> int:
                 return 2
             moved = rc.route(args.app, args.channel)
             print(f"{args.app} -> {args.channel} (saved; {moved} stream(s) moved now)")
+            return 0
+        if args.command == 'profile':
+            if args.name is None:
+                state = rc.profiles_state()
+                if args.json:
+                    print(json.dumps(state))
+                else:
+                    print(f"active: {state['active'] or '-'}")
+                    out = state['output']
+                    print(f"output: {out['label'] if out else '-'}")
+                    for n in state['profiles']:
+                        print(f"  {n}")
+                return 0
+            rc.apply_profile(args.name, auto=args.auto)
+            print(f"profile: {args.name}")
             return 0
         result = rc.repair_audio()
         print(json.dumps(result) if not result.get('ok') else 'audio repaired: '
@@ -769,6 +784,16 @@ def main():
     route_parser.add_argument('--json', action='store_true',
                               help='Print machine-readable JSON')
 
+    profile_parser = subparsers.add_parser(
+        'profile',
+        help='List your profiles and the active output, or apply one: asm-cli profile Speakers')
+    profile_parser.add_argument('name', nargs='?', help='the profile to apply')
+    profile_parser.add_argument('--auto', action='store_true',
+                                help='Apply it as an output change does (no output devices, '
+                                     'DAC or visible cards)')
+    profile_parser.add_argument('--json', action='store_true',
+                                help='Print machine-readable JSON')
+
     subparsers.add_parser(
         'repair',
         help='Restart the audio effects and WirePlumber (never PipeWire), '
@@ -821,7 +846,7 @@ def main():
         # "daemon stopped", not an empty block.
         sys.exit(0 if result['daemon'] else 1)
 
-    if args.command in ('preset', 'route', 'repair'):
+    if args.command in ('preset', 'route', 'repair', 'profile'):
         sys.exit(_remote_command(args))
 
     if args.command == 'usb':

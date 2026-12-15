@@ -149,7 +149,7 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 - **Custom 10-band EQ** — per-band gain (31 Hz – 16 kHz), save/load presets
 - **Hardware equaliser** — on eleven models (the Nova Elite and Nova Pro Omni still in testing) ASM drives the headset's own EQ instead of a software chain, so the curve survives on the device
 - **Microphone processing** — ClearCast (rnnoise) or **DeepFilterNet**, noise gate, compressor, and a mic the chain can switch between your headset and a desk microphone on its own
-- **Audio Profiles** — save and restore your complete configuration in one click (EQ mode, presets, macro values, Spatial Audio, volumes, visible cards); instant switching from the Home page or system tray
+- **Audio Profiles** — save and restore your complete configuration in one click (EQ mode, presets, macro values, Spatial Audio, volumes, visible cards); instant switching from the Home page or system tray; optionally switched automatically when the output changes (headset → TV or speakers), and `asm-cli profile <name>` from a terminal
 
 ### 🎬 Clips
 
@@ -841,6 +841,8 @@ asm-cli preset game "Counter-Strike 2"   # apply a Sonar preset (Sonar mode only
 asm-cli route                        # the apps playing and their channel
 asm-cli route Firefox media          # send an app to a channel, saved like a drag in the mixer
 asm-cli repair                       # restart the audio effects and WirePlumber (never PipeWire)
+asm-cli profile                      # your profiles and the output playing now
+asm-cli profile Speakers             # apply a profile
 ```
 
 `preset` and `route` take `--json`. An app saved with `route` keeps its
