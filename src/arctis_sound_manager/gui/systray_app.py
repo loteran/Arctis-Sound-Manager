@@ -188,7 +188,7 @@ class QSystrayApp(QBaseDesktopApp):
         self._game_preset_watcher = None
         try:
             from arctis_sound_manager.gui.game_preset_watcher import GamePresetWatcher
-            self._game_preset_watcher = GamePresetWatcher(self._sonar_applier, self)
+            self._game_preset_watcher = GamePresetWatcher(self)
             self._game_preset_watcher.notify.connect(self._on_game_preset_notify)
             self._game_preset_watcher.start()
         except Exception as e:

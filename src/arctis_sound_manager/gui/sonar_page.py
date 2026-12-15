@@ -249,45 +249,9 @@ def _parse_preset(path: Path) -> list[EqBand]:
 
 def _list_presets(channel: str) -> dict[str, Path]:
     """Return {preset_name: path} for all presets matching the channel tag."""
-    tag = _CHANNEL_TAG.get(channel, "[Game]")
-    result: dict[str, Path] = {}
-
-    suffix = f" {tag}.json"
-
-    # Raw presets from NVMe
-    if _RAW_DIR.exists():
-        for p in sorted(_RAW_DIR.glob("*.json")):
-            if p.name.endswith(suffix):
-                name = p.stem[: -len(tag) - 1].strip()
-                result[name] = p
-
-    # The user's own presets come before downloaded ones: if someone has a
-    # preset of their own under a published name, a sync must not shadow it.
-    if _PRESETS_DIR.exists():
-        for p in sorted(_PRESETS_DIR.glob("*.json")):
-            if p.name.endswith(suffix):
-                name = p.stem[: -len(tag) - 1].strip()
-                if name not in result:
-                    result[name] = p
-
-    # Imported from the community site.
-    if _COMMUNITY_DIR.exists():
-        for p in sorted(_COMMUNITY_DIR.glob("*.json")):
-            if p.name.endswith(suffix):
-                name = p.stem[: -len(tag) - 1].strip()
-                if name not in result:
-                    result[name] = p
-
-    # Presets pulled from the published catalogue — same standing as bundled,
-    # never treated as the user's own (that is what _custom_names decides).
-    if _SYNCED_DIR.exists():
-        for p in sorted(_SYNCED_DIR.glob("*.json")):
-            if p.name.endswith(suffix):
-                name = p.stem[: -len(tag) - 1].strip()
-                if name not in result:
-                    result[name] = p
-
-    return result
+    # The module's folders, so tests patching them still steer the listing.
+    from arctis_sound_manager.sonar_preset_files import list_preset_files
+    return list_preset_files(channel, (_RAW_DIR, _PRESETS_DIR, _COMMUNITY_DIR, _SYNCED_DIR))
 
 
 def _load_favorites(channel: str) -> list[str]:

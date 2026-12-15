@@ -909,9 +909,20 @@ def _release_singleton() -> None:
     singleton.release(_PID_FILE)
 
 
+def _start_game_preset_runner() -> None:
+    """Automatic Sonar preset per game: here, not in the tray, so it also
+    works where there is no tray — the Steam Deck's Game Mode (#325)."""
+    try:
+        from arctis_sound_manager.game_preset_runner import start_thread
+        start_thread()
+    except Exception as e:  # noqa: BLE001 — routing must not depend on it
+        log.warning("Automatic game preset unavailable: %s", e)
+
+
 def main():
     if not _acquire_singleton():
         sys.exit(0)
+    _start_game_preset_runner()
     try:
         _main_loop()
     finally:
