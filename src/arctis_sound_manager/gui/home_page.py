@@ -521,13 +521,32 @@ class AudioCard(QWidget):
         top_layout.addWidget(header_row)
 
 
-        # Volume percentage label
+        # Volume percentage label, with the channel's mute toggle beside it.
+        # The mute used to be invisible here: a channel muted from the desktop
+        # (keyboard mute key, taskbar icon — both mute the default output,
+        # which is one of these channels) showed "80 %" and played nothing.
+        self._muted = False
+        self._on_mute_callback = None
+        pct_row = QWidget()
+        pct_row.setStyleSheet("background: transparent;")
+        pct_layout = QHBoxLayout(pct_row)
+        pct_layout.setContentsMargins(0, 0, 0, 0)
+        pct_layout.setSpacing(8)
+        pct_layout.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
         self._pct_label = QLabel("—")
         self._pct_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self._pct_label.setStyleSheet(
             f"color: {_theme.c('TEXT_PRIMARY')}; font-size: 18pt; font-weight: bold; background: transparent;"
         )
-        top_layout.addWidget(self._pct_label)
+        pct_layout.addWidget(self._pct_label)
+        self._mute_btn = QPushButton()
+        self._mute_btn.setCheckable(True)
+        self._mute_btn.setFixedSize(28, 24)
+        self._mute_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._mute_btn.toggled.connect(self._on_mute_toggled)
+        self._mute_btn.hide()   # until set_on_mute(): not every card has a sink to mute
+        pct_layout.addWidget(self._mute_btn)
+        top_layout.addWidget(pct_row)
 
         # Vertical slider
         self._slider = FaderSlider(Qt.Orientation.Vertical)
@@ -716,10 +735,8 @@ class AudioCard(QWidget):
         # Slider groove color follows the theme; accent stays per-channel
         self._slider.setStyleSheet(_make_vertical_slider_qss(self._accent))
         self._hw_slider.setStyleSheet(_make_vertical_slider_qss(self._accent))
-        # Volume label text color
-        self._pct_label.setStyleSheet(
-            f"color: {_theme.c('TEXT_PRIMARY')}; font-size: 18pt; font-weight: bold; background: transparent;"
-        )
+        # Volume label text color, and the mute toggle (dims the label when muted)
+        self._style_channel_mute()
         self._hw_pct_label.setStyleSheet(
             f"color: {_theme.c('TEXT_PRIMARY')}; font-size: 10pt; background: transparent;"
         )
@@ -800,9 +817,9 @@ class AudioCard(QWidget):
         self._stream_lbl.setText(f"{I18n.translate('ui', 'stream_label')} {pct}")
         self._refresh_stream_mute_icon()
 
-    def _refresh_stream_mute_icon(self) -> None:
-        """Speaker / crossed-out speaker + matching tooltip for the mute state."""
-        muted = self._stream_muted()
+    @staticmethod
+    def _speaker_icon(muted: bool) -> QIcon:
+        """Speaker / crossed-out speaker, for a mute button in that state."""
         # Checked state paints the button in the accent, so the glyph goes white.
         color = "#ffffff" if muted else _theme.c("TEXT_PRIMARY")
         name = "speaker_muted_icon.svg" if muted else "speaker_icon.svg"
@@ -815,7 +832,67 @@ class AudioCard(QWidget):
             painter = QPainter(pix)
             renderer.render(painter)
             painter.end()
-        self._stream_mute_btn.setIcon(QIcon(pix))
+        return QIcon(pix)
+
+    def _mute_btn_qss(self) -> str:
+        return f"""
+            QPushButton {{
+                background-color: {_theme.c('BG_BUTTON')};
+                color: {_theme.c('TEXT_PRIMARY')};
+                border: 1px solid transparent; border-radius: 6px;
+                font-size: 9pt; font-weight: bold;
+            }}
+            QPushButton:hover {{ border-color: {self._accent}; }}
+            QPushButton:checked {{ background-color: {self._accent}; color: #fff; }}
+        """
+
+    # ── Channel mute ───────────────────────────────────────────────────────────
+
+    def set_on_mute(self, callback) -> None:
+        """Show the mute toggle; *callback(muted)* fires when the user flips it."""
+        self._on_mute_callback = callback
+        self._mute_btn.show()
+        self._style_channel_mute()
+
+    def set_muted(self, muted: bool) -> None:
+        """Reflect the sink's mute state (read from PipeWire, whoever set it)."""
+        muted = bool(muted)
+        if muted == self._muted and self._mute_btn.isChecked() == muted:
+            return
+        self._muted = muted
+        self._ignore_change = True
+        self._mute_btn.setChecked(muted)
+        self._ignore_change = False
+        self._style_channel_mute()
+
+    def is_muted(self) -> bool:
+        return self._muted
+
+    def _on_mute_toggled(self, muted: bool) -> None:
+        self._muted = bool(muted)
+        self._style_channel_mute()
+        if not self._ignore_change and self._on_mute_callback:
+            self._on_mute_callback(bool(muted))
+
+    def _style_channel_mute(self) -> None:
+        """Muted: crossed-out speaker on the accent, the percentage dimmed and
+        struck through, so a silent channel never looks like it is playing."""
+        self._mute_btn.setStyleSheet(self._mute_btn_qss())
+        self._mute_btn.setIcon(self._speaker_icon(self._muted))
+        self._mute_btn.setIconSize(QSize(16, 16))
+        self._mute_btn.setAccessibleName(I18n.translate("ui", "channel_mute"))
+        self._mute_btn.setToolTip(I18n.translate(
+            "ui", "channel_unmute_tooltip" if self._muted else "channel_mute_tooltip"))
+        color = _theme.c('TEXT_SECONDARY') if self._muted else _theme.c('TEXT_PRIMARY')
+        strike = " text-decoration: line-through;" if self._muted else ""
+        self._pct_label.setStyleSheet(
+            f"color: {color}; font-size: 18pt; font-weight: bold; background: transparent;{strike}"
+        )
+
+    def _refresh_stream_mute_icon(self) -> None:
+        """Speaker / crossed-out speaker + matching tooltip for the mute state."""
+        muted = self._stream_muted()
+        self._stream_mute_btn.setIcon(self._speaker_icon(muted))
         self._stream_mute_btn.setIconSize(QSize(16, 16))
         self._stream_mute_btn.setAccessibleName(I18n.translate("ui", "stream_mute"))
         self._stream_mute_btn.setToolTip(I18n.translate(
@@ -837,16 +914,7 @@ class AudioCard(QWidget):
             f"color: {_theme.c('TEXT_PRIMARY')}; font-size: 9pt; background: transparent;"
         )
         self._stream_slider.setStyleSheet(_make_stream_slider_qss(self._accent))
-        self._stream_mute_btn.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {_theme.c('BG_BUTTON')};
-                color: {_theme.c('TEXT_PRIMARY')};
-                border: 1px solid transparent; border-radius: 6px;
-                font-size: 9pt; font-weight: bold;
-            }}
-            QPushButton:hover {{ border-color: {self._accent}; }}
-            QPushButton:checked {{ background-color: {self._accent}; color: #fff; }}
-        """)
+        self._stream_mute_btn.setStyleSheet(self._mute_btn_qss())
         self._refresh_stream_mute_icon()
 
     def set_volume(self, pct: int):
@@ -1891,6 +1959,10 @@ class HomePage(QWidget):
         self._ext_card.set_on_drop(self._on_stream_drop_ext)
         self._cards_layout.addWidget(self._ext_card, stretch=1)
         self._init_stream_controls()
+        for card, attr in ((self._master_card, "_sink_master"), (self._game_card, "_sink_game"),
+                           (self._chat_card, "_sink_chat"), (self._media_card, "_sink_media"),
+                           (self._aux_card, "_sink_aux"), (self._ext_card, "_sink_ext")):
+            card.set_on_mute(lambda muted, a=attr: self._apply_mute(getattr(self, a, None), muted))
 
 
         # EQ preset picker on every card but Master, keyed by Sonar channel
@@ -2724,16 +2796,19 @@ class HomePage(QWidget):
             if sink_game is not None:
                 game_pct = round(sink_game.volume.value_flat * 100)
                 self._game_card.set_volume(game_pct)
+                self._game_card.set_muted(sink_game.mute)
                 self._sink_game = sink_game
 
             if sink_chat is not None:
                 chat_pct = round(sink_chat.volume.value_flat * 100)
                 self._chat_card.set_volume(chat_pct)
+                self._chat_card.set_muted(sink_chat.mute)
                 self._sink_chat = sink_chat
 
             if sink_media is not None:
                 media_pct = round(sink_media.volume.value_flat * 100)
                 self._media_card.set_volume(media_pct)
+                self._media_card.set_muted(sink_media.mute)
                 self._sink_media = sink_media
 
             # Aux exists only while the channel is switched on, so a missing
@@ -2742,6 +2817,7 @@ class HomePage(QWidget):
             if sink_aux is not None:
                 aux_pct = round(sink_aux.volume.value_flat * 100)
                 self._aux_card.set_volume(aux_pct)
+                self._aux_card.set_muted(sink_aux.mute)
                 self._sink_aux = sink_aux
 
             try:
@@ -2760,6 +2836,7 @@ class HomePage(QWidget):
                 master_pct = round(main_volume(
                     sink_master, getattr(self, "_balance_factors", (1.0, 1.0))) * 100)
                 self._master_card.set_volume(master_pct)
+                self._master_card.set_muted(sink_master.mute)
                 self._sink_master = sink_master
 
             # External output sink (non-Arctis physical sink)
@@ -2783,6 +2860,7 @@ class HomePage(QWidget):
             if sink_ext is not None:
                 pct = round(sink_ext.volume.value_flat * 100)
                 self._ext_card.set_volume(pct)
+                self._ext_card.set_muted(sink_ext.mute)
                 nick = (sink_ext.proplist.get("node.description")
                         or sink_ext.proplist.get("node.nick", ""))
                 self._ext_card.set_name(nick or I18n.translate("ui", "output"))
@@ -3732,6 +3810,18 @@ class HomePage(QWidget):
     def _all_cards(self) -> tuple:
         return (self._game_card, self._chat_card, self._media_card,
                 self._aux_card, self._master_card, self._ext_card)
+
+    def _apply_mute(self, sink, muted: bool) -> None:
+        """Mute or unmute one channel's sink, as the desktop's own mute does."""
+        pulse = self._get_pulse()
+        if pulse is None or sink is None:
+            return
+        try:
+            fresh = next((x for x in pulse.sink_list() if x.name == sink.name), None)
+            if fresh is not None:
+                pulse.mute(fresh, bool(muted))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Error setting mute: %s", exc)
 
     def _apply_volume(self, sink, value: int):
         pulse = self._get_pulse()
