@@ -21,8 +21,12 @@ natively — no Wine, no vendor driver — and is built on PipeWire.
 ## What works without it, and what does not
 
 **Works out of the box:** playback and microphone, through the kernel's USB
-audio driver. On recent kernels the `hid-steelseries` driver also reports the
-battery level of some wireless models.
+audio driver. On recent kernels the `hid-steelseries-arctis` driver (Linux 7.3)
+also reports the battery level of some wireless models (Arctis 1 Xbox, Arctis 7
+2018, Arctis 9, Nova 5X and the Nova 7 family) — the battery only, not ChatMix
+or any setting. ASM runs alongside it: with its default hidraw access the driver
+stays bound, and on the models it polls ASM reads its replies instead of asking
+the headset the same question a second time.
 
 **Does not:** anything GG does. The headset's settings are sent over USB HID in
 a protocol of its own, and the Game / Chat split, the equalizer and ChatMix are

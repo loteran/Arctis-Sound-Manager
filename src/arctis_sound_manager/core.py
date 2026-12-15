@@ -43,6 +43,7 @@ from arctis_sound_manager.usb_reenumerate import (reset_via_usbfs,
                                                   sysfs_device_dir, usbfs_holders,
                                                   refresh_libusb_context, sysfs_has_device)
 from arctis_sound_manager.utils import ObservableDict
+from arctis_sound_manager import kernel_status_poll
 from arctis_sound_manager.oled_manager import OledManager
 from arctis_sound_manager.audio_actions import AudioActionTimeout, get_queue
 
@@ -492,6 +493,10 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         # `reply_to`), oldest first: the device answers in order, so the next
         # frame read answers the head of this queue (#305).
         self._untagged_requests_pending: deque[int] = deque()
+        # When the last reply to status.request was read — ASM's own or one
+        # the kernel driver asked for (kernel_status_poll).
+        self._last_status_reply_monotonic = float('-inf')
+        self._kernel_poll_shared: bool | None = None
         # True while `asm-cli tools probe` runs: its window keeps every frame,
         # so a status poll landing inside it was recorded as the probe's reply
         # (#363: rf_status filed under read_onboard_profile_0).
@@ -1064,6 +1069,11 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 answers = None
                 if self.device_config.status.untagged_requests and self._untagged_requests_pending:
                     answers = self._untagged_requests_pending.popleft()
+                elif (self.device_config.status.request in self.device_config.status.untagged_requests
+                      and interface_id == self.kernel_status_interface()):
+                    # Nothing asked from here: the kernel driver did (Arctis 9).
+                    answers = self.device_config.status.request
+                main_request = self.device_config.status.request
 
                 for mapping in self.device_config.status.response_mapping:
                     if mapping.reply_to is not None and mapping.reply_to != answers:
@@ -1074,6 +1084,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                     read_hex_str = ''.join(f'{byte:02x}' for byte in read_input)
 
                     if read_hex_str.startswith(starts_with):
+                        if mapping.reply_to == main_request or mapping.starts_with == main_request:
+                            self._last_status_reply_monotonic = time.monotonic()
                         device_status = mapping.get_status_values(read_input)
                         if self.device_status is None:
                             self.device_status = self.new_device_status()
@@ -3418,15 +3430,42 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
 
         return None, None
 
-    def request_device_status(self):
+    def kernel_status_interface(self) -> int | None:
+        """The interface hid-steelseries-arctis polls this headset's status
+        on, when ASM can read those replies: hidraw transport (the libusb path
+        detaches the driver) and an interface ASM listens on."""
+        usb_device, config = self.usb_device, self.device_config
+        if usb_device is None or config is None or _active_hidraw(self) is None:
+            return None
+        interface = kernel_status_poll.kernel_polling_interface(
+            getattr(usb_device, 'idProduct', None))
+        if interface is None or interface not in (config.listen_interface_indexes or []):
+            return None
+        return interface
+
+    def _kernel_polls_status_now(self) -> bool:
+        """True while the kernel driver's polls keep the status fresh."""
+        shared = self.kernel_status_interface() is not None
+        last = getattr(self, '_last_status_reply_monotonic', float('-inf'))
+        fresh = time.monotonic() - last < kernel_status_poll.FALLBACK_S
+        if shared != getattr(self, '_kernel_poll_shared', None):
+            self._kernel_poll_shared = shared
+            if shared:
+                self.logger.info("hid-steelseries-arctis polls this headset's status: "
+                                 "ASM reads its replies instead of asking too")
+        return shared and fresh
+
+    def request_device_status(self, main: bool = True):
         if not self.usb_device or not self.device_config or not self.device_config.status:
             return
         
         endpoint = self.get_command_endpoint_address()
-        # Every reply to the previous poll has landed long ago; anything still
-        # queued was lost, and keeping it would shift every reply from now on.
-        self._untagged_requests_pending.clear()
-        self.send_command([self.device_config.status.request], endpoint)
+        if main:
+            # Every reply to the previous poll has landed long ago; anything
+            # still queued was lost, and keeping it would shift every reply
+            # from now on.
+            self._untagged_requests_pending.clear()
+            self.send_command([self.device_config.status.request], endpoint)
         # Whatever the main request does not answer. Each extra query is one
         # more reply on the listen loop, mapped by its own `starts_with`.
         # Failing one must not cost the others, nor the poll's success: the
@@ -3473,7 +3512,10 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                     elif now - last_request >= interval:
                         last_request = now
                         try:
-                            self.request_device_status()
+                            # The kernel driver already asks every 3 s: only
+                            # the extra requests are still ASM's to send.
+                            self.request_device_status(
+                                main=not self._kernel_polls_status_now())
                             self._note_status_poll_ok()
                         except usb.core.USBError as e:
                             self._note_status_poll_error(e)
