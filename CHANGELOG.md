@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.18] - 15 December 2026
+
+### Fixed
+- **A game that reopens its audio stays on the channel you chose.** Some Wine/Proton games (Warframe and its launcher) close their audio stream and open a new one a few seconds after starting. The new stream appeared wherever WirePlumber last put it, and ASM took that for you moving the game, so it saved that channel over your choice at every launch. A newly opened stream now simply gets the app's saved channel (#458).
+
 ## [1.7.17] - 14 December 2026
 
 ### Changed
