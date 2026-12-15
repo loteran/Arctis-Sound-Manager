@@ -241,6 +241,14 @@ _pa_placed: dict[str, int] = {}
 # needs (#353).
 _last_channel: dict[str, str] = {}
 
+# The sink-input indices present at the previous tick. A stream that was not
+# there yet has never been placed by anyone: Wine games (Warframe and its
+# launcher) close their stream and open a new one seconds after starting, and
+# the new one lands wherever WirePlumber or Wine puts it. Read against the
+# app's tracked placement it looked exactly like the user moving it, so the
+# accidental channel was saved over the user's choice at every launch (#458).
+_pa_seen_streams: set[int] = set()
+
 # Same for native PipeWire streams (sink node name), same keying.
 _native_placed: dict[str, str] = {}
 
@@ -1025,6 +1033,9 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         )
         save_overrides(overrides)
     sink_inputs = pulse.sink_input_list()
+    seen_last_tick = set(_pa_seen_streams)
+    _pa_seen_streams.clear()
+    _pa_seen_streams.update(si.index for si in sink_inputs)
     pt_enabled = load_output_passthrough()
     pt_device = passthrough_sink_name(sinks) if pt_enabled else None
     sink_map = {s.name: s.index for s in sinks}
@@ -1103,8 +1114,11 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         if seen_on in _CHANNEL_SINKS.values():
             _last_channel[key] = seen_on
 
-        # Detect manual move: app was placed by router but is now elsewhere
-        if key in _pa_placed and si.sink != _pa_placed[key]:
+        # Detect manual move: app was placed by router but is now elsewhere.
+        # Only a stream that already existed can have been moved: a new one
+        # (game reopening its audio) just gets the app's saved channel (#458).
+        if (key in _pa_placed and si.sink != _pa_placed[key]
+                and si.index in seen_last_tick):
             current_name = _sink_name(sinks, si.sink)
             if current_name:
                 # Never save an internal filter-chain node as an override
@@ -1408,6 +1422,7 @@ def _main_loop():
             _subscribe(pulse)
             _last_native_check = 0.0
             _pa_placed.clear()
+            _pa_seen_streams.clear()
             _native_placed.clear()
             _native_targeted.clear()
             _move_times.clear()

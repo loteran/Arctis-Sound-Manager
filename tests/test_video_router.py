@@ -465,6 +465,7 @@ class _FakePulse:
 def _reset_router_globals():
     """Isolate module-level tracking state across tests in this file."""
     _pa_placed.clear()
+    video_router._pa_seen_streams.clear()
     video_router._last_channel.clear()
     _native_placed.clear()
     _move_times.clear()
@@ -477,6 +478,7 @@ def _reset_router_globals():
          patch("arctis_sound_manager.scripts.video_router.get_native_streams", return_value=[]):
         yield
     _pa_placed.clear()
+    video_router._pa_seen_streams.clear()
     _native_placed.clear()
     _move_times.clear()
     _pending_moves.clear()
@@ -1339,3 +1341,68 @@ def test_unplug_eviction_to_hdmi_is_not_saved_and_replug_restores_channel():
         tick([game2, media2, hdmi], game2.name)
     assert si.sink == media2.index
     saved.assert_not_called()
+
+
+# ── #458: a stream the game reopens is not a manual move ────────────────────
+
+def _tick_with(pulse, overrides):
+    with patch("arctis_sound_manager.scripts.video_router.get_headset_power",
+               return_value=HeadsetPower.ON), \
+         patch("arctis_sound_manager.scripts.video_router.load_overrides",
+               return_value=overrides), \
+         patch("arctis_sound_manager.scripts.video_router.save_overrides") as save:
+        _process_tick(pulse)
+    return save
+
+
+def test_reopened_stream_gets_saved_channel_not_saved_as_move():
+    """Warframe (Wine) closes its stream and opens a new one seconds after
+    starting; the new one lands on Media. It must be sent back to Game, never
+    read as the user moving the app to Media (#458)."""
+    game = _FakeSink(1, "Arctis_Game")
+    media = _FakeSink(2, "Arctis_Media")
+    props = {"application.name": "Warframe.x64.exe",
+             "application.process.binary": "wine64-preloader"}
+    first = _FakeSinkInput(10, sink=media.index, proplist=dict(props))
+    pulse = _FakePulse([game, media], [first], default_sink_name=game.name)
+    overrides = {"Warframe.x64.exe": "Arctis_Game"}
+
+    _tick_with(pulse, overrides)
+    assert first.sink == game.index
+
+    reopened = _FakeSinkInput(11, sink=media.index, proplist=dict(props))
+    pulse._sink_inputs = [reopened]
+    with patch("arctis_sound_manager.scripts.video_router.time.monotonic",
+               return_value=1000.0):
+        save = _tick_with(pulse, overrides)
+    with patch("arctis_sound_manager.scripts.video_router.time.monotonic",
+               return_value=1010.0):
+        save2 = _tick_with(pulse, overrides)
+
+    assert reopened.sink == game.index
+    assert overrides == {"Warframe.x64.exe": "Arctis_Game"}
+    save.assert_not_called()
+    save2.assert_not_called()
+
+
+def test_moving_an_existing_stream_is_still_a_manual_move():
+    """The guard only exempts new streams: moving the same stream by hand is
+    still saved once it has stayed put."""
+    game = _FakeSink(1, "Arctis_Game")
+    media = _FakeSink(2, "Arctis_Media")
+    si = _FakeSinkInput(10, sink=game.index,
+                        proplist={"application.name": "Warframe.x64.exe"})
+    pulse = _FakePulse([game, media], [si], default_sink_name=game.name)
+    overrides = {"Warframe.x64.exe": "Arctis_Game"}
+
+    _tick_with(pulse, overrides)
+    si.sink = media.index  # the user, from the mixer
+    with patch("arctis_sound_manager.scripts.video_router.time.monotonic",
+               return_value=1000.0):
+        _tick_with(pulse, overrides)
+    with patch("arctis_sound_manager.scripts.video_router.time.monotonic",
+               return_value=1010.0):
+        _tick_with(pulse, overrides)
+
+    assert si.sink == media.index
+    assert overrides["Warframe.x64.exe"] == "Arctis_Media"
