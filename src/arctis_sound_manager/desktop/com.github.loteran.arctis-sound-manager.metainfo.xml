@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.19" date="2026-12-15">
+      <description>
+        <p>Automatic ducking. While someone speaks in the Chat channel, Game, Media and Aux are lowered by 6, 12 or 20 dB, then brought back smoothly when the voice stops. Off by default: turn it on under ChatMix on the Home page ("Lower the others when Chat speaks"). The ChatMix balance you set is kept underneath. A profile per audio output. A profile can be tied to an output (the headset, speakers, an HDMI TV): when the sound moves to that output, ASM applies the profile by itself, a few seconds after the switch. Set it from a profile chip's right-click menu; off by default. Output routing is never changed by it, and a running game's preset is kept. The ChatMix balance without opening the window. Hovering the tray icon now shows it next to the battery (e.g. "ChatMix: Game 100% · Chat 60%"), and the KDE Plasma widget shows it too.</p>
+      </description>
+    </release>
     <release version="1.7.18" date="2026-12-15">
       <description>
         <p>A game that reopens its audio stays on the channel you chose. Some Wine/Proton games (Warframe and its launcher) close their audio stream and open a new one a few seconds after starting. The new stream appeared wherever WirePlumber last put it, and ASM took that for you moving the game, so it saved that channel over your choice at every launch. A newly opened stream now simply gets the app's saved channel (#458).</p>
@@ -199,11 +204,6 @@
     <release version="1.5.0" date="2026-10-08">
       <description>
         <p>Real 7.1 for Game, Media and Aux. These channels now accept 5.1/7.1, so a game set to surround sends its real centre and rear channels instead of a stereo mix. Spatial Audio (HeSuVi) now places those real channels around you; a stereo app still plays exactly as before. Surround passthrough to speakers. A channel sent to a 5.1/7.1 receiver or TV gets its channels as they are, with no headphone rendering. A 5.1 receiver that only has side or rear surrounds gets the other pair folded in instead of losing it. Clean stereo downmix. With Spatial Audio off on a stereo device, surround content is folded into stereo (centre and surrounds at -3 dB) instead of keeping only the front left/right, which used to drop a 7.1 game's dialogue.</p>
-      </description>
-    </release>
-    <release version="1.4.34" date="2026-10-04">
-      <description>
-        <p>DAC Wheel Overlay. Turning the volume wheel on the base station / GameDAC floats a "DAC wheel" bar at the bottom of the screen, in the same place as the ChatMix bar (now called Chat/Mix Overlay). Can be turned off in the settings. Arctis Pro Wireless: spare battery and base station screen. The spare battery charging in the base is shown on the Channels page, and the base's OLED can be used from the DAC page. Arctis Pro Wireless battery stuck at 50% (#305). ASM read the radio link state instead of the battery; it now reads the real battery level.</p>
       </description>
     </release>
   </releases>
