@@ -30,6 +30,9 @@ PlasmoidItem {
     // sits in differs between headset families.
     property var status: ({})
     property string deviceName: ""
+    // GetChatMix: {channels, chat, included} or {} (no mix streams).
+    property var chatMix: ({})
+    readonly property bool hasChatMix: chatMix.chat !== undefined
 
     readonly property var power: status.headset_power_status
     // Same vocabulary as power_status.py: 'standby' and the like are
@@ -69,9 +72,23 @@ PlasmoidItem {
             return;
         }
         callDaemon("Status", "GetStatus", applyStatus);
+        refreshChatMix();
         callDaemon("Settings", "GetSettings", settings => {
             deviceName = settings.device_name || "";
         });
+    }
+
+    function refreshChatMix() {
+        if (daemonUp)
+            callDaemon("Status", "GetChatMix", value => { chatMix = value; });
+    }
+
+    function chatMixText() {
+        if (!hasChatMix)
+            return "";
+        const names = (chatMix.included || []).map(ch => tr(ch)).join(", ");
+        return tr("chatmix_value", {channels: names, channels_pct: chatMix.channels,
+                                    chat_pct: chatMix.chat});
     }
 
     function tr(key, args) {
@@ -123,7 +140,8 @@ PlasmoidItem {
             return tr("daemon_not_running");
         if (headsetOff)
             return tr("headset_off");
-        return hasBattery ? tr("battery_percent", {percent: headsetBattery}) : powerText(power);
+        const main = hasBattery ? tr("battery_percent", {percent: headsetBattery}) : powerText(power);
+        return hasChatMix ? main + "\n" + tr("chatmix") + " " + chatMixText() : main;
     }
 
     DBus.DBusServiceWatcher {
@@ -143,6 +161,15 @@ PlasmoidItem {
         function dbusStatusChanged(payload) {
             root.applyStatus(JSON.parse(String(payload)));
         }
+    }
+
+    // The dial does not change GetStatus, so the mix is read on its own:
+    // every 3 s while the popup is open, with the slow refresh otherwise.
+    Timer {
+        interval: 3000
+        repeat: true
+        running: root.daemonUp && root.expanded
+        onTriggered: root.refreshChatMix()
     }
 
     Timer {
@@ -174,8 +201,11 @@ PlasmoidItem {
         onClicked: mouse => {
             if (mouse.button === Qt.MiddleButton)
                 root.openAsm();
-            else
+            else {
                 root.expanded = !root.expanded;
+                if (root.expanded)
+                    root.refreshChatMix();
+            }
         }
 
         RowLayout {
@@ -257,6 +287,11 @@ PlasmoidItem {
                 Kirigami.FormData.label: root.field("noise_cancelling")
                 visible: root.status.noise_cancelling !== undefined && !root.headsetOff
                 text: root.labelText(root.status.noise_cancelling)
+            }
+            PlasmaComponents.Label {
+                Kirigami.FormData.label: root.field("chatmix")
+                visible: root.hasChatMix
+                text: root.chatMixText()
             }
             PlasmaComponents.Label {
                 Kirigami.FormData.label: root.field("microphone")

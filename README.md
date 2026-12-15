@@ -202,7 +202,7 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 - **Steam Deck Game Mode** — a Decky plugin brings volumes, mute, EQ presets, app routing and audio repair to the Quick Access menu ([details](#steam-deck-control-from-game-mode-decky))
 - **Presets, routing and repair from the command line** — `asm-cli preset`, `asm-cli route`, `asm-cli repair` ([details](#eq-presets-app-routing-and-repair-from-the-command-line))
 - **Status for scripts and bars** — `asm-cli status --json` gives battery, power, mic and channel levels to Waybar, Polybar or any script ([details](#headset-status-in-scripts-and-status-bars))
-- **Plasma 6 widget** — headset power and battery, spare battery, noise cancelling and mic state, one click to open ASM
+- **Plasma 6 widget** — headset power and battery, spare battery, noise cancelling, mic state and the ChatMix balance, one click to open ASM; the tray icon's tooltip shows the battery and the ChatMix balance too
 - **Themes** — 6 built-in color themes plus a custom theme editor with live preview; share your own on the [community site](https://loteran.github.io/asm-presets/) or import one in a click ([details](#themes))
 - **Community translations** — new languages from [Crowdin](https://crowdin.com/project/arctis-sound-manager) download automatically on startup, no release needed
 - **Help page** — built-in manual in English, French and Spanish

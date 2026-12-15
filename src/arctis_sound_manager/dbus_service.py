@@ -171,6 +171,28 @@ class ArctisManagerDbusConfigService(ServiceInterface):
             None, self.core_engine.regenerate_hesuvi
         )
 
+def chat_mix_summary(pulse=None, channels: list[str] | None = None) -> dict:
+    """``{"channels", "chat", "included"}``: the included channels' mix level
+    (their average, as the ChatMix bar shows it) and Chat's; ``{}`` if unknown."""
+    from arctis_sound_manager.pactl import mix_stream_levels, summarize_mix
+    if channels is None:
+        try:
+            from arctis_sound_manager.settings import GeneralSettings
+            channels = GeneralSettings.read_from_file().chatmix_channels_or_default()
+        except Exception:  # noqa: BLE001
+            channels = ['game']
+    try:
+        if pulse is None:
+            import pulsectl
+            with pulsectl.Pulse('asm-chatmix-summary') as p:
+                levels = mix_stream_levels(p)
+        else:
+            levels = mix_stream_levels(pulse)
+    except Exception:  # noqa: BLE001 — Pulse away: nothing to report
+        return {}
+    return summarize_mix(levels, channels)
+
+
 class ArctisManagerDbusStatusService(ServiceInterface):
     def __init__(self, core: CoreEngine):
         super().__init__(DBUS_STATUS_INTERFACE_NAME)
@@ -186,6 +208,14 @@ class ArctisManagerDbusStatusService(ServiceInterface):
         widget) does not have to call back. Emitted by
         DbusManager._watch_status, only when that payload changed."""
         return payload
+
+    @method('GetChatMix')
+    def get_chat_mix(self) -> 's': # type: ignore
+        """The ChatMix balance, for the tray tooltip and the Plasma widget:
+        ``{"channels": 0-100, "chat": 0-100, "included": [...]}`` or ``{}``
+        when the mix streams are not there. Read off the streams, ducking
+        divided out, so it is the user's mix whoever set it (dial or bar)."""
+        return json.dumps(chat_mix_summary())
 
     @method('GetHealth')
     def get_health(self) -> 's': # type: ignore

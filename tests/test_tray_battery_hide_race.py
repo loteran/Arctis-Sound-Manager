@@ -53,6 +53,7 @@ class _Stub:
     # is the behaviour under test here, not something worth re-mocking.
     _extract_battery_percent = staticmethod(QSystrayApp._extract_battery_percent)
     _tooltip_text = staticmethod(QSystrayApp._tooltip_text)
+    _mix_line = QSystrayApp._mix_line       # no mix read yet → no ChatMix line
 
     def __init__(self):
         self.logger = MagicMock()

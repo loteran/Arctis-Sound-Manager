@@ -88,6 +88,17 @@ def volume_to_mix(volume: float) -> int:
     return round(200 * gain / (1 + gain))
 
 
+def summarize_mix(levels: dict, channels: list[str]) -> dict:
+    """``{"channels", "chat", "included"}`` from mix_stream_levels(): the
+    included channels' average (as the ChatMix bar shows it) and Chat's;
+    ``{}`` when either side is missing."""
+    values = [levels[ch] for ch in channels if levels.get(ch) is not None]
+    if not values or levels.get('chat') is None:
+        return {}
+    return {"channels": round(sum(values) / len(values)), "chat": levels['chat'],
+            "included": [ch for ch in channels if levels.get(ch) is not None]}
+
+
 def mix_stream_levels(pulse) -> dict[str, int | None]:
     """Current ChatMix level (0-100) of each channel, None where the channel's
     loopback isn't running."""

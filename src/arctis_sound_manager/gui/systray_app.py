@@ -49,6 +49,16 @@ from arctis_sound_manager.power_status import HeadsetPower, normalize_power_valu
 _BG_POLL_INTERVAL = 30.0
 
 
+def chatmix_tooltip_line(summary: dict) -> str | None:
+    """"ChatMix: Game, Media 100% · Chat 60%" from pactl.summarize_mix()."""
+    if not summary:
+        return None
+    names = ", ".join(I18n.translate("ui", ch) for ch in summary["included"])
+    return I18n.translate("ui", "tray_chatmix_line").format(
+        channels=names, channels_pct=summary["channels"], chat=I18n.translate("ui", "chat"),
+        chat_pct=summary["chat"])
+
+
 def _show_battery_in_tray() -> bool:
     """Whether to draw the battery % on the tray icon (setting, default True).
 
@@ -234,6 +244,10 @@ class QSystrayApp(QBaseDesktopApp):
             lambda: self._master_osd_enabled,
             parent=self,
         )
+        # The tooltip shows the ChatMix balance too (like GG's device tile):
+        # the watcher already reads the mix on every change, reuse it.
+        self._chatmix_levels: dict | None = None
+        self._chatmix_watcher.volumes_changed.connect(self._on_mix_levels)
         self._chatmix_watcher.start()
         if self._chatmix_osd_enabled or self._master_osd_enabled:
             enable_gnome_extension_once()
@@ -349,14 +363,34 @@ class QSystrayApp(QBaseDesktopApp):
         if _show_battery_in_tray():
             pct = self._extract_battery_percent(status)
 
+        self._last_tooltip_args = (status, pct)
         try:
             self.tray_icon.setIcon(QIcon(get_tray_pixmap(pct, color=color)))
-            self.tray_icon.setToolTip(self._tooltip_text(status, pct))
+            self.tray_icon.setToolTip(self._tooltip_text(status, pct, self._mix_line()))
         except Exception as e:
             self.logger.debug('Could not update the tray icon: %s', e)
 
+    @Slot(object)
+    def _on_mix_levels(self, levels) -> None:
+        if levels is None:
+            return
+        self._chatmix_levels = levels
+        args = getattr(self, '_last_tooltip_args', None)
+        if args is not None:
+            try:
+                self.tray_icon.setToolTip(self._tooltip_text(*args, self._mix_line()))
+            except Exception as e:  # noqa: BLE001
+                self.logger.debug('Could not update the tray tooltip: %s', e)
+
+    def _mix_line(self) -> str | None:
+        levels = getattr(self, '_chatmix_levels', None)
+        if not levels:
+            return None
+        from arctis_sound_manager.pactl import summarize_mix
+        return chatmix_tooltip_line(summarize_mix(levels, list(self._chatmix_channels)))
+
     @staticmethod
-    def _tooltip_text(status: dict, pct: int | None) -> str:
+    def _tooltip_text(status: dict, pct: int | None, mix_line: str | None = None) -> str:
         """"Arctis — 95%", or each earbud instead where the headset reports
         them (the combined level is just their minimum), plus the case:
         "Arctis — L 95% · R 100% · Case 42%"."""
@@ -369,6 +403,8 @@ class QSystrayApp(QBaseDesktopApp):
         case = case_percent(status) if _show_battery_in_tray() else None
         if case is not None:
             text += f' · {I18n.translate("ui", "headset_tile_case_battery_charge")} {case}%'
+        if mix_line:
+            text += '\n' + mix_line
         return text
 
     @staticmethod
