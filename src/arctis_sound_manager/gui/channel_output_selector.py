@@ -114,7 +114,7 @@ class ChannelOutputSelector(QWidget):
 
     def _available(self) -> list[tuple[str, str]]:
         try:
-            from arctis_sound_manager.gui import shared_pulse
+            from arctis_sound_manager import shared_pulse
             return channel_output_options(shared_pulse.sink_list())
         except Exception as exc:
             logger.debug("could not list outputs: %s", exc)

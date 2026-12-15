@@ -184,7 +184,8 @@ def chat_mix_summary(pulse=None, channels: list[str] | None = None) -> dict:
     try:
         if pulse is None:
             import pulsectl
-            with pulsectl.Pulse('asm-chatmix-summary') as p:
+            from arctis_sound_manager import shared_pulse
+            with shared_pulse.connection() as p:
                 levels = mix_stream_levels(p)
         else:
             levels = mix_stream_levels(pulse)

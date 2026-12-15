@@ -285,6 +285,9 @@ class _FakePulse:
     def __exit__(self, *a):
         type(self).closed += 1
 
+    def server_info(self):
+        return None
+
     def client_list(self):
         return self.clients
 
@@ -310,7 +313,10 @@ def test_client_fallback_finds_silent_game(monkeypatch):
         {4: {"SteamAppId": "252950"}})
     g = gp.detect_current_game()
     assert (g.key, g.title, g.pid) == ("steam:252950", "Rocket League", 4)
-    assert _FakePulse.closed == 1
+    # The poll borrows the shared connection and leaves it open (#469).
+    assert _FakePulse.closed == 0
+    gp.detect_current_game()
+    assert _FakePulse.closed == 0
 
 
 def test_client_fallback_launcher_env_without_runtime_hint(monkeypatch):

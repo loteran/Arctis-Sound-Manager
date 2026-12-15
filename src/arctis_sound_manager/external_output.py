@@ -394,7 +394,8 @@ def ensure_max_channels(destinations, data: list | None = None,
         return False
     try:
         import pulsectl
-        with pulsectl.Pulse("asm-ext-profile") as pulse:
+        from arctis_sound_manager import shared_pulse
+        with shared_pulse.connection() as pulse:
             changed = widen_card_profiles(pulse, destinations, data)
     except Exception as exc:  # noqa: BLE001 — never end a watchdog tick
         log.debug("external profile check failed: %r", exc)
@@ -416,7 +417,8 @@ def _follow_sink_rename(old_names, timeout_s: float = 6.0) -> None:
     while time.monotonic() < deadline:
         time.sleep(0.5)
         try:
-            with pulsectl.Pulse("asm-ext-profile-wait") as pulse:
+            from arctis_sound_manager import shared_pulse
+            with shared_pulse.connection() as pulse:
                 if not old & {s.name for s in pulse.sink_list()}:
                     break
         except Exception:  # noqa: BLE001

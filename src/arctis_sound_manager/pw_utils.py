@@ -2493,7 +2493,8 @@ def reclaim_misrouted_streams() -> tuple[int, list[str]]:
     moved = 0
     names: list[str] = []
     try:
-        with pulsectl.Pulse("asm-reclaim") as pulse:
+        from arctis_sound_manager import shared_pulse
+        with shared_pulse.connection() as pulse:
             sinks = pulse.sink_list()
             sink_inputs = pulse.sink_input_list()
 

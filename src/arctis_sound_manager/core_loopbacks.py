@@ -520,9 +520,11 @@ class LoopbacksMixin:
             return False
         try:
             import pulsectl
-            # Its own short connection: this runs from the D-Bus thread and the
-            # watchdog's executor, and a pulsectl connection is not thread-safe.
-            with pulsectl.Pulse('asm-output-balance') as pulse:
+            # Runs from the D-Bus thread and the watchdog's executor: the shared
+            # connection is held under a lock, and reused rather than reopened
+            # on every watchdog tick (#469).
+            from arctis_sound_manager import shared_pulse
+            with shared_pulse.connection() as pulse:
                 return output_balance.apply(pulse, sinks,
                                             output_balance.levels(self.general_settings),
                                             current)

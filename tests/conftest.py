@@ -259,6 +259,6 @@ def _fresh_shared_pulse():
     that fakes pulsectl must not get the previous test's fake back."""
     import sys
     yield
-    module = sys.modules.get("arctis_sound_manager.gui.shared_pulse")
+    module = sys.modules.get("arctis_sound_manager.shared_pulse")
     if module is not None:
-        module._pulse = None
+        module._pulse = module._owner = None

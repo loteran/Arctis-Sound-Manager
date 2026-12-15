@@ -130,7 +130,7 @@ class OutputSelector(QWidget):
         (issue #139) — and it is also the device the fallback needs to reach.
         """
         try:
-            from arctis_sound_manager.gui import shared_pulse
+            from arctis_sound_manager import shared_pulse
             from arctis_sound_manager.pw_utils import (
                 is_external_output_sink, sink_label, unstable_nicks)
         except ImportError:
@@ -196,7 +196,7 @@ class OutputSelector(QWidget):
             return None
 
         try:
-            from arctis_sound_manager.gui import shared_pulse
+            from arctis_sound_manager import shared_pulse
             for sink in shared_pulse.sink_list():
                 if nick in (sink.name, sink.proplist.get("node.nick", "")):
                     return sink.name

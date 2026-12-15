@@ -463,7 +463,8 @@ def detect_game_process(strict: bool = True) -> tuple[str, int | None] | None:
         return name.removesuffix(".exe").strip()
 
     try:
-        with pulsectl.Pulse("asm-clip-detect") as pulse:
+        from arctis_sound_manager import shared_pulse
+        with shared_pulse.connection() as pulse:
 
             def pid_of(si) -> int | None:
                 # Some streams carry no process id of their own — Black Myth:

@@ -489,7 +489,8 @@ def _resolve_external_output(target_override: str | None = None) -> tuple[str, i
     try:
         import pulsectl
         from arctis_sound_manager.external_output import pick_external_sink
-        with pulsectl.Pulse("asm-ext-output") as p:
+        from arctis_sound_manager import shared_pulse
+        with shared_pulse.connection() as p:
             # Match node.name OR node.nick: the setting stores a nick (that is
             # the id the D-Bus options list hands out), while callers that
             # already resolved a sink pass a node.name — possibly one made

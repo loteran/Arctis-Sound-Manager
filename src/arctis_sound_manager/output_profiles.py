@@ -159,7 +159,8 @@ def current_output() -> tuple[str, str] | None:
     """One-shot version for the GUI and the CLI."""
     try:
         import pulsectl
-        with pulsectl.Pulse("asm-output-profile") as pulse:
+        from arctis_sound_manager import shared_pulse
+        with shared_pulse.connection() as pulse:
             return active_output(pulse)
     except Exception:  # noqa: BLE001
         return None

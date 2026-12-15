@@ -221,7 +221,8 @@ def _detect_game_client() -> tuple[str, int] | None:
         return None
     from arctis_sound_manager import clip_capture as cc
     try:
-        with pulsectl.Pulse("asm-game-preset-clients") as pulse:
+        from arctis_sound_manager import shared_pulse
+        with shared_pulse.connection() as pulse:
             for client in pulse.client_list():
                 props = getattr(client, "proplist", None) or {}
                 try:
