@@ -17,6 +17,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
     QHBoxLayout,
     QLabel,
     QLayout,
@@ -2056,6 +2057,7 @@ class HomePage(QWidget):
             chatmix_channels_layout.addWidget(cb)
 
         chatmix_column_layout.addWidget(chatmix_channels_row)
+        chatmix_column_layout.addWidget(self._build_ducking_row())
 
         chatmix_bar_outer_layout.addWidget(chatmix_column, stretch=2)
         chatmix_bar_outer_layout.addStretch(1)
@@ -3703,6 +3705,74 @@ class HomePage(QWidget):
         except Exception:  # noqa: BLE001
             logger.debug("could not notify the daemon about chatmix_channels", exc_info=True)
         self._refresh_chatmix_bar_label(set(updated))
+
+    # Automatic ducking depths offered (dB): light, medium, strong.
+    _DUCKING_AMOUNTS = (6, 12, 20)
+
+    def _build_ducking_row(self) -> QWidget:
+        """"Lower the others when Chat speaks" (ducking.py), off by default."""
+        row = QWidget()
+        row.setStyleSheet("background: transparent;")
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        lay.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+
+        enabled, amount = False, 12
+        try:
+            from arctis_sound_manager.settings import GeneralSettings
+            gs = GeneralSettings.read_from_file()
+            enabled, amount = bool(gs.ducking_enabled), int(gs.ducking_amount_db)
+        except Exception:  # noqa: BLE001 — defaults on a broken file
+            pass
+
+        self._ducking_cb = QCheckBox(I18n.translate("ui", "ducking_toggle"))
+        self._ducking_cb.setToolTip(I18n.translate("ui", "ducking_tooltip"))
+        self._ducking_cb.setStyleSheet(
+            f"color: {_theme.c('TEXT_SECONDARY')}; font-size: 9pt; background: transparent;"
+        )
+        self._ducking_cb.setChecked(enabled)
+        lay.addWidget(self._ducking_cb)
+
+        self._ducking_amount = QComboBox()
+        self._ducking_amount.setToolTip(I18n.translate("ui", "ducking_amount_tooltip"))
+        for key, db in zip(("ducking_light", "ducking_medium", "ducking_strong"),
+                           self._DUCKING_AMOUNTS):
+            self._ducking_amount.addItem(f"{I18n.translate('ui', key)} (−{db} dB)", db)
+        nearest = min(range(len(self._DUCKING_AMOUNTS)),
+                      key=lambda i: abs(self._DUCKING_AMOUNTS[i] - amount))
+        self._ducking_amount.setCurrentIndex(nearest)
+        self._ducking_amount.setEnabled(enabled)
+        lay.addWidget(self._ducking_amount)
+
+        self._ducking_cb.toggled.connect(self._on_ducking_toggled)
+        self._ducking_amount.currentIndexChanged.connect(self._on_ducking_amount_changed)
+        return row
+
+    def _save_ducking(self, name: str, value) -> None:
+        """Same dual write as the ChatMix checkboxes: the file now, and the
+        running daemon (whose ducking thread reads its own copy) over D-Bus."""
+        try:
+            from arctis_sound_manager.settings import GeneralSettings
+            gs = GeneralSettings.read_from_file()
+            setattr(gs, name, value)
+            gs.write_to_file()
+        except Exception:  # noqa: BLE001
+            logger.warning("could not persist %s", name, exc_info=True)
+        try:
+            from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper
+            DbusWrapper.change_setting(name, value)
+        except Exception:  # noqa: BLE001
+            logger.debug("could not notify the daemon about %s", name, exc_info=True)
+
+    def _on_ducking_toggled(self, enabled: bool) -> None:
+        self._ducking_amount.setEnabled(enabled)
+        self._save_ducking("ducking_enabled", bool(enabled))
+
+    def _on_ducking_amount_changed(self, _index: int) -> None:
+        db = self._ducking_amount.currentData()
+        if db is not None:
+            self._save_ducking("ducking_amount_db", int(db))
 
     def _refresh_chatmix_bar_label(self, channels: set) -> None:
         """Keep the bar's left-hand label and fill colour in step with the

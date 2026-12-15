@@ -702,6 +702,28 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
             gs.write_to_file()
             return True
 
+        # Automatic ducking: read by the ducking thread on its next check, so
+        # writing the setting is all there is to do.
+        if setting == 'ducking_enabled':
+            if not isinstance(value, bool):
+                self.logger.error('SetSetting ducking_enabled: expected bool, got %r', value)
+                return False
+            gs = self.core_engine.general_settings
+            gs.ducking_enabled = value
+            gs.write_to_file()
+            return True
+        if setting == 'ducking_amount_db':
+            from arctis_sound_manager.ducking import AMOUNT_RANGE
+            if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                    or not AMOUNT_RANGE[0] <= value <= AMOUNT_RANGE[1]:
+                self.logger.error('SetSetting ducking_amount_db: expected %d-%d, got %r',
+                                  *AMOUNT_RANGE, value)
+                return False
+            gs = self.core_engine.general_settings
+            gs.ducking_amount_db = int(value)
+            gs.write_to_file()
+            return True
+
         general_settings_keys = self.core_engine.general_settings.to_dict().keys()
         if setting in general_settings_keys:
             gs = self.core_engine.general_settings

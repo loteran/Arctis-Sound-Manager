@@ -503,6 +503,11 @@ class GeneralSettings(JsonSerializable):
     # every write path fall back to ["game"] rather than drive nothing.
     chatmix_channels: list[str] = ['game']
 
+    # Automatic ducking (ducking.py): lower Game, Media and Aux by
+    # ducking_amount_db while someone speaks on Chat. Off by default.
+    ducking_enabled: bool = False
+    ducking_amount_db: int = 12
+
     # #180: minutes of whole-graph inactivity (idle_detect.IdleTracker) before
     # ASM voluntarily cuts the last hop into the headset's own physical output
     # so it can suspend and the hardware auto-off timer can engage — see

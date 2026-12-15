@@ -269,6 +269,15 @@ async def main_async():
     dbus_awake_loop = asyncio.create_task(DbusAwake.get_instance().start(core_engine), name='dbus-awake')
     watchdog_loop = asyncio.create_task(core_engine._loopback_watchdog(), name='loopback-watchdog')
 
+    # Automatic ducking (off unless the user turns it on): its own thread, its
+    # own Pulse connection; it reads the live settings on every check.
+    ducking_stop = None
+    try:
+        from arctis_sound_manager.ducking import start_thread as start_ducking
+        ducking_stop = start_ducking(lambda: core_engine.general_settings)
+    except Exception as e:  # noqa: BLE001 — the daemon must not depend on it
+        logger.warning(f'Automatic ducking unavailable: {e!r}')
+
     # Wire SIGINT/SIGTERM into the asyncio loop so the handler can both flip
     # the stop flags AND cancel the long-lived tasks. Plain signal.signal()
     # only fires the python handler between asyncio await points, which is
@@ -278,6 +287,8 @@ async def main_async():
 
     def _shutdown(sig_name: str) -> None:
         logger.info(f'Received {sig_name} — shutting down.')
+        if ducking_stop is not None:
+            ducking_stop.set()        # the dip is undone on the way out
         try:
             core_engine.stop()
         except Exception as e:

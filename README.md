@@ -121,6 +121,7 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 - **Mic card** — the volume of what your apps record, which microphone feeds it, and which apps are recording
 - **Master card** — the headset's own output; on a base station or GameDAC, a gauge shows where its volume wheel sits
 - **Software ChatMix bar** — balances Chat against the channels you include, follows the headset's ChatMix dial, and fades like Sonar
+- **Automatic ducking** (off by default) — while someone speaks on Chat, Game, Media and Aux go down (light, medium or strong) and come back when they stop; your ChatMix level is kept as it is
 - **Apps as icons** — every card shows the apps playing through it; drag an icon onto another card, or click it, to move the app. Choices persist across restarts
 - **Per-card output and EQ preset** — each card shows the device it plays on and lets you change it, plus a picker for that channel's favourite EQ presets
 - **Show only the cards you use** — hide any card from the *Channels* menu; the channel keeps working. Profiles remember which cards are shown

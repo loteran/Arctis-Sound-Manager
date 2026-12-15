@@ -91,8 +91,11 @@ def volume_to_mix(volume: float) -> int:
 def mix_stream_levels(pulse) -> dict[str, int | None]:
     """Current ChatMix level (0-100) of each channel, None where the channel's
     loopback isn't running."""
+    from arctis_sound_manager.ducking import factor_for
     return {
-        ch: (volume_to_mix(sis[0].volume.value_flat) if sis else None)
+        # The ducking dip rides on these streams too: divide it out, so the
+        # dial, the bar and the OSD see the user's mix, not the dip.
+        ch: (volume_to_mix(sis[0].volume.value_flat / factor_for(ch)) if sis else None)
         for ch, sis in _mix_streams(pulse).items()
     }
 
@@ -105,15 +108,17 @@ def apply_mix_to_streams(pulse, channels_pct: int, chat_pct: int, channels: list
     Only streams not already at their level are written: a no-op write still
     fires a server volume event.
     """
+    from arctis_sound_manager.ducking import factor_for
     levels = {'chat': chat_pct}
     for ch in ('game', 'media', 'aux'):
         levels[ch] = channels_pct if ch in channels else 100
     for ch, sis in _mix_streams(pulse).items():
         pct = max(0, min(100, levels[ch]))
+        factor = factor_for(ch)       # automatic ducking's dip, 1.0 when none
         for si in sis:
             try:
-                if volume_to_mix(si.volume.value_flat) != pct:
-                    pulse.volume_set_all_chans(si, mix_to_volume(pct))
+                if volume_to_mix(si.volume.value_flat / factor) != pct:
+                    pulse.volume_set_all_chans(si, mix_to_volume(pct) * factor)
             except Exception as exc:  # noqa: BLE001 — the stream went away mid-write
                 logging.getLogger('PulseAudioManager').debug(
                     "mix write to %s failed: %r", MIX_STREAM_NAMES[ch], exc)

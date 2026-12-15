@@ -519,6 +519,11 @@ class ChatMixWatcher(QObject):
         previous, self._last_position = self._last_position, position
         if previous is None or position == previous or not self._is_enabled():
             return
+        # Ducking rescaling the mix streams is not someone turning the dial;
+        # a rounding point of difference while it moves must not pop the OSD.
+        from arctis_sound_manager.ducking import recently_moved
+        if recently_moved():
+            return
         if self._can_show():
             self._get_osd().show_position(position, channels)
 
