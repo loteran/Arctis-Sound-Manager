@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.20] - 16 December 2026
+
+### Added
+- **Arctis Nova 5: choose the audio source**, the 2.4 GHz dongle alone or Bluetooth too, and see which one the headset's QuickSwitch button picked. On the dongle, Bluetooth media stops; on Bluetooth, it plays alongside the dongle and the dongle's microphone goes silent. During a Bluetooth call the microphone always goes to Bluetooth. ASM never switches the source back on its own. Contributed by @BrBrRoman (#465, #472).
+- **Behaviour check (off by default).** `asm-cli watch on` makes ASM count what it starts and opens while you use it, and flag anything unusual: a program launched in a loop, connections that pile up, a log that floods. `asm-cli watch status` and bug reports show the result.
+- **Ubuntu releases the PPA no longer serves are detected.** When your Ubuntu version has reached end of life and the PPA stopped publishing for it, the update check says so and offers to upgrade Ubuntu or install the `.deb` from the release page, instead of silently staying on an old ASM.
+- **On Linux 7.3+, ASM shares the kernel driver's status polls** on the Arctis 1 Xbox, Arctis 7 (2018/2019) and Arctis 9 instead of sending the same request alongside it.
+
+### Changed
+- **ASM is quieter at rest.** It keeps one live copy of the PipeWire graph instead of running `pw-dump` dozens of times a minute, only asks systemd about the audio services when the graph shows a problem, keeps its D-Bus and PulseAudio connections open instead of opening a new one every few seconds, and only reads PipeWire's xrun counters while something plays. At rest it no longer starts any short-lived process (#469).
+- **OpenRC is recognised.** ASM still cannot start or stop services there, but it no longer mistakes that for a crash (#320).
+
+### Fixed
+- **Media (or another channel) silent after upgrading from a version older than 1.2.24.** An equalizer config written by those versions was kept forever when no saved curve existed, and it loads with no output in current PipeWire. ASM now rebuilds it in the current format from the curve it contains (a backup is kept), or as a flat EQ if the curve cannot be read.
+- **The output pickers no longer open and close a PulseAudio connection every 5 seconds**, which flooded Discord and other clients with events. Diagnosed by @Boosh1 (#469).
+- **Under OpenRC, ASM no longer turns the micro EQ off for nothing.** It could not start filter-chain, took that for a crash loop and entered safe mode (#320).
+- **No-headset mode applies a new output or input device at once**, instead of after a daemon restart.
+- **Aux switched on while the headset is away now appears** when the headset comes back.
+- **No more "spatial EQ hop still unlinked" every 30 seconds** in simple EQ mode or no-headset mode.
+- **"Show findings" (behaviour check) reaches the daemon.** It always said the daemon did not answer, and bug reports sent from the window lacked the daemon's counters. Bursts (several links cut at once when the headset goes idle) and the xrun check while an app plays are no longer reported as activity at rest, and findings older than 24 hours are no longer shown.
+
 ## [1.7.19] - 15 December 2026
 
 ### Added
