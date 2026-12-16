@@ -26,7 +26,7 @@ from ..observe.proc import ProcTracker
 from ..observe.resources import ResourceObserver
 from ..observe.rules import judge_s1, judge_s2, judge_s3
 from ..observe.target import LogSource, Target
-from . import units, versions
+from . import report_seed, units, versions
 from ..explore import plan as planmod
 from ..explore.runner import Explorer
 from .provision import Bench, provision
@@ -190,6 +190,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                     help="which init system the bench impersonates (default systemd)")
     ap.add_argument("--steamos-dsp", action="store_true",
                     help="SteamOS-like WirePlumber hide-parent rule on a stand-in ALSA node (#325)")
+    ap.add_argument("--from-report", default=None, metavar="FILE",
+                    help="seed the bench HOME with the settings, filter-chain fragments and "
+                         "saved routing found in an ASM bug report (markdown)")
+    ap.add_argument("--from-dir", default=None, metavar="DIR",
+                    help="seed the bench HOME with a directory laid out like a HOME "
+                         "(.config/arctis_manager/..., .config/pipewire/...)")
     ap.add_argument("--self-test", action="store_true",
                     help="inject a fault (stop ASM, unlink Game) and expect G1 and G6 to fire")
     return ap.parse_args(argv)
@@ -220,7 +226,15 @@ def main(argv: list[str]) -> int:
 
 
 def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
-    provision(b, args.gui)
+    seed = None
+    if args.from_report and args.from_dir:
+        raise BenchError("--from-report and --from-dir are exclusive")
+    if args.from_report:
+        text = Path(args.from_report).read_text(errors="replace")
+        seed = report_seed.parse_report(text, f"report:{os.environ.get('ORACLE_SEED_NAME') or Path(args.from_report).name}")
+    elif args.from_dir:
+        seed = report_seed.load_dir(Path(args.from_dir))
+    seed_meta = provision(b, args.gui, seed)
     env = b.env()
     os.environ.update(env)
     log(f"bench home {b.home}")
@@ -314,7 +328,9 @@ def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
     explore_info: list[str] = []
     run_end = end
     self_test_ok = None
-    if args.explore or args.replay or args.self_test:
+    # A seeded run always gets the baseline G1/G6 check: a user's old files are
+    # judged by what they do to the graph and the sound, not only by churn.
+    if args.explore or args.replay or args.self_test or seed is not None:
         if args.self_test:
             seed, actions = None, [{"idx": 0, "kind": "fault_unlink", "params": {"channel": "game"}}]
         elif args.replay:
@@ -369,6 +385,11 @@ def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
             else f"NO (still active after {settle_s:.0f}s, judged anyway)",
             "file observer": files.method, "init": args.init}
     meta.update(running)
+    if seed_meta is not None:
+        meta["seeded_from"] = seed_meta
+        log(f"seeded from {seed_meta['source']}: {len(seed_meta['files written'])} file(s), "
+            f"{len(seed_meta['keys dropped'])} key(s) dropped, {len(seed_meta['targets rewritten'])} "
+            f"target(s) rewritten, {len(seed_meta['sections skipped'])} section(s) skipped")
     if args.steamos_dsp:
         meta["steamos-dsp"] = "hide-parent rule on " + versions.STEAMOS_HIDDEN_NODE
         meta["steamos-dsp churn"] = STEAMOS_NOTES.get("churn", "")

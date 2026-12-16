@@ -105,7 +105,7 @@ oracle/run.sh [--duration SECONDS=120] [--scenario idle|streams] [--gui]
               [--explore N] [--seed N] [--replay JSON] [--action-settle S]
               [--self-test]
               [--wireplumber X.Y.Z] [--pipewire X.Y.Z] [--init systemd|dinit|openrc]
-              [--steamos-dsp]
+              [--steamos-dsp] [--from-report FILE | --from-dir DIR]
 ```
 
 * `--scenario streams` keeps two fake apps playing silence the whole run: a
@@ -118,6 +118,50 @@ oracle/run.sh [--duration SECONDS=120] [--scenario idle|streams] [--gui]
   shell command inside the bench after settling).
 * Exit code: `0` no untracked violation, `1` violations, `2` the bench could not
   start (or an isolation check failed).
+
+## Reproducing a user's files (`--from-report`, `--from-dir`)
+
+A clean bench cannot show a bug that comes from a user's old or odd files (the
+16/12 report: a pre-1.2.24 `sonar-media-eq.conf` kept forever and silencing
+Media). Seed the bench's **private** HOME with what the user's bug report
+contains, before ASM starts:
+
+```
+oracle/run.sh --scenario streams --duration 60 --from-report "message (2).txt" --json out.json
+oracle/run.sh --from-dir ~/some-home-like-dir          # .config/arctis_manager/..., .config/pipewire/...
+```
+
+What `--from-report` restores (the markdown `bug_reporter.py` writes; anything
+else is ignored):
+
+| Report section | Written under the bench HOME |
+|---|---|
+| `ASM settings (redacted)` (JSON) | `general_settings.yaml`, merged **under** the bench defaults |
+| `ASM filter-chain configs` (`### name.conf`) | `.config/pipewire/filter-chain.conf.d/name.conf` (`*.bak` skipped) |
+| `Saved app routing` | `.config/arctis_manager/routing_overrides.json` (a head cut by the report is recovered entry by entry) |
+| `User device YAML overrides` | nothing: the report lists names and sizes only (noted as skipped) |
+
+Rewrites, so the bench keeps no link to hardware it does not have: settings
+that name the user's devices (`preferred_device`, `generic_*`,
+`external_output_device`, `redirect_audio_on_disconnect_*`, non-auto
+`micro_*_source`) and `<redacted>` values are dropped; `alsa_output.*` /
+`alsa_input.*` / `bluez_*` targets in confs and routing become `bench_headset`
+(SteelSeries) / `bench_hdmi` / `bench_mic`; the user's `/home/<name>` becomes
+the bench HOME (HRIR path of the convolvers). Sonar EQ fragments imply Sonar
+mode, so `.eq_mode` is set to `sonar` (listed under `inferred`). A truncated or
+unparseable section is skipped and listed, never fatal.
+
+The run always includes the G1/G6/G7 baseline check (as `--explore 0`), and the
+JSON `meta.seeded_from` lists the files written, keys dropped, targets
+rewritten, inferred files and sections skipped. The report is copied into the
+bench; the real HOME stays read-only. `--from-dir` copies a directory laid out
+like a HOME the same way (same rewrites).
+
+Contributors: attach nothing personal to an issue; to add a regression, trim the
+user's report into `tests/fixtures/` (see `bug_report_trimmed.md`), replace the
+user name, host name, city and serials, and test the parser in
+`tests/test_oracle_report_seed.py`. Seeded filter-chain confs with convolvers
+make the bench slow to start (the graph dump waits up to 60 s).
 
 Prerequisites: see "Running the bench (contributors)" above. `inotifywait` is
 used when present (otherwise an mtime scan); the D-Bus observer needs
@@ -195,6 +239,13 @@ Sonar mode is on or a preset was applied** (no per-preset gain model yet). A
 channel muted or at volume 0 is expected silent. If the tone stream was moved
 off its channel by the router, the channel is not judged for that pass and the
 move is noted.
+
+**G7 (EQ chains keep their ports).** After each check: an
+`effect_output.sonar-<x>-eq` whose `effect_input` is fed must have as many
+output ports as the input has playback ports (`no-ports`, `partial-ports`), and
+a generated `sonar-{game,chat,media}-eq.conf` must carry `ASM-CONF-VERSION`
+(`outdated-conf`: ASM kept a pre-1.2.24 file). Only a seeded bench
+(`--from-report`) normally has such a file.
 
 **Reading a finding.** Each G finding carries `reproduce: seed=S action #K after:
 ...`, and the JSON has the full action list up to K (`reproducer.actions`) plus

@@ -12,7 +12,7 @@ import sys
 import re
 from pathlib import Path
 
-from . import units, versions
+from . import report_seed, units, versions
 
 SINKS_CONF = """\
 context.objects = [
@@ -146,7 +146,9 @@ def write_unit_table(bench: Bench, gui: bool) -> dict:
     return table
 
 
-def provision(bench: Bench, gui: bool) -> None:
+def provision(bench: Bench, gui: bool, seed=None) -> dict | None:
+    """Write the bench HOME. *seed* (a report_seed.SeedPlan) adds the files of a
+    user's report; returns its meta for the run report."""
     for d in (bench.home, bench.logs, bench.config / "pipewire/pipewire.conf.d",
               bench.config / "arctis_manager/settings",
               bench.home / ".local/state", bench.home / ".local/share",
@@ -159,8 +161,10 @@ def provision(bench: Bench, gui: bool) -> None:
         wpd = bench.config / "wireplumber/wireplumber.conf.d"
         wpd.mkdir(parents=True, exist_ok=True)
         (wpd / "99-bench-steamos-dsp.conf").write_text(versions.STEAMOS_DSP_CONF)
-    lines = [f"{k}: {str(v).lower() if isinstance(v, bool) else v}"
-             for k, v in SETTINGS.items()]
+    settings = dict(SETTINGS)
+    if seed is not None:
+        settings = report_seed.apply(seed, bench.home, SETTINGS)
+    lines = [f"{k}: {_yaml_value(v)}" for k, v in settings.items()]
     (bench.config / "arctis_manager/settings/general_settings.yaml").write_text(
         "\n".join(lines) + "\n")
     write_hrir(bench)
@@ -170,6 +174,17 @@ def provision(bench: Bench, gui: bool) -> None:
         units.provision_dinit(bench.home, table)
     elif bench.init == "openrc":
         units.provision_openrc(bench.home)
+    return seed.meta() if seed is not None else None
+
+
+def _yaml_value(v) -> str:
+    """Flow-style YAML for one value (JSON is YAML); plain scalars stay plain."""
+    import json
+    if isinstance(v, bool):
+        return str(v).lower()
+    if isinstance(v, str) and re.fullmatch(r"[A-Za-z_][\w.-]*", v) and v not in ("null", "true", "false", "yes", "no"):
+        return v
+    return json.dumps(v, ensure_ascii=False)
 
 
 def write_hrir(bench: Bench) -> None:

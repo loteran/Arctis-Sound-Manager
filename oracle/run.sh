@@ -6,6 +6,7 @@
 #                 [--explore N] [--seed N] [--replay JSON] [--action-settle S]
 #                 [--self-test] [--wireplumber X.Y.Z] [--pipewire X.Y.Z]
 #                 [--init systemd|dinit|openrc] [--steamos-dsp]
+#                 [--from-report BUGREPORT.md | --from-dir HOME_LIKE_DIR]
 #
 # Exit code: 0 no untracked violation, 1 violations, 2 the bench failed to start.
 #
@@ -110,6 +111,12 @@ while [ "$n" -gt 0 ]; do
     case "$a" in
         --keep) KEEP=1 ;;
         --json) a=$1; shift; n=$((n - 1)); JSON_OUT=$a; set -- "$@" --json /mnt/result.json; continue ;;
+        --from-report) a=$1; shift; n=$((n - 1)); cp "$a" "$ROOT/seed-report" || exit 2
+                  ORACLE_SEED_NAME=$(basename "$a"); export ORACLE_SEED_NAME
+                  set -- "$@" --from-report /mnt/seed-report; continue ;;
+        --from-dir) a=$1; shift; n=$((n - 1)); [ -d "$a" ] || { echo "oracle: --from-dir: $a is not a directory" >&2; exit 2; }
+                  cp -a "$a" "$ROOT/seed-dir" || exit 2
+                  set -- "$@" --from-dir /mnt/seed-dir; continue ;;
         --replay) a=$1; shift; n=$((n - 1)); cp "$a" "$ROOT/replay.json" || exit 2
                   set -- "$@" --replay /mnt/replay.json; continue ;;
     esac
