@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+# Bench stand-in, see oracle/bench/units.py (dinit / OpenRC section).
+import os
+import sys
+
+_repo = os.environ.get("ORACLE_REPO") or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, _repo)
+from oracle.bench import units  # noqa: E402
+
+PROG = os.path.basename(sys.argv[0])
+ARGS = sys.argv[1:]
+try:
+    if PROG == "dinitctl":
+        units.log_event(units.canonical_dinit(ARGS), tool=PROG, raw=ARGS)
+    else:
+        units.log_event(units.canonical_openrc(PROG, ARGS), tool=PROG, raw=ARGS)
+except Exception:  # the log must never break the call
+    pass
+if PROG == "dinitctl":
+    sys.exit(units.run_dinitctl(ARGS))
+sys.exit(units.run_openrc(PROG, ARGS))

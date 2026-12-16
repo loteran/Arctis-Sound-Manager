@@ -7,17 +7,104 @@ rest.
 
 | Rule | Violation |
 |---|---|
-| S1 at rest nothing churns | a PipeWire/Pulse client, node, link or port created and destroyed; a process spawned by an ASM process; a file rewritten under the bench HOME; a service restarted; a stream moved or a default changed |
+| S1 at rest nothing churns | a PipeWire/Pulse client, node, link or port created and destroyed; a process spawned by an ASM process; a file rewritten under the bench HOME; a service restarted; a stream moved or a default changed; a session-bus connection opened/closed by a process (D-Bus connection churn) |
 | S2 bounded resources | per ASM process: fds, threads or RSS growing over the window; mean CPU above the budget (default 2 % of a core) |
 | S3 no log flood | a normalised log line repeated more than 6 times a minute; any Python traceback |
 
 It reports. It never fixes anything and never edits `src/`.
+
+## Running the bench (contributors)
+
+The bench runs **the code of your clone** (`src/`), not an installed ASM, in a
+disposable PipeWire/WirePlumber/D-Bus of its own. It never touches your session:
+no sudo, no `systemctl` on real units, no `pactl`/`pw-*` against your PipeWire,
+your real home is mounted read-only inside it (details under "Why it cannot
+touch your session").
+
+**Prerequisites**
+
+* A clone of the repo with a `.venv` holding the dependencies (the bench runs
+  `.venv/bin/python`; `dbus-next` is needed by the D-Bus observer, PySide6 only
+  for `--gui`):
+  `python -m venv .venv && .venv/bin/pip install -e '.[dev]'`
+* Linux with **unprivileged user namespaces** (`unshare -r true` must work) and
+  `unshare`/`mount` from util-linux.
+* The audio stack: `pipewire`, `wireplumber`, `pipewire-pulse`, `pw-dump`,
+  `pw-cli`, `pw-link`, `pactl`, `pacat`, `parec`, `dbus-run-session`
+  (Debian/Ubuntu: `pipewire pipewire-pulse wireplumber pipewire-bin pulseaudio-utils dbus-daemon`).
+  `inotifywait` (inotify-tools) is optional.
+* `meson`, `ninja`, a C compiler and the build dependencies of PipeWire/WirePlumber
+  (glib, lua, alsa, ...) **only** for `--wireplumber` / `--pipewire`: those
+  build the requested version from the sources in `~/upstream-src` into
+  `~/.cache/asm-oracle/builds/` (no root, nothing installed system-wide).
+
+`oracle/run.sh` checks all of this first and exits **2** with the missing
+tools, or with the fix for the switch that blocks user namespaces: on Ubuntu
+23.10+/24.04 AppArmor (`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`),
+on Debian/older kernels `kernel.unprivileged_userns_clone=1`, otherwise
+`user.max_user_namespaces`. Only the switch that is actually set is printed,
+with how to make it permanent and a one-line security note.
+
+**Commands**
+
+```
+oracle/run.sh --duration 40                                  # idle: rest window of 40 s
+oracle/run.sh --duration 40 --scenario streams               # + a "Firefox" and a Steam game playing
+oracle/run.sh --duration 40 --gui                            # + asm-gui --systray (offscreen)
+oracle/run.sh --duration 30 --explore 15 --seed 1 --json run.json   # random user-like actions, G1/G6
+oracle/run.sh --replay run.json                              # the same actions again
+oracle/run.sh --self-test --duration 5                       # do the detectors still fire?
+oracle/run.sh --duration 40 --wireplumber 0.5.14             # another WirePlumber
+oracle/run.sh --duration 40 --pipewire 1.0.5                 # another PipeWire (+ matching WirePlumber)
+oracle/run.sh --duration 40 --init dinit                     # the bench impersonates dinit (or openrc)
+```
+
+**Reading the result.** The report groups findings by rule (S1 churn, S2
+resources, S3 log flood, and G1/G6 with `--explore`), each with a count, a rate
+and raw examples; the INFO sections say whether each unit was still running.
+The `meta` header records what actually ran (versions, init, what ASM detected).
+`--json` writes the same as data. `--keep` keeps the bench directory (every
+unit log, the `systemctl`/`dinitctl`/`rc-service` call log).
+
+**Exit codes.** `0` no untracked violation, `1` at least one untracked
+violation (a finding listed in `known.yaml` is "tracked" and does not count),
+`2` the bench could not start (missing prerequisite, no user namespaces, a
+failed isolation check, a requested version that is not what runs).
+
+**Several versions and inits.**
+
+* `--wireplumber X.Y.Z` / `--pipewire X.Y.Z` run that version in the namespace
+  only (`PATH`, `LD_LIBRARY_PATH`, `SPA_PLUGIN_DIR`, `PIPEWIRE_MODULE_DIR`,
+  `WIREPLUMBER_*_DIR`); ASM's own `pw-dump`/`pw-cli`/`pactl` calls use the same
+  version's tools. `oracle/builds/build.sh <component> <version> [<pipewire-dir>]`
+  builds one (idempotent, prints the prefix). With only `--pipewire`, the
+  WirePlumber of that era is built against it: 0.5.14 for 1.x, 0.4.5 for 0.3.x.
+  The versions actually running are queried inside the bench and printed in the
+  report meta; the run aborts (exit 2) if they differ from the request.
+  ASM reads the WirePlumber version from the name of `/usr/lib/libwireplumber-0.N.so.0.*`
+  (for #325); inside the bench `/usr/lib` is overlaid so that name matches the
+  requested version.
+* `--steamos-dsp` adds a hidden stand-in ALSA node and a SteamOS-style
+  `node.software-dsp` `hide-parent` rule for it, churns that node a few times
+  after ASM started, then runs as usual (WirePlumber 0.5.x only).
+* `--init systemd|dinit|openrc` (default systemd): pid 1 of the bench gets that
+  init's name in `/proc/1/comm`, only that init's fake front end is on `PATH`
+  (`systemctl`, `dinitctl`, or `rc-service`/`rc-update`/`rc-status`; the host's
+  `systemctl` is hidden), all backed by the same units layer and logged to
+  `logs/systemctl-calls.jsonl`. On dinit the bench home gets the service
+  directory `asm-setup` would create (`~/.config/dinit.d`, `boot.d/` links).
+  ASM has no OpenRC support (#320): under `--init openrc` it detects no init
+  manager and its service calls are skipped, which is what the bench shows.
 
 ## Running it
 
 ```
 oracle/run.sh [--duration SECONDS=120] [--scenario idle|streams] [--gui]
               [--keep] [--json PATH]
+              [--explore N] [--seed N] [--replay JSON] [--action-settle S]
+              [--self-test]
+              [--wireplumber X.Y.Z] [--pipewire X.Y.Z] [--init systemd|dinit|openrc]
+              [--steamos-dsp]
 ```
 
 * `--scenario streams` keeps two fake apps playing silence the whole run: a
@@ -31,9 +118,90 @@ oracle/run.sh [--duration SECONDS=120] [--scenario idle|streams] [--gui]
 * Exit code: `0` no untracked violation, `1` violations, `2` the bench could not
   start (or an isolation check failed).
 
-Needs `unshare` (user namespaces), `pipewire`, `wireplumber`, `pipewire-pulse`,
-`pw-dump`, `pactl`, `dbus-run-session` and the repo `.venv`. `inotifywait` and
-`dbus-monitor` are used when present (otherwise an mtime scan / no D-Bus info).
+Prerequisites: see "Running the bench (contributors)" above. `inotifywait` is
+used when present (otherwise an mtime scan); the D-Bus observer needs
+`dbus_next` from the venv.
+
+## The explorer (rules G1 and G6)
+
+`--explore N` runs, after the rest window, N random user-like actions and judges
+**G1** (graph integrity) and **G6** (real sound) after each one. The rest window
+is the only one S1 judges (actions legitimately cause activity); S2 and S3 cover
+the whole run. Exit code unchanged: 1 on an untracked violation.
+
+```
+oracle/run.sh --duration 30 --explore 15 --seed 1 --json /path/run.json
+oracle/run.sh --replay /path/run.json                  # same actions again
+oracle/run.sh --self-test --duration 5                 # the detectors themselves
+```
+
+* `--seed N`: the action list is a pure function of the seed (default random,
+  always printed). A shorter run of the same seed is a prefix of a longer one.
+* `--replay JSON`: reruns the exact action list of a previous `--json` file (its
+  `explore.actions`) or of a bare list; `--explore N` with it keeps the first N.
+* `--action-settle S` (default 4): seconds without graph change that end an
+  action's settling; `--action-settle-max S` (default 30) is the longest wait.
+* `--self-test`: freezes ASM (SIGSTOP), destroys the Game channel's links, and expects both
+  `G1 no-path` and `G6 silence` on `game` (exit 0 if both fire, 1 otherwise).
+
+**Actions** (each goes through ASM's own surface where one exists):
+
+| Action | How |
+|---|---|
+| `volume` / `mute` | `asm-cli volume <channel> <pct>\|mute\|unmute` |
+| `aux`, `streamer`, `generic_output` | D-Bus `SetSetting` |
+| `eq_mode` Sonar / Custom | the GUI toggle's sequence: `ensure_sonar_eq_configs`, `.eq_mode`, `service_control.restart('filter-chain')`, D-Bus `RecreateLoopbacksGameMedia` |
+| `spatial` on / off / auto | `sonar_spatial_audio*.json` + D-Bus `ApplySpatialAudio` (Sonar mode only) |
+| `preset` | `asm-cli preset <channel> <name>` (Sonar mode only; the name is picked from the channel's catalogue) |
+| `channel_output` (headset / bench_hdmi) | `channel_output_devices.json` + D-Bus `ApplyChannelOutputs`, as the GUI does |
+| `app_start` / `app_stop` | a labelled fake app (game with Steam env, Firefox, Discord, Spotify) playing silence; where it ends up is recorded in the report, not judged (R rules come later) |
+| `route` | `asm-cli route <app> <channel>` |
+| `restart` filter-chain / wireplumber / pipewire-pulse | `systemctl --user restart` through the bench shim |
+| `repair` | `asm-cli repair` (D-Bus `RepairAudio`) |
+| `device_unplug` / `device_replug` | destroy / re-create the `bench_headset` or `bench_hdmi` null sink with the same name |
+
+TODO (not feasible or meaningful in the bench yet): ChatMix and dial (no USB),
+per-output profile (needs saved profiles), output balance and ducking (need an
+expected-gain model for G6), restarting PipeWire itself (it kills the observers'
+connection), GUI-driven actions.
+
+**G1 model.** `Arctis_<Ch>` (Game, Chat, Media, and Aux only when `aux_enabled`)
+is a `pw-loopback` pair: the sink and `Arctis_<Ch>_sink_out`, joined *inside*
+the module (same `node.link-group`, no PipeWire link); filter-chains
+(`effect_input.X` -> `effect_output.X`) work the same. The check builds a
+node-level graph from the links not in state `error` plus these in-module
+crossings, and requires a path from every enabled channel's sink to the
+channel's device: `channel_output_devices.json[channel]` if that node exists,
+else the headset sink. It does not assume which stages sit between (plain
+loopback in Custom mode; EQ, optional spatial chain in Sonar mode). Violations:
+`duplicate-node` (an ASM-owned name more than once), `missing-sink`,
+`unexpected-node` (Aux present while disabled), `dangling-link` (a link or an
+ASM node's `target.object` pointing at a node or port that is gone),
+`no-path`, `wrong-device` (also reaches a device that is not its own). A device
+that is absent (unplugged) skips the path check: ASM waits for it. A violation
+must survive a second look 7 s later (about one watchdog period) to be reported.
+
+**G6 method.** For each enabled channel: a 1 kHz sine, 1 s, -20 dBFS peak, is
+played into the channel's sink (`pacat`, unique client name) while the monitor
+of its device is recorded (`parec`). The level is taken over the loud blocks
+only. Violations: `silence` (below -60 dBFS on a channel that should be audible),
+`clipping` (peak >= -0.1 dBFS), `level` (further than the tolerance from the
+expectation). Expectation = level measured at the baseline (before the first
+action, neutral settings) moved by the channel sink's own volume as read from
+the live node (`volume` x mean `channelVolumes`: PipeWire's cubic mapping is
+therefore not modelled, it is read). Tolerance +-3 dB; **+-12 dB in v1 whenever
+Sonar mode is on or a preset was applied** (no per-preset gain model yet). A
+channel muted or at volume 0 is expected silent. If the tone stream was moved
+off its channel by the router, the channel is not judged for that pass and the
+move is noted.
+
+**Reading a finding.** Each G finding carries `reproduce: seed=S action #K after:
+...`, and the JSON has the full action list up to K (`reproducer.actions`) plus
+every action with its result, settle time and measurements (`explore.log`). To
+replay: `oracle/run.sh --replay run.json` (the file is the whole run; use
+`--explore K+1` to stop at the failing action). The bench is not bit-for-bit
+deterministic (timings), so a replay confirms rather than guarantees. An ASM
+process that dies during the run is reported as `Y3 process died`.
 
 ## Why it cannot touch your session
 
@@ -77,8 +245,13 @@ starts or stops something lives in `oracle/bench/`.
 * **logs** (`logs.py`): tails each unit log (a `journalctl --user -f` source
   exists for a real session); lines are normalised (timestamps, ids, hex,
   digits) and counted in the busiest 60 s window.
-* **D-Bus** (`dbus.py`): `dbus-monitor --session`; message counts per sender and
-  member, INFO only.
+* **D-Bus** (`dbus.py`): in-process monitor (dbus_next, `BecomeMonitor`).
+  Message counts per sender and member stay INFO. `NameOwnerChanged` of a unique
+  name (`:1.N`) is a connection opened/closed: the process is read at that
+  instant over a persistent connection (`GetConnectionUnixProcessID`) and the
+  event (`dbus`, `connection opened`/`closed`, key = first call or requested
+  name) is judged by S1 inside the rest window. A connection gone before it can
+  be read is `unattributed`. The bench's own connections are excluded.
 
 Startup is never judged: after the units start, the bench waits until nothing
 new happened for 15 s (no node/link/port/device change, no service call, no
@@ -114,6 +287,8 @@ It ships empty on purpose: every finding of the first runs is a real one.
 * Writer attribution of file changes is not available with inotify (the report
   gives the path and count only).
 * The bench has no hardware: nothing here checks USB behaviour (rules D*).
+* G6 in v1 has no gain model for EQ, presets or spatial audio (wide tolerance);
+  it catches silence, clipping and gross level errors, not a 3 dB EQ slip.
 * `asm-gui` refuses to start without `DISPLAY` or `WAYLAND_DISPLAY` even with
   `QT_QPA_PLATFORM=offscreen`, so the bench sets a dummy `DISPLAY`. There is no
   StatusNotifierWatcher in the bench, so the tray itself is not exercised.

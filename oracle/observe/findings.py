@@ -19,6 +19,8 @@ class Finding:
     tracked: bool = False
     reason: str = ""
     issue: str = ""
+    # explorer findings: seed, action index, the actions that led there
+    reproducer: dict | None = None
 
     @property
     def subject(self) -> str:
@@ -66,6 +68,9 @@ _RULE_TITLES = {
     "S1": "S1  at rest nothing churns",
     "S2": "S2  bounded resources",
     "S3": "S3  no log flood",
+    "G1": "G1  graph integrity (explorer)",
+    "G6": "G6  real sound (explorer)",
+    "Y3": "Y3  no crash under hostile timings (explorer)",
 }
 
 
@@ -79,7 +84,8 @@ def build_report(findings: list[Finding], meta: dict | None = None,
         lines.append("")
     bad = untracked(findings)
     lines.append(f"{len(bad)} untracked violation(s), {len(findings) - len(bad)} tracked")
-    for rule in ("S1", "S2", "S3"):
+    extra = [r for r in ("G1", "G6", "Y3") if meta.get("explore") or any(f.rule == r for f in findings)]
+    for rule in ("S1", "S2", "S3", *extra):
         group = [f for f in findings if f.rule == rule]
         lines += ["", "=" * 72, _RULE_TITLES[rule] + f"  ({len(group)})", "=" * 72]
         if not group:
@@ -94,6 +100,10 @@ def build_report(findings: list[Finding], meta: dict | None = None,
                 lines.append(f"    {tag}{f.kind}: {f.key}  x{f.count}{rate}")
                 for ex in f.examples[:2]:
                     lines.append(f"        e.g. {ex}")
+                if f.reproducer:
+                    r = f.reproducer
+                    lines.append(f"        reproduce: seed={r.get('seed')} action #{r.get('action_index')}"
+                                 f" after: {' ; '.join(r.get('preceding') or ['(no action: baseline)'])}")
                 if f.tracked:
                     issue = f" ({f.issue})" if f.issue else ""
                     lines.append(f"        known: {f.reason}{issue}")
@@ -103,6 +113,9 @@ def build_report(findings: list[Finding], meta: dict | None = None,
     return "\n".join(lines) + "\n"
 
 
-def to_json(findings: list[Finding], meta: dict | None = None, info: dict | None = None) -> str:
-    return json.dumps({"meta": meta or {}, "findings": [asdict(f) for f in findings],
-                       "info": info or {}}, indent=1)
+def to_json(findings: list[Finding], meta: dict | None = None, info: dict | None = None,
+            explore: dict | None = None) -> str:
+    data = {"meta": meta or {}, "findings": [asdict(f) for f in findings], "info": info or {}}
+    if explore is not None:
+        data["explore"] = explore
+    return json.dumps(data, indent=1)

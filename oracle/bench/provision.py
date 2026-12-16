@@ -12,7 +12,7 @@ import sys
 import re
 from pathlib import Path
 
-from . import units
+from . import units, versions
 
 SINKS_CONF = """\
 context.objects = [
@@ -41,9 +41,13 @@ SETTINGS = {
 class Bench:
     """Paths and environment of one bench run."""
 
-    def __init__(self, root: Path, repo: Path):
+    def __init__(self, root: Path, repo: Path, init: str = "systemd", steamos: bool = False):
         self.root = root
         self.repo = repo
+        self.init = init
+        self.steamos = steamos
+        self.pw_prefix = os.environ.get("ORACLE_PW_PREFIX") or None
+        self.wp_prefix = os.environ.get("ORACLE_WP_PREFIX") or None
         self.home = root / "home"
         self.logs = root / "logs"
         self.bin = root / "bin"
@@ -72,6 +76,7 @@ class Bench:
             "ORACLE_ROLE": "bench",
             "LANG": "C.UTF-8",
         })
+        base = versions.stack_env(base, self.pw_prefix, self.wp_prefix, str(self.config))
         for var in ("DISPLAY", "WAYLAND_DISPLAY", "SUDO_USER"):
             base.pop(var, None)
         return base
@@ -95,11 +100,23 @@ def write_wrappers(bench: Bench) -> None:
             f"#!{py}\nimport sys\nfrom {module} import {func}\n"
             f"sys.exit({func}())\n")
         path.chmod(0o755)
-    shim = bench.bin / "systemctl"
-    src = bench.repo / "oracle/bench/bin/systemctl"
-    if shim.is_symlink() or shim.exists():
-        shim.unlink()
-    shim.symlink_to(src)
+    for name in INIT_TOOLS[bench.init]:
+        shim = bench.bin / name
+        src = bench.repo / "oracle/bench/bin" / name
+        if shim.is_symlink() or shim.exists():
+            shim.unlink()
+        shim.symlink_to(src)
+
+
+#: The init front ends the bench provides, per ``--init``. Everything else from
+#: the other inits is absent from the bench PATH (run.sh also hides the host's
+#: /usr/bin/systemctl when the init is not systemd).
+INIT_TOOLS = {
+    "systemd": ("systemctl",),
+    "dinit": ("dinitctl",),
+    "openrc": ("rc-service", "rc-update", "rc-status"),
+}
+INIT_COMM = {"systemd": "systemd", "dinit": "dinit", "openrc": "openrc-init"}
 
 
 def write_unit_table(bench: Bench, gui: bool) -> dict:
@@ -136,13 +153,23 @@ def provision(bench: Bench, gui: bool) -> None:
               bench.home / ".cache", bench.runtime):
         d.mkdir(parents=True, exist_ok=True)
     (bench.config / "pipewire/pipewire.conf.d/bench-sinks.conf").write_text(SINKS_CONF)
+    if bench.steamos:
+        (bench.config / "pipewire/pipewire.conf.d/bench-hidden.conf").write_text(
+            versions.STEAMOS_SINK_CONF)
+        wpd = bench.config / "wireplumber/wireplumber.conf.d"
+        wpd.mkdir(parents=True, exist_ok=True)
+        (wpd / "99-bench-steamos-dsp.conf").write_text(versions.STEAMOS_DSP_CONF)
     lines = [f"{k}: {str(v).lower() if isinstance(v, bool) else v}"
              for k, v in SETTINGS.items()]
     (bench.config / "arctis_manager/settings/general_settings.yaml").write_text(
         "\n".join(lines) + "\n")
     write_hrir(bench)
     write_wrappers(bench)
-    write_unit_table(bench, gui)
+    table = write_unit_table(bench, gui)
+    if bench.init == "dinit":
+        units.provision_dinit(bench.home, table)
+    elif bench.init == "openrc":
+        units.provision_openrc(bench.home)
 
 
 def write_hrir(bench: Bench) -> None:

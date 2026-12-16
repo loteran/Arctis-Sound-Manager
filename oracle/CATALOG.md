@@ -28,12 +28,12 @@ state, and the action sequence that led there (shrunk by the explorer).
 
 | Id | Rule | Check | Bench | From |
 |---|---|---|---|---|
-| G1 | Each enabled channel has exactly one complete chain to its target device (virtual sink → EQ → optional spatial → device), and every ASM node exists exactly once. | Build the expected graph from the settings; compare node set (by name, count) and link set with `pw-dump`. | B | 1.2.7 duplicated Arctis_* · 1.4.19 silent channel · 1.7.11 Media silent · #129 #100 #14 #28 #23 · 1.2.33 · 1.1.69 · 1.1.80 Output after profile switch |
+| G1 | Each enabled channel has exactly one complete chain to its target device (virtual sink → EQ → optional spatial → device), and every ASM node exists exactly once. | **Implemented** (`oracle/explore/g1.py`, after each explorer action): a path from every enabled channel's sink to its device through links + in-module crossings; duplicate/missing/unexpected ASM nodes; dangling links and loopback targets; chain also reaching a foreign device. Model in README. | B | 1.2.7 duplicated Arctis_* · 1.4.19 silent channel · 1.7.11 Media silent · #129 #100 #14 #28 #23 · 1.2.33 · 1.1.69 · 1.1.80 Output after profile switch |
 | G2 | A disabled feature has no active node: Spatial Off, Aux off, flat EQ load nothing that processes audio. | Expected graph has no convolver/EQ nodes for disabled features; `pw-top` shows none running. | B | #470 #460 |
 | G3 | Links ASM owns stay as ASM made them: not stolen by WirePlumber, another device or another app. | After each step and at rest, owned links match the expected graph. | B | 1.1.91 loopbacks stolen · #242 Chat mono · #127 mic EQ stolen · 1.2.24 Chat EQ lost target · #185 |
 | G4 | The microphone chain reads the chosen real microphone (never a monitor, never the headset's own output) and passes through the mic EQ when it is on. | Follow the capture chain from the ASM mic source back to its device. | B | #80 #318 #206 · 1.2.20 mic fed by headset output · 1.1.67 mic bypassed EQ · 1.1.31 |
 | G5 | A missing or failing component is handled once, not in a loop: no recreate/relink/restart cycles. | Count recreate/relink/restart events per minute (see S1). | B | 1.1.91 endless "target absent" · 1.1.89 relink loop · #74 recreate storm · #84 recreate every 5 s · #233 restart storm · #88 crash loop |
-| G6 | Sound reaches the device at the expected level: no extra attenuation, no doubled gain, no clipping from ASM's own processing. | Play a reference tone into each channel; measure the level at the device monitor against the expected gain. | B | #268 double attenuation · #76 near-inaudible · 1.4.29 volume twice as far · 1.2.5 surround oversaturating · 1.4.24 Boost no effect |
+| G6 | Sound reaches the device at the expected level: no extra attenuation, no doubled gain, no clipping from ASM's own processing. | **Implemented** (`oracle/explore/g6.py`, after each explorer action): a -20 dBFS 1 kHz tone into each channel, level at the device monitor vs the baseline moved by the channel's volume; silence / clipping / level. Tolerance ±3 dB, ±12 dB with Sonar mode or a preset (v1: no gain model for EQ/spatial). | B | #268 double attenuation · #76 near-inaudible · 1.4.29 volume twice as far · 1.2.5 surround oversaturating · 1.4.24 Boost no effect |
 
 ## P — User intent and persistence
 
@@ -57,7 +57,7 @@ state, and the action sequence that led there (shrunk by the explorer).
 
 | Id | Rule | Check | Bench | From |
 |---|---|---|---|---|
-| S1 | At rest nothing churns: no audio client created and destroyed, no link or loopback recreated, no file rewritten, no service restarted, no stream re-moved, no list item duplicated per tick. | Leave the bench idle (window closed / open on each page / headset off); any change in clients, links, files, services, moves = violation. | B/U | #469 #84 #74 #233 #349 (move re-sent every 5 s) · 1.4.9 app listed once per tick · #182 scanning after window closed · 1.4.5 Clips polling |
+| S1 | At rest nothing churns: no audio client created and destroyed, no link or loopback recreated, no file rewritten, no service restarted, no stream re-moved, no list item duplicated per tick, no session-bus connection opened and closed per tick (a long-lived connection reused is fine). | Leave the bench idle (window closed / open on each page / headset off); any change in clients, links, files, services, moves, D-Bus connections (NameOwnerChanged of a unique name, attributed to its process at that instant) = violation. | B/U | #469 #84 #74 #233 #349 (move re-sent every 5 s) · 1.4.9 app listed once per tick · #182 scanning after window closed · 1.4.5 Clips polling |
 | S2 | Resources stay bounded: idle CPU under budget, file descriptors, threads and memory do not grow. | Sample `/proc` of every ASM process over the idle run. | B | #369 #460 #336 · 1.1.90 pyudev thread leak |
 | S3 | The log does not flood: no line repeated more than N times a minute, no traceback swallowed silently. | Parse the journal of the run. | B | #74 #100 #85 · 1.4.13 · 1.1.78 |
 
@@ -132,6 +132,9 @@ Packaging, installers, CI and distribution delivery (about a fifth of the
 CHANGELOG): already guarded by `check-packaging-drift`, `check-deps-drift`,
 the packaging-auditor and the release delivery check. Pure hardware firmware
 quirks with no observable software state (crackles, a DAC fault) stay out.
+D-Bus message volume over one persistent connection is INFO only; only
+connection churn is judged (the #469 class). A connection that closes before its
+process can be read is reported as `unattributed` with its first call as key.
 
 ## Keeping the catalog current
 

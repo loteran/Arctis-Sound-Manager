@@ -27,6 +27,9 @@ for d in /dev/bus/usb /sys/bus/usb/devices /sys/class/hidraw /dev/snd /run/dbus;
     if [ -e "$d" ] && [ -n "$(ls -A "$d" 2>/dev/null)" ]; then die "$d is not empty"; fi
 done
 [ "$(ls /proc | grep -c '^[0-9]')" -lt 50 ] || die "too many processes visible: /proc is not ours"
+if [ -n "${ORACLE_INIT_COMM:-}" ]; then
+    [ "$(cat /proc/1/comm)" = "$ORACLE_INIT_COMM" ] || die "/proc/1/comm is $(cat /proc/1/comm), expected $ORACLE_INIT_COMM"
+fi
 unset DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY DISPLAY
 
 export ORACLE_REPO=$REPO ORACLE_ROOT=/mnt TMPDIR=/tmp

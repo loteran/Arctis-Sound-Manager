@@ -26,12 +26,15 @@ from ..observe.proc import ProcTracker
 from ..observe.resources import ResourceObserver
 from ..observe.rules import judge_s1, judge_s2, judge_s3
 from ..observe.target import LogSource, Target
-from . import units
+from . import units, versions
+from ..explore import plan as planmod
+from ..explore.runner import Explorer
 from .provision import Bench, provision
 from .scenario import start_streams
 from .services import ServiceObserver
 
 STRUCTURAL = ("Node", "Link", "Port", "Device")
+ASM_UNITS = ("arctis-manager", "arctis-video-router", "arctis-stream-guard", "app-ArctisManager")
 
 
 class BenchError(Exception):
@@ -106,6 +109,58 @@ def start_stack(b: Bench) -> None:
     time.sleep(1.0)
 
 
+STEAMOS_NOTES: dict = {}
+
+
+def asm_view() -> dict:
+    """What ASM's own detection says about this bench (same code, same /proc,
+    same PATH as its daemons): the init system and the WirePlumber version."""
+    out = {}
+    try:
+        from arctis_sound_manager.init_system import detect_init
+        out["ASM detect_init()"] = detect_init()
+    except Exception as exc:  # noqa: BLE001
+        out["ASM detect_init()"] = f"error: {exc!r}"
+    try:
+        from arctis_sound_manager.pw_utils import wireplumber_version
+        v = wireplumber_version()
+        out["ASM reads WirePlumber"] = ".".join(map(str, v)) if v else "unknown"
+    except Exception as exc:  # noqa: BLE001
+        out["ASM reads WirePlumber"] = f"error: {exc!r}"
+    return out
+
+
+def check_versions(args, running: dict) -> None:
+    """Refuse to go on if the requested version is not what runs."""
+    for want, key in ((args.pipewire, "pipewire server"), (args.wireplumber, "wireplumber binary")):
+        if want and running.get(key) != want:
+            raise BenchError(f"asked for {want} but the bench runs {running.get(key)!r} ({key})")
+
+
+def steamos_churn(env: dict, b: Bench, cycles: int = 6) -> None:
+    """Make the hidden ALSA stand-in come and go, as device churn does on a
+    SteamOS box (suspend, headset replug, profile switch): WirePlumber <= 0.5.17
+    keeps every id it ever hid."""
+    node = versions.STEAMOS_HIDDEN_NODE
+    spec = ("{ factory.name=support.null-audio-sink node.name=%s media.class=Audio/Sink "
+            "audio.position=[FL FR] object.linger=true }" % node)
+    done = 0
+    for _ in range(cycles):
+        dump = run_tool(["pw-dump"], env)
+        import json as _json
+        ids = [o["id"] for o in _json.loads(dump or "[]")
+               if o.get("info", {}).get("props", {}).get("node.name") == node
+               and o.get("type", "").endswith("Interface:Node")]
+        for i in ids:
+            run_tool(["pw-cli", "destroy", str(i)], env)
+        time.sleep(1.0)
+        run_tool(["pw-cli", "create-node", "adapter", spec], env)
+        time.sleep(1.0)
+        done += 1
+    STEAMOS_NOTES["churn"] = f"{done} destroy/create cycles of {node} after ASM started"
+    log(STEAMOS_NOTES["churn"])
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     ap = argparse.ArgumentParser(prog="oracle/run.sh", description=__doc__)
     ap.add_argument("--duration", type=float, default=120.0, help="rest window, seconds")
@@ -118,6 +173,25 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--exec", dest="exec_cmd", default=None,
                     help="debug aid: run this shell command in the bench after settling")
     ap.add_argument("--known", default=None, help="baseline file (default oracle/known.yaml)")
+    ap.add_argument("--explore", type=int, default=0, metavar="N",
+                    help="after the rest window, run N random user-like actions and judge G1/G6")
+    ap.add_argument("--seed", type=int, default=None, help="explorer seed (default: random, printed)")
+    ap.add_argument("--replay", default=None, metavar="JSON",
+                    help="rerun the action list of a previous run (its --json file)")
+    ap.add_argument("--action-settle", type=float, default=4.0, metavar="S",
+                    help="seconds without graph change that end an action's settling (default 4)")
+    ap.add_argument("--action-settle-max", type=float, default=30.0, metavar="S",
+                    help="longest wait for one action to settle (default 30)")
+    ap.add_argument("--wireplumber", default=None, metavar="X.Y.Z",
+                    help="run WirePlumber X.Y.Z from oracle/builds (built on demand by run.sh)")
+    ap.add_argument("--pipewire", default=None, metavar="X.Y.Z",
+                    help="run PipeWire X.Y.Z from oracle/builds (built on demand by run.sh)")
+    ap.add_argument("--init", choices=("systemd", "dinit", "openrc"), default="systemd",
+                    help="which init system the bench impersonates (default systemd)")
+    ap.add_argument("--steamos-dsp", action="store_true",
+                    help="SteamOS-like WirePlumber hide-parent rule on a stand-in ALSA node (#325)")
+    ap.add_argument("--self-test", action="store_true",
+                    help="inject a fault (stop ASM, unlink Game) and expect G1 and G6 to fire")
     return ap.parse_args(argv)
 
 
@@ -129,7 +203,7 @@ def main(argv: list[str]) -> int:
         return 2
     repo = Path(os.environ["ORACLE_REPO"])
     root = Path(os.environ["ORACLE_ROOT"])   # bind-mounted by run.sh
-    b = Bench(root, repo)
+    b = Bench(root, repo, init=args.init, steamos=args.steamos_dsp)
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     observers: list = []
     apps: list[subprocess.Popen] = []
@@ -152,6 +226,13 @@ def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
     log(f"bench home {b.home}")
     start_stack(b)
     preflight(b, env)
+    running = versions.running_versions(env, lambda u: units.pid_of(u, b.sdir))
+    for k, v in running.items():
+        log(f"{k}: {v}")
+    check_versions(args, running)
+    running.update(asm_view())
+    for k in ("ASM detect_init()", "ASM reads WirePlumber"):
+        log(f"{k}: {running[k]}")
 
     store = EventStore()
     logs = LogStore()
@@ -170,7 +251,7 @@ def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
     resources.start()
     logobs = LogObserver(target, logs)
     logobs.start()
-    dbus = DbusObserver(target)
+    dbus = DbusObserver(target, store, procs.role_of)
     dbus.start()
     services = ServiceObserver(b.sdir / "events.jsonl", store)
     services.start()
@@ -185,6 +266,8 @@ def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
     for name in order:
         units.start_unit(name, b.sdir)
         time.sleep(1.0)
+    if args.steamos_dsp:
+        steamos_churn(env, b)
     if args.scenario == "streams":
         apps += start_streams(env, str(b.logs))
         target.ignore_pids.update(p.pid for p in apps)
@@ -216,6 +299,7 @@ def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
     while time.time() - start < args.duration:
         time.sleep(min(1.0, args.duration - (time.time() - start)))
     end = time.time()
+    dbus.drain()
     services.poll()
     alive_after = {u: units.pid_of(u, b.sdir) is not None for u in alive_before}
     try:   # process table at the end of the window, for post-mortems with --keep
@@ -224,24 +308,79 @@ def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
     except (OSError, subprocess.TimeoutExpired):
         pass
 
+    # --- explore ---------------------------------------------------------------------------
+    explore_data = None
+    explore_findings: list[Finding] = []
+    explore_info: list[str] = []
+    run_end = end
+    self_test_ok = None
+    if args.explore or args.replay or args.self_test:
+        if args.self_test:
+            seed, actions = None, [{"idx": 0, "kind": "fault_unlink", "params": {"channel": "game"}}]
+        elif args.replay:
+            seed, actions = planmod.load_replay(args.replay)
+            if args.explore:
+                actions = actions[:args.explore]
+        else:
+            seed = args.seed if args.seed is not None else int.from_bytes(os.urandom(3), "big")
+            actions = planmod.plan(seed, args.explore)
+        log(f"explorer: seed {seed}, {len(actions)} action(s)")
+        explorer = Explorer(b, env, quiet.update, target.ignore_pids, units, seed=seed,
+                            quiet_s=args.action_settle, settle_max=args.action_settle_max,
+                            say=log, asm_units=tuple(u for u in alive_before if u in ASM_UNITS))
+        observers.append(type("ExplorerCleanup", (), {"stop": lambda self_: explorer.cleanup()})())
+        res = explorer.explore(actions, self_test=args.self_test)
+        explore_findings = res.findings
+        if not args.self_test:
+            run_end = time.time()
+        explore_data = {"seed": seed, "actions": actions, "log": res.log}
+        explore_info = [f"seed {seed}, {len(actions)} action(s); replay: --replay <this json>"]
+        for e in res.log:
+            n = len(e.get("g1", [])) + len(e.get("g6", []))
+            explore_info.append(f"#{e['idx']:<3} {e['kind']:<15} {str(e.get('params') or ''):<44} "
+                                f"settled={e.get('settled', '-')!s:<5} "
+                                f"{e.get('settle_s', 0):>5}s  {'VIOLATIONS: ' + str(n) if n else 'ok'}")
+            for app_id, st in (e.get("apps") or {}).items():
+                if st["sink"] != st["expected"]:
+                    explore_info.append(f"      app {app_id} ({st['kind']}) is on {st['sink']}, "
+                                        f"expected {st['expected']} (recorded, not judged)")
+        if args.self_test:
+            keys = {(f.rule, f.kind, f.key) for f in res.findings}
+            self_test_ok = ("G1", "no-path", "game") in keys and ("G6", "silence", "game") in keys
+            explore_info.append("SELF-TEST " + ("OK: G1 no-path and G6 silence fired on game"
+                                                 if self_test_ok else
+                                                 f"FAILED: expected G1 no-path + G6 silence on game, got {sorted(keys)}"))
+
     # --- judge ---------------------------------------------------------------------------
     duration = end - start
     findings: list[Finding] = []
     findings += judge_s1(store.window(start, end), duration, target)
-    findings += judge_s2(resources.window_series(start, end), duration)
-    findings += judge_s3(logs.window(start, end), duration)
+    findings += judge_s2(resources.window_series(start, run_end), run_end - start)
+    findings += judge_s3(logs.window(start, run_end), run_end - start)
+    findings += explore_findings
     known = Path(args.known) if args.known else repo / "oracle/known.yaml"
     apply_baseline(findings, load_baseline(known))
 
     info = build_info(dbus, dbus_before, procs, files, alive_before, alive_after, b)
+    if explore_info:
+        info["explorer actions"] = explore_info
     meta = {"scenario": args.scenario, "gui": args.gui, "rest window": f"{duration:.0f}s",
             "settled": f"after {settle_s:.0f}s" if settled
             else f"NO (still active after {settle_s:.0f}s, judged anyway)",
-            "file observer": files.method}
+            "file observer": files.method, "init": args.init}
+    meta.update(running)
+    if args.steamos_dsp:
+        meta["steamos-dsp"] = "hide-parent rule on " + versions.STEAMOS_HIDDEN_NODE
+        meta["steamos-dsp churn"] = STEAMOS_NOTES.get("churn", "")
+    if explore_data is not None:
+        meta["explore"] = f"{len(explore_data['actions'])} action(s), seed {explore_data['seed']}" \
+            + (" (S1 judged on the rest window only; S2/S3 over the whole run)" if not args.self_test else " (self-test)")
     print()
     print(build_report(findings, meta, info), end="")
     if args.json:
-        Path(args.json).write_text(to_json(findings, meta, info))
+        Path(args.json).write_text(to_json(findings, meta, info, explore_data))
+    if args.self_test:
+        return 0 if self_test_ok else 1
     return 1 if untracked(findings) else 0
 
 

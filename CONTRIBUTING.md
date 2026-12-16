@@ -31,3 +31,6 @@ All sections and keys must exist in `en.ini` before they can be translated.
 - Target the `develop` branch for all pull requests — `main` is the stable release branch.
 - Follow the existing code style (no linter config yet, just keep it consistent).
 - For new features, open an issue first to discuss the approach.
+- To check how your change behaves at runtime (no churn at rest, no log flood, audio still routed), run
+  the behaviour bench: it runs your clone in a throwaway PipeWire and never touches your session.
+  See [oracle/README.md](oracle/README.md#running-the-bench-contributors).
