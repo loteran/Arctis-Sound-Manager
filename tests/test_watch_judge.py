@@ -31,17 +31,26 @@ def test_user_action_suppresses():
 
 
 def test_asm_repair_and_device_event_suppress_only_within_quiet_window():
-    es = spawns("pactl", [100, 101, 102, 300, 301, 302])
+    es = spawns("pactl", [100, 101, 102, 1000, 1060, 1120])
     es.append(Entry(90, "asm", "repair:filter-chain"))
-    out = judge_s1(es, 400, L, 400)
-    assert len(out) == 1 and out[0]["count"] == 3          # the 300s are not explained
-    es.append(Entry(280, "event", "device-connected"))
-    assert judge_s1(es, 400, L, 400) == []
+    out = judge_s1(es, 1200, L, 1200)
+    assert len(out) == 1 and out[0]["count"] == 3          # the later ones are not explained
+    es += [Entry(t, "event", "device-connected") for t in (990, 1050, 1110)]
+    assert judge_s1(es, 1200, L, 1200) == []
 
 
 def test_marker_after_the_activity_does_not_explain_it():
-    es = spawns("x", [100, 101, 102]) + [Entry(110, "user", "u")]
-    assert len(judge_s1(es, 200, L, 200)) == 1
+    es = spawns("x", [100, 160, 220]) + [Entry(230, "user", "u")]
+    assert len(judge_s1(es, 300, L, 300)) == 1
+
+
+def test_a_single_burst_is_not_a_cadence():
+    """The idle cut unlinks 14 links at once: one event, not a loop."""
+    es = spawns("pw-cli destroy", [500 + i * 0.1 for i in range(14)])
+    assert judge_s1(es, 1400, L, 900) == []
+    # The same key recurring over three different minutes is one.
+    es = spawns("pw-top -b -n", [100, 160, 220])
+    assert len(judge_s1(es, 300, L, 300)) == 1
 
 
 def test_connections_are_judged_like_spawns():

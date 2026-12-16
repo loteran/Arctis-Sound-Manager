@@ -58,6 +58,13 @@ class StatusMixin:
                         previous = {}
                         streak = 0
                         continue
+                    # An app is playing: ASM is not idle, so this pw-top is
+                    # explained, not a spawn-at-rest (behaviour watch, rule S1).
+                    try:
+                        from arctis_sound_manager.watch.counters import note_event
+                        note_event("app-stream-running")
+                    except Exception:  # noqa: BLE001
+                        pass
                     current = await asyncio.get_running_loop().run_in_executor(
                         None, get_xrun_counts, self._XRUN_NODE_FRAGMENTS)
                 except Exception as exc:
@@ -88,18 +95,44 @@ class StatusMixin:
         except asyncio.CancelledError:
             raise
 
-    def _chain_is_running(self) -> bool:
-        """True when one of our chain nodes is in the "running" state.
+    # Our own graph nodes and helper streams: they stay "running" with nothing
+    # playing (ASM's loopbacks keep the chain processing), so they say nothing
+    # about whether audio flows.
+    _OWN_STREAM_PREFIXES = ("effect_", "Arctis_", "ds5_")
 
-        Read from the long-lived graph mirror, so it costs no process (no one-shot
-        pw-dump either). When the mirror cannot say, answer False: no information
-        means no sample.
+    def _chain_is_running(self) -> bool:
+        """True when a real application's playback stream is running.
+
+        A chain node's own state is no clue: ASM's loopbacks keep every EQ and
+        HeSuVi node "running" even in silence, so testing them spawned pw-top
+        every minute at rest on a real session. What can xrun is audio from an
+        app, so look for an application stream (it carries application.* props;
+        ASM's nodes and helpers do not). An app that keeps a silent stream open
+        (Discord) still counts: telling silence from sound would need levels.
+
+        Read from the long-lived graph mirror, so it costs no process. When the
+        mirror cannot say, answer False: no information means no sample.
         """
         try:
             from arctis_sound_manager import pw_graph_mirror
             graph = pw_graph_mirror.get_snapshot()
         except Exception:
             return False
+        for obj in graph or ():
+            if not isinstance(obj, dict) or obj.get("type") != "PipeWire:Interface:Node":
+                continue
+            info = obj.get("info") or {}
+            if info.get("state") != "running":
+                continue
+            props = info.get("props") or {}
+            if not str(props.get("media.class", "")).startswith("Stream/Output/Audio"):
+                continue
+            name = str(props.get("node.name", ""))
+            if name.startswith(self._OWN_STREAM_PREFIXES):
+                continue
+            if props.get("application.name") or props.get("application.process.binary"):
+                return True
+        return False
         for obj in graph or ():
             if not isinstance(obj, dict) or obj.get("type") != "PipeWire:Interface:Node":
                 continue

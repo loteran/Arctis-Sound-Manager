@@ -27,6 +27,7 @@ from .counters import ACTIVITY_KINDS, MARKER_KINDS, Entry
 class Limits:
     quiet_s: float = 30.0          # no marker this long before an event
     s1_min_count: int = 3          # events of one key inside the ring
+    s1_min_minutes: int = 3        # ...spread over this many distinct minutes
     s2_min_span_s: float = 30 * 60
     s2_window_s: float = 60 * 60
     s2_min_samples: int = 6
@@ -44,6 +45,9 @@ def judge_s1(entries: list[Entry], now: float, limits: Limits,
     """Activity that happened with no marker in the quiet_s before it."""
     markers = sorted(e.ts for e in entries if e.kind in MARKER_KINDS)
     counts: dict[tuple[str, str], int] = {}
+    # A single burst (the idle cut unlinking 14 links at once) is one event,
+    # not a cadence: only a key that recurs over several minutes is a loop.
+    minutes: dict[tuple[str, str], set[int]] = {}
     for e in entries:
         if e.kind not in ACTIVITY_KINDS:
             continue
@@ -51,13 +55,14 @@ def judge_s1(entries: list[Entry], now: float, limits: Limits,
         if i < len(markers) and markers[i] <= e.ts:
             continue                      # something explains it
         counts[(e.kind, e.key)] = counts.get((e.kind, e.key), 0) + 1
+        minutes.setdefault((e.kind, e.key), set()).add(int(e.ts // 60))
     if not entries:
         return []
     span = observed_s if observed_s is not None else now - min(e.ts for e in entries)
     span_min = max(span, 60.0) / 60.0
     out = []
     for (kind, key), n in sorted(counts.items(), key=lambda kv: -kv[1]):
-        if n >= limits.s1_min_count:
+        if n >= limits.s1_min_count and len(minutes[(kind, key)]) >= limits.s1_min_minutes:
             out.append({"rule": "S1", "kind": kind, "key": key, "count": n,
                         "per_min": round(n / span_min, 2)})
     return out

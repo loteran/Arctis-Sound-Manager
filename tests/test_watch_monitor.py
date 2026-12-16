@@ -52,7 +52,7 @@ def test_disabled_writes_nothing_and_creates_no_directory(state):
 
 def test_idle_spawns_are_written_once_then_deduped(state):
     m = make()
-    for t in (100, 90, 80, 70):
+    for t in (200, 130, 70, 10):
         counters.record("spawn", "pw-dump", ts=T[0] - t)
     w = m.tick()
     assert len(w) == 1 and w[0]["rule"] == "S1" and w[0]["key"] == "pw-dump"

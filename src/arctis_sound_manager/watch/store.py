@@ -18,6 +18,9 @@ MAX_BYTES = 256 * 1024
 ROLES = ("daemon", "router", "guard")
 CRASH_LOOP_STARTS = 3
 CRASH_LOOP_WINDOW_S = 600
+# A finding older than this is no longer shown (the file keeps it): an old one
+# outlived the fix that removed its cause and read as a current problem.
+SHOW_MAX_AGE_S = 24 * 3600
 
 
 def state_dir() -> Path:
@@ -67,8 +70,10 @@ def crash_loops(records: list[dict], now: float | None = None) -> bool:
     return len(starts) >= CRASH_LOOP_STARTS
 
 
-def summary(roles=ROLES, now: float | None = None, per_role: int = 8) -> dict:
-    """Latest finding per (rule, kind, key) for each role, read from the files."""
+def summary(roles=ROLES, now: float | None = None, per_role: int = 8,
+            max_age_s: float = SHOW_MAX_AGE_S) -> dict:
+    """Latest finding per (rule, kind, key) for each role, read from the files,
+    leaving out those older than max_age_s."""
     now = time.time() if now is None else now
     out: dict = {"roles": {}}
     for role in roles:
@@ -77,7 +82,7 @@ def summary(roles=ROLES, now: float | None = None, per_role: int = 8) -> dict:
             continue
         latest: dict[tuple, dict] = {}
         for r in recs:
-            if r.get("type") == "finding":
+            if r.get("type") == "finding" and now - float(r.get("t", 0) or 0) <= max_age_s:
                 latest[(r.get("rule"), r.get("kind"), r.get("key"))] = r
         findings = sorted(latest.values(), key=lambda r: r.get("t", 0), reverse=True)[:per_role]
         entry = {"findings": findings, "starts": sum(1 for r in recs if r.get("type") == "start")}
