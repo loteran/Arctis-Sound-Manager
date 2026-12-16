@@ -81,6 +81,9 @@ _ALWAYS_PRESENT_BINARIES = {
     "systemd-run",
     # dinit init-system tool (equivalent of systemctl on Artix Linux / dinit)
     "dinitctl",
+    # OpenRC tool: init_system.detect_init() only probes for it with
+    # shutil.which() to report the init (#320); ASM never runs it.
+    "rc-service",
     # always-present POSIX shell utilities
     "sh", "bash",
     # Diagnostic-only callsites: try-wrapped, never on a hot path.
