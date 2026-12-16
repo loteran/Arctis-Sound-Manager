@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.20" date="2026-12-16">
+      <description>
+        <p>Arctis Nova 5: choose the audio source, the 2.4 GHz dongle alone or Bluetooth too, and see which one the headset's QuickSwitch button picked. On the dongle, Bluetooth media stops; on Bluetooth, it plays alongside the dongle and the dongle's microphone goes silent. During a Bluetooth call the microphone always goes to Bluetooth. ASM never switches the source back on its own. Contributed by @BrBrRoman (#465, #472). Behaviour check (off by default). asm-cli watch on makes ASM count what it starts and opens while you use it, and flag anything unusual: a program launched in a loop, connections that pile up, a log that floods. asm-cli watch status and bug reports show the result. Ubuntu releases the PPA no longer serves are detected. When your Ubuntu version has reached end of life and the PPA stopped publishing for it, the update check says so and offers to upgrade Ubuntu or install the .deb from the release page, instead of silently staying on an old ASM.</p>
+      </description>
+    </release>
     <release version="1.7.19" date="2026-12-15">
       <description>
         <p>Automatic ducking. While someone speaks in the Chat channel, Game, Media and Aux are lowered by 6, 12 or 20 dB, then brought back smoothly when the voice stops. Off by default: turn it on under ChatMix on the Home page ("Lower the others when Chat speaks"). The ChatMix balance you set is kept underneath. A profile per audio output. A profile can be tied to an output (the headset, speakers, an HDMI TV): when the sound moves to that output, ASM applies the profile by itself, a few seconds after the switch. Set it from a profile chip's right-click menu; off by default. Output routing is never changed by it, and a running game's preset is kept. The ChatMix balance without opening the window. Hovering the tray icon now shows it next to the battery (e.g. "ChatMix: Game 100% · Chat 60%"), and the KDE Plasma widget shows it too.</p>
@@ -199,11 +204,6 @@
     <release version="1.5.1" date="2026-10-11">
       <description>
         <p>Mic card on the Channels page. A new card on the far left sets the volume of what your apps record, picks which microphone feeds it (same choices as Settings) and shows which apps are recording. (#315). See where each channel plays. Every channel card now shows the name of its output device under its buttons, without opening the picker. (#316). Hide any card. The Channels menu now lists every card (Mic, Master, Game, Chat, Media, Aux, Output), so you can keep only the ones you use. Hiding a card only removes it from the page; the channel keeps working.</p>
-      </description>
-    </release>
-    <release version="1.5.0" date="2026-10-08">
-      <description>
-        <p>Real 7.1 for Game, Media and Aux. These channels now accept 5.1/7.1, so a game set to surround sends its real centre and rear channels instead of a stereo mix. Spatial Audio (HeSuVi) now places those real channels around you; a stereo app still plays exactly as before. Surround passthrough to speakers. A channel sent to a 5.1/7.1 receiver or TV gets its channels as they are, with no headphone rendering. A 5.1 receiver that only has side or rear surrounds gets the other pair folded in instead of losing it. Clean stereo downmix. With Spatial Audio off on a stereo device, surround content is folded into stereo (centre and surrounds at -3 dB) instead of keeping only the front left/right, which used to drop a 7.1 game's dialogue.</p>
       </description>
     </release>
   </releases>
