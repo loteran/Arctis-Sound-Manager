@@ -200,6 +200,7 @@ _Opt-in: off by default, and it installs what it needs when you turn it on._
 | Arctis Pro Wireless _(in testing)_ | Volume limiter, muted-mic LED, screensaver, Bluetooth at power-up, game mute during calls |
 | Arctis 7 and Arctis 1 Wireless families _(in testing)_ | Microphone volume |
 | Arctis GameBuds _(in testing)_ | Audio source (2.4 GHz dongle or Bluetooth), button remapping for 1- and 2-tap gestures |
+| Arctis Nova 5 _(in testing)_ | Audio source: the 2.4 GHz dongle alone, or Bluetooth too (Bluetooth media then plays alongside the dongle and the dongle's microphone goes silent), and which one the QuickSwitch button picked |
 
 #### DAC OLED display
 
