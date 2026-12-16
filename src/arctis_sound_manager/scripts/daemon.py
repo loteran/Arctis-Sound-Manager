@@ -207,6 +207,9 @@ async def main_async():
     configure_logging(default=logging.INFO,
                       fmt='[%(levelname)7s] %(name)20s: %(message)s')
 
+    from arctis_sound_manager import watch
+    watch.start('daemon')
+
     logger = logging.getLogger('Daemon')
     logger.info('-------------------------------')
     logger.info('- Arctis Sound Manager is starting. -')

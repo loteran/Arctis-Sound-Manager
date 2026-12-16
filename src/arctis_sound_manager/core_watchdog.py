@@ -18,10 +18,10 @@ from arctis_sound_manager.settings import GeneralSettings
 
 
 class WatchdogMixin:
-    async def _safe_audio_health_tick(self, ok: bool) -> None:
+    async def _safe_audio_health_tick(self, ok: bool, graph: list | None = None) -> None:
         """Run the audio-health tracking; never let it break the watchdog."""
         try:
-            await self._audio_health_tick(ok)
+            await self._audio_health_tick(ok, graph)
         except Exception:
             self.logger.debug("_audio_health_tick(%s) failed", ok, exc_info=True)
 
@@ -422,7 +422,7 @@ class WatchdogMixin:
                         )
                         await WatchdogMixin._safe_audio_health_tick(self, False)
                         continue
-                    await WatchdogMixin._safe_audio_health_tick(self, True)
+                    await WatchdogMixin._safe_audio_health_tick(self, True, link_data)
                     for channel, spec in self.loopback_manager.specs().items():
                         if channel in cooled_channels:
                             # In anti-flap cooldown — do not intervene this tick.
@@ -999,7 +999,9 @@ class WatchdogMixin:
                 "ticks — calling ensure_filter_chain_healthy()", hop, count,
             )
             from arctis_sound_manager.sonar_to_pipewire import ensure_filter_chain_healthy
-            await loop.run_in_executor(None, ensure_filter_chain_healthy)
+            # The graph just read: with every filter-chain node in it, the
+            # service is not asked about (an unlinked hop is not a crash loop).
+            await loop.run_in_executor(None, ensure_filter_chain_healthy, fresh)
         except Exception as exc:
             self.logger.error(
                 "_loopback_watchdog: error enforcing %s hop: %r", hop, exc

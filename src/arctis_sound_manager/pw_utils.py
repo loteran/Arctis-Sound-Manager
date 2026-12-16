@@ -98,14 +98,18 @@ _snap: tuple[float, int, list] | None = None   # (taken_at, generation, data)
 # (max_age > 0). The router, stream-guard and GUI never do, so for them keeping
 # the last ~10 MB of parsed objects alive would be pure waste.
 _snap_wanted = False
+# Monotonic time of the last invalidate_pw_snapshot(): the graph mirror
+# (pw_graph_mirror) is bypassed for WRITE_SETTLE seconds after it.
+_last_invalidate = float("-inf")
 
 
 def invalidate_pw_snapshot() -> None:
     """Forget the shared pw-dump snapshot: the graph has (or may have) changed."""
-    global _snap_gen, _snap
+    global _snap_gen, _snap, _last_invalidate
     with _snap_lock:
         _snap_gen += 1
         _snap = None
+        _last_invalidate = time.monotonic()
 
 
 def _is_read_only_pw_call(argv: list[str]) -> bool:
@@ -1249,6 +1253,17 @@ def pw_dump_or_none(max_age: float = 0.0) -> list | None:
 
 
 def _read_pw_dump() -> list | None:
+    """The graph, from the long-lived monitor when it is synced and ASM has not
+    just written to the graph, else from a one-shot ``pw-dump``."""
+    from arctis_sound_manager import pw_graph_mirror
+    if time.monotonic() - _last_invalidate >= pw_graph_mirror.WRITE_SETTLE:
+        data = pw_graph_mirror.get_snapshot()
+        if data is not None:
+            return data
+    return _read_pw_dump_oneshot()
+
+
+def _read_pw_dump_oneshot() -> list | None:
     try:
         # stdout goes to a file, not a pipe: pw-dump writes its ~1.5 MB in
         # chunks of a couple hundred bytes, and subprocess.communicate()

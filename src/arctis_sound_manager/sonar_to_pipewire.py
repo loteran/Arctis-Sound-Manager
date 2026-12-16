@@ -763,7 +763,43 @@ def _restart_filter_chain() -> None:
         _enter_filter_chain_safe_mode()
 
 
-def ensure_filter_chain_healthy() -> bool:
+def filter_chain_graph_healthy(graph: list | None) -> bool:
+    """True when *graph* (a ``pw-dump`` payload the caller already holds) shows
+    every ASM filter-chain config on disk loaded as a live node.
+
+    The init system need not be asked about a service whose nodes are in the
+    graph: they only exist while the filter-chain process runs, and a crash
+    loop makes them vanish. Conservative by construction: ``None`` (unreadable
+    graph), no ASM config on disk, or any config whose node is absent or not
+    in the table below all return False, i.e. "cannot tell, ask the init
+    system", which is the behaviour before this check existed."""
+    if not graph:
+        return False
+    from arctis_sound_manager.stream_mix import STREAM_MIX_INPUT_NODE
+    expected: list[str] = []
+    for name in _ASM_CONF_NAMES:
+        if not (_CONF_DIR / name).exists():
+            continue
+        if name.startswith("sonar-") and name.endswith("-eq.conf"):
+            expected.append(f"effect_input.{name[:-len('.conf')]}")
+        elif name == "sink-virtual-surround-7.1-hesuvi.conf":
+            expected.append("effect_input.virtual-surround-7.1-hesuvi")
+        elif name == "sink-virtual-surround-7.1-hesuvi-media.conf":
+            expected.append("effect_input.virtual-surround-7.1-hesuvi-media")
+        elif name == "sonar-stream-mix.conf":
+            expected.append(STREAM_MIX_INPUT_NODE)
+        else:
+            return False
+    if not expected:
+        return False
+    present = {
+        o.get("info", {}).get("props", {}).get("node.name")
+        for o in graph if o.get("type", "").endswith("Node")
+    }
+    return all(n in present for n in expected)
+
+
+def ensure_filter_chain_healthy(graph: list | None = None) -> bool:
     """Detect a crash-looping filter-chain at boot or device-attach time and arm
     the safe-mode fallback if needed (Correctif 1, issue #88; start-then-poll
     behaviour adapted from PR #104 for issue #88's Fedora reports).
@@ -792,6 +828,13 @@ def ensure_filter_chain_healthy() -> bool:
     configs aside and restarts filter-chain without them so audio is flat but
     stable rather than permanently cut.
 
+    *graph*: the ``pw-dump`` payload of the caller's tick, when it has one (the
+    watchdog escalations). If it shows every ASM filter-chain node loaded
+    (:func:`filter_chain_graph_healthy`) the init system is not asked at all:
+    this runs every ~30 s while a link hop stays unlinked for reasons that have
+    nothing to do with the service (rule S1, idle means quiet). Boot/attach
+    callers pass nothing and always query.
+
     Returns True when the filter-chain appears healthy (or there is nothing
     ASM could have broken).  Returns False when safe mode was entered or was
     already active.
@@ -807,6 +850,9 @@ def ensure_filter_chain_healthy() -> bool:
     # If ASM never wrote any config, it cannot have caused a crash loop —
     # skip touching the service entirely.
     if not any((_CONF_DIR / name).exists() for name in _ASM_CONF_NAMES):
+        return True
+
+    if graph is not None and filter_chain_graph_healthy(graph):
         return True
 
     # Primary check: is the service running right now?

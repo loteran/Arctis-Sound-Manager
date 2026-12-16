@@ -101,5 +101,11 @@ logs — and opens a pre-filled GitHub issue. From a terminal:
 asm-cli diagnose -o /tmp/asm.txt
 ```
 
+For slow problems (CPU at rest, memory creeping up), `asm-cli watch on` makes
+ASM note unexpected background activity in a local file (`~/.local/state/arctis_manager/watch/`);
+`asm-cli watch status` shows it and `asm-cli watch live` follows it. It is off
+by default, and nothing is sent anywhere. Bug reports always include a short
+"Behaviour check" section.
+
 The [hardware questions](HARDWARE-QUESTIONS.md) page says what to capture when
 a setting has no effect on your model.

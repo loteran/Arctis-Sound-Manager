@@ -31,6 +31,7 @@ from pathlib import Path
 
 from arctis_sound_manager import singleton
 from arctis_sound_manager.log_setup import configure_logging
+from arctis_sound_manager.watch.counters import note_event
 from arctis_sound_manager.pw_utils import (_abs_exe, _pw_run, _parse_pw_dump_output,
                                            release_freed_heap)
 from arctis_sound_manager.stream_guard import (CONFIG_FILE,
@@ -271,6 +272,7 @@ def _main_loop() -> None:
                 # node, or one arriving while a share is already up, can have
                 # changed anything this guard cares about.
                 if active or _mentions_capture_node(chunk):
+                    note_event("capture-node")
                     dirty = True
                 continue
 
@@ -293,6 +295,8 @@ def _main_loop() -> None:
 def main() -> None:
     if not _acquire_singleton():
         sys.exit(0)
+    from arctis_sound_manager import watch
+    watch.start("guard")
     try:
         _main_loop()
     except KeyboardInterrupt:

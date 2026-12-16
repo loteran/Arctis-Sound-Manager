@@ -1644,6 +1644,22 @@ def format_bug_report(traceback_str: Optional[str] = None,
         '',
     ]
 
+    # Spot check of ASM's own behaviour (counters kept in memory, last 15 min).
+    try:
+        from arctis_sound_manager.watch.report import behaviour_check
+        behaviour = '\n'.join(behaviour_check())
+    except Exception as exc:  # noqa: BLE001 — a report must never fail on this
+        behaviour = f'(not collected: {exc!r})'
+    lines += [
+        '## Behaviour check',
+        '<!-- What ASM itself spawned or connected to in the last 15 minutes, with',
+        '     anything that happened while idle. Local counters, no personal data. -->',
+        '```',
+        behaviour,
+        '```',
+        '',
+    ]
+
     yaml_overrides = info.get('device_yaml_overrides', '')
     if yaml_overrides:
         lines += [

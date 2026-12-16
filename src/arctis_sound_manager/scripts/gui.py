@@ -13,7 +13,21 @@ from argparse import ArgumentParser
 log = logging.getLogger(__name__)
 
 
-def _check_display_or_exit() -> None:
+_DISPLAYLESS_PLATFORMS = {'offscreen', 'minimal', 'vnc'}
+
+
+def _requested_platform(argv, environ) -> str:
+    """Qt platform name asked for by ``-platform`` on argv, else the env var."""
+    for i, arg in enumerate(argv):
+        if arg in ('-platform', '--platform') and i + 1 < len(argv):
+            return argv[i + 1]
+        for prefix in ('-platform=', '--platform='):
+            if arg.startswith(prefix):
+                return arg[len(prefix):]
+    return environ.get('QT_QPA_PLATFORM', '')
+
+
+def _check_display_or_exit(argv=None) -> None:
     """Refuse to start cleanly on a system with no graphical session.
 
     Without DISPLAY or WAYLAND_DISPLAY, Qt aborts with an opaque XCB error
@@ -22,6 +36,11 @@ def _check_display_or_exit() -> None:
     know exactly what's wrong and how to fix it.
     """
     if os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
+        return
+    platform = _requested_platform(sys.argv[1:] if argv is None else argv,
+                                   os.environ)
+    # "offscreen:foo=bar;..." carries plugin options after a colon.
+    if platform.split(';')[0].split(':')[0] in _DISPLAYLESS_PLATFORMS:
         return
     sys.stderr.write(
         "asm-gui: cannot start — no graphical session is active.\n"
@@ -297,6 +316,10 @@ def main():
     if args.restart:
         from arctis_sound_manager.runtime_staleness import request_gui_restart
         sys.exit(0 if request_gui_restart() else 1)
+
+    # Activity counters for the bug report's behaviour check (in memory only).
+    from arctis_sound_manager import watch
+    watch.install('gui')
 
     # Default base level depends on -v flags (CRITICAL→…→DEBUG), but ARCTIS_LOG_LEVEL
     # always wins so users can crank verbosity for bug reports without restarting the GUI.

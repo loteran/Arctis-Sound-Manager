@@ -100,6 +100,15 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def _pw_graph_mirror_off(monkeypatch):
+    """The long-lived pw-dump mirror stays inert unless a test opts in."""
+    monkeypatch.setenv("ASM_PW_MONITOR", "0")
+    yield
+    from arctis_sound_manager import pw_graph_mirror
+    pw_graph_mirror._reset_for_tests()
+
+
+@pytest.fixture(autouse=True)
 def _no_live_audio_commands_suitewide(monkeypatch, request):
     """Refuse to run pactl/pw-* against the developer's own sound server.
 

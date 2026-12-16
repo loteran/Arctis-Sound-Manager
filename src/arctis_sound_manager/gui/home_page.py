@@ -2498,6 +2498,15 @@ class HomePage(QWidget):
             return
 
         method = all_methods[0] if all_methods else InstallMethod.PIP
+        if method is InstallMethod.APT:
+            # PPA that no longer serves this Ubuntu series: `apt upgrade` would
+            # change nothing, so offer the real ways out instead.
+            from arctis_sound_manager.update_checker import ppa_stuck_info
+            _stuck = ppa_stuck_info(allow_network=False)
+            if _stuck is not None:
+                from arctis_sound_manager.gui.install_dialogs import show_ppa_stuck_dialog
+                show_ppa_stuck_dialog(self, _stuck)
+                return
         cmd = package_manager_command(method)
 
         # A hand-downloaded .deb/.rpm/.pkg is tracked by no repository, so the

@@ -818,7 +818,26 @@ def main():
     diagnose_parser.add_argument('--output', '-o', type=Path, default=None,
                                  help='Write the dump to this path instead of stdout.')
 
+    watch_parser = subparsers.add_parser(
+        'watch',
+        help='Behaviour watch (off by default): ASM checks its own background activity '
+             'and notes anything unexpected in a local file')
+    watch_sub = watch_parser.add_subparsers(dest='watch_action', required=True)
+    watch_sub.add_parser('on', help='Turn the behaviour watch on')
+    watch_sub.add_parser('off', help='Turn the behaviour watch off')
+    watch_sub.add_parser('status', help='Show what the watch has noted')
+    watch_live = watch_sub.add_parser('live', help='Follow new findings as they appear')
+    watch_live.add_argument('--duration', type=float, default=0.0, metavar='S',
+                            help='Stop after S seconds (default: until Ctrl+C)')
+
     args = parser.parse_args()
+
+    from arctis_sound_manager.watch.counters import note_user_action
+    note_user_action(f'cli:{args.command}')
+
+    if args.command == 'watch':
+        from arctis_sound_manager.watch import cli as watch_cli
+        sys.exit(watch_cli.run(args.watch_action, getattr(args, 'duration', 0.0)))
 
     if args.command == 'volume':
         from arctis_sound_manager import channel_control

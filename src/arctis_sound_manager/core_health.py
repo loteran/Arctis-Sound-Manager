@@ -76,7 +76,7 @@ class HealthMixin:
             "settings_findings": current_settings_findings(self),
         })
 
-    async def _audio_health_tick(self, pw_ok: bool) -> None:
+    async def _audio_health_tick(self, pw_ok: bool, graph: list | None = None) -> None:
         """Feed one watchdog tick to AudioHealth and run any repair it asks for."""
         loop = asyncio.get_running_loop()
         health = self.get_audio_health()
@@ -89,8 +89,16 @@ class HealthMixin:
                 await loop.run_in_executor(None, health.run_step, step, True)
             # Probing the unit spawns systemctl: every 30 s is plenty while
             # healthy, every tick once something looks wrong.
+            # When the tick's graph shows every ASM filter-chain node loaded the
+            # service is running by definition: no spawn at all.
             now = time.monotonic()
-            if (not pw_ok or now - getattr(self, "_fc_probe_at", 0.0) >= 30.0
+            graph_ok = False
+            if pw_ok and graph:
+                from arctis_sound_manager.sonar_to_pipewire import filter_chain_graph_healthy
+                graph_ok = filter_chain_graph_healthy(graph)
+            if graph_ok:
+                self._filter_chain_state = "ok"
+            elif (not pw_ok or now - getattr(self, "_fc_probe_at", 0.0) >= 30.0
                     or getattr(self, "_filter_chain_state", "unknown") == "unknown"):
                 from arctis_sound_manager import service_control
                 self._fc_probe_at = now

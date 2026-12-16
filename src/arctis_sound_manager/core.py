@@ -38,6 +38,7 @@ from arctis_sound_manager.channel_volumes import load_channel_volumes
 from arctis_sound_manager.pactl import ONLY_PHYSICAL, PulseAudioManager
 from arctis_sound_manager.settings import DeviceSettings, GeneralSettings
 from arctis_sound_manager.usb_devices_monitor import USBDevicesMonitor
+from arctis_sound_manager.watch.counters import note_event
 from arctis_sound_manager.charging_case import ChargingCaseMonitor
 from arctis_sound_manager.usb_reenumerate import (reset_via_usbfs,
                                                   sysfs_device_dir, usbfs_holders,
@@ -1325,6 +1326,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             self._rescan_in_flight = False
 
     def on_device_connected(self, vendor_id: int, product_id: int, product_name: str = '') -> None:
+        note_event('device-connected')
         for device_config in self.device_configurations:
             # An audio-only PID (the Pro Wireless base's ALSA card, #365) is
             # not selected by the scan, but its arrival is still a reason to
@@ -1384,6 +1386,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         )
     
     def on_device_disconnected(self, vendor_id: int, product_id: int, product_name: str = '') -> None:
+        note_event('device-disconnected')
         # vendor_id and product_id are not available. Check if the current device is still plugged in.
 
         if self.usb_device is None or self.device_config is None:

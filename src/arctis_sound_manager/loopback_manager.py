@@ -34,6 +34,8 @@ import threading
 import time
 from dataclasses import dataclass
 
+from arctis_sound_manager.watch.counters import note_asm_action
+
 _log = logging.getLogger(__name__)
 
 
@@ -664,6 +666,7 @@ class LoopbackManager:
             # daemon's environment is stale or container-relative (issue #90).
             # _pw_loopback_env() returns None when no socket is found, and
             # Popen(env=None) inherits the parent env unchanged — safe fallback.
+            note_asm_action("loopback:start")
             proc = subprocess.Popen(argv, env=_pw_loopback_env(), close_fds=False)
             _invalidate_graph_snapshot()
             self._handles[spec.channel] = proc
@@ -822,6 +825,7 @@ class LoopbackManager:
                     argv = _build_pw_loopback_argv(spec)
                     # Same socket-pinning as in start() — ensures the revived
                     # process connects to the correct PipeWire socket (issue #90).
+                    note_asm_action("loopback:revive")
                     new_proc = subprocess.Popen(argv, env=_pw_loopback_env(), close_fds=False)
                     _invalidate_graph_snapshot()
                     self._handles[channel] = new_proc

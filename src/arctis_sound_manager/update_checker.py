@@ -10,8 +10,11 @@ import re
 import shutil
 import site
 import subprocess
+import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+import gzip
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from enum import Enum, auto
 from pathlib import Path
 
@@ -211,6 +214,12 @@ def package_manager_command(method: InstallMethod) -> str | None:
     pkg = installed_package_name(method) or "arctis-sound-manager"
     if method is InstallMethod.PACMAN:
         return _pacman_upgrade_command(pkg)
+    if method is InstallMethod.APT:
+        # `apt upgrade` does nothing when the PPA no longer serves this Ubuntu
+        # series; hand out the .deb command instead (see ppa_stuck_info()).
+        stuck = ppa_stuck_info(allow_network=False)
+        if stuck is not None:
+            return stuck.deb_command
     return template.format(pkg=pkg)
 
 
@@ -492,6 +501,212 @@ def _find_wheel_url(assets: list[dict]) -> str:
     return ""
 
 
+# ── Ubuntu series the PPA can no longer serve ─────────────────────────────────
+#
+# Launchpad refuses uploads for a retired Ubuntu series, so the PPA keeps
+# serving the last build it had for it, forever. `apt upgrade` then reports
+# nothing to do and the update banner would send the user round in circles.
+# Two signals, in order of trust: the series' end-of-life date from
+# distro-info-data (offline), and what the PPA really publishes for the series
+# compared with the latest release (network, only when we are online anyway).
+
+_OS_RELEASE = Path("/etc/os-release")
+_UBUNTU_CSV = Path("/usr/share/distro-info/ubuntu.csv")
+_PPA_PACKAGES_URL = ("https://ppa.launchpadcontent.net/loteran/arctis-sound-manager/"
+                     "ubuntu/dists/{codename}/main/binary-amd64/Packages.gz")
+_PPA_GRACE = timedelta(days=3)  # a PPA build takes a while after a release
+RELEASES_URL = f"https://github.com/{_REPO}/releases/latest"
+
+#: Fetch the latest .deb from the release and install it (same approach as README).
+DEB_INSTALL_COMMAND = (
+    'cd "$(mktemp -d)" && '
+    f"curl -fsSL https://api.github.com/repos/{_REPO}/releases/latest "
+    "| grep -o 'https://[^\"]*_all\\.deb' | head -1 | xargs curl -fLO && "
+    "sudo apt install ./arctis-sound-manager_*.deb && asm-setup"
+)
+
+
+@dataclass(frozen=True)
+class PpaStuck:
+    """The PPA cannot deliver the latest release to this Ubuntu series."""
+    codename: str
+    series_label: str   # e.g. "Ubuntu 25.10"
+    reason: str         # "eol" | "ppa"
+    deb_command: str = DEB_INSTALL_COMMAND
+    releases_url: str = RELEASES_URL
+
+
+def _read_os_release(path: Path | None = None) -> dict[str, str]:
+    out: dict[str, str] = {}
+    try:
+        text = (path or _OS_RELEASE).read_text(errors="replace")
+    except OSError:
+        return out
+    for line in text.splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key and not key.startswith("#"):
+            out[key] = value.strip().strip('"').strip("'")
+    return out
+
+
+def ubuntu_codename(path: Path | None = None) -> str | None:
+    """Ubuntu series codename of this system, or None when it is not Ubuntu-based.
+
+    Derivatives (Mint, Pop!_OS...) carry their own VERSION_CODENAME, so they are
+    read through UBUNTU_CODENAME, which names the Ubuntu series underneath.
+    """
+    info = _read_os_release(path)
+    ident = info.get("ID", "").lower()
+    like = info.get("ID_LIKE", "").lower().split()
+    if ident == "ubuntu":
+        name = info.get("VERSION_CODENAME") or info.get("UBUNTU_CODENAME")
+    elif "ubuntu" in like:
+        name = info.get("UBUNTU_CODENAME")
+    else:
+        return None
+    name = (name or "").strip().lower()
+    return name or None
+
+
+def _distro_info_row(codename: str, path: Path | None = None) -> dict[str, str] | None:
+    try:
+        lines = (path or _UBUNTU_CSV).read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    if not lines:
+        return None
+    header = [h.strip() for h in lines[0].split(",")]
+    for line in lines[1:]:
+        cols = [c.strip() for c in line.split(",")]
+        row = dict(zip(header, cols))
+        if row.get("series", "").lower() == codename:
+            return row
+    return None
+
+
+def series_is_eol(codename: str, today: date | None = None,
+                  path: Path | None = None) -> bool | None:
+    """True/False from distro-info-data, None when the file cannot say."""
+    row = _distro_info_row(codename, path)
+    if row is None:
+        return None
+    eol = row.get("eol", "")
+    if not eol:
+        return False
+    try:
+        return (today or date.today()) > date.fromisoformat(eol)
+    except ValueError:
+        return None
+
+
+def _series_label(codename: str, path: Path | None = None) -> str:
+    row = _distro_info_row(codename, path)
+    version = (row or {}).get("version", "").replace(" LTS", "").strip()
+    return f"Ubuntu {version}" if version else f"Ubuntu {codename}"
+
+
+def _ppa_upstream_version(raw: str) -> str:
+    """'1.7.19-1~noble1' -> '1.7.19' (drops epoch, revision and ~series suffix)."""
+    m = re.match(r"^(?:\d+:)?([^-~+]+)", raw.strip())
+    return m.group(1) if m else ""
+
+
+def parse_ppa_packages(text: str, pkg: str = "arctis-sound-manager") -> str | None:
+    """Newest upstream version of *pkg* in a Packages index, or None."""
+    best: str | None = None
+    for stanza in text.split("\n\n"):
+        fields = {}
+        for line in stanza.splitlines():
+            k, sep, v = line.partition(":")
+            if sep and not line.startswith(" "):
+                fields[k.strip()] = v.strip()
+        if fields.get("Package") != pkg:
+            continue
+        v = _ppa_upstream_version(fields.get("Version", ""))
+        if v and _parse_version(v) and (best is None or _version_gt(v, best)):
+            best = v
+    return best
+
+
+def fetch_ppa_version(codename: str) -> str | None:
+    """Version the PPA serves for *codename*; "" when the series has no index
+    (404); None when the network could not answer (never means "stuck")."""
+    url = _PPA_PACKAGES_URL.format(codename=codename)
+    req = urllib.request.Request(url, headers={"User-Agent": "arctis-sound-manager-update-check"})
+    try:
+        with urllib.request.urlopen(req, timeout=_API_TIMEOUT) as resp:
+            raw = resp.read()
+    except urllib.error.HTTPError as exc:
+        return "" if exc.code == 404 else None
+    except Exception as exc:  # noqa: BLE001 — offline, DNS, timeout…
+        log.debug("PPA lookup failed: %r", exc)
+        return None
+    try:
+        text = gzip.decompress(raw).decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        return None
+    return parse_ppa_packages(text) or ""
+
+
+def ppa_cannot_deliver(codename: str, latest: str, published_at: str | None = None,
+                       now: datetime | None = None,
+                       ppa_version: str | None = None) -> bool:
+    """Signal B: the PPA lacks *latest* for *codename* well after its release."""
+    if published_at:
+        try:
+            when = datetime.fromisoformat(published_at.replace("Z", "+00:00"))
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            if (now or datetime.now(timezone.utc)) - when < _PPA_GRACE:
+                return False
+        except ValueError:
+            return False
+    else:
+        return False  # release age unknown: PPA builds may simply be pending
+    if ppa_version is None:
+        ppa_version = fetch_ppa_version(codename)
+    if ppa_version is None:
+        return False  # network failure never means stuck
+    if ppa_version == "":
+        return True
+    return _version_gt(latest, ppa_version)
+
+
+_UNSET = object()
+_ppa_stuck_cache: object = _UNSET
+
+
+def reset_ppa_stuck_cache() -> None:
+    global _ppa_stuck_cache
+    _ppa_stuck_cache = _UNSET
+
+
+def ppa_stuck_info(latest_version: str | None = None, published_at: str | None = None,
+                   allow_network: bool = True) -> PpaStuck | None:
+    """Is this an Ubuntu series the PPA can no longer update? (session-cached)
+
+    Call with *latest_version* (the newest GitHub release) to enable the network
+    signal; without it only the offline end-of-life signal is consulted.
+    A definite answer is cached; an "unknown, no network signal yet" is not.
+    """
+    global _ppa_stuck_cache
+    if _ppa_stuck_cache is not _UNSET:
+        return _ppa_stuck_cache  # type: ignore[return-value]
+    codename = ubuntu_codename()
+    if codename is None:
+        _ppa_stuck_cache = None
+        return None
+    label = _series_label(codename)
+    if series_is_eol(codename):
+        _ppa_stuck_cache = PpaStuck(codename, label, "eol")
+        return _ppa_stuck_cache  # type: ignore[return-value]
+    if latest_version and allow_network:
+        stuck = ppa_cannot_deliver(codename, latest_version, published_at)
+        _ppa_stuck_cache = PpaStuck(codename, label, "ppa") if stuck else None
+        return _ppa_stuck_cache  # type: ignore[return-value]
+    return None
+
+
 class UpdateCheckWorker(QThread):
     """Emit (version, url, wheel_url) if a newer release exists, else ("", "", "")."""
 
@@ -501,6 +716,7 @@ class UpdateCheckWorker(QThread):
         super().__init__()
         self._current = current_version
         self._force = force
+        self._published_at: str | None = None
 
     def run(self):
         try:
@@ -530,6 +746,19 @@ class UpdateCheckWorker(QThread):
                     # wheel_url stays "" — pacman upgrades through package manager
             except Exception as exc:  # noqa: BLE001 — network failure, keep repo
                 log.debug("GitHub fetch failed during pacman max: %r", exc)
+
+        # PPA that cannot serve this Ubuntu series: the repo's own answer is the
+        # stale build we already run, so it would hide the update. Ask GitHub.
+        if (not offered or not _version_gt(offered, self._current)) \
+                and InstallMethod.APT in detect_all_install_methods():
+            try:
+                gh_version, gh_url, _ = self._github_offer()
+                if (gh_version and _version_gt(gh_version, self._current)
+                        and ppa_stuck_info(gh_version, self._published_at) is not None):
+                    self.result.emit(gh_version, gh_url, "")
+                    return
+            except Exception as exc:  # noqa: BLE001 — network failure, keep repo answer
+                log.debug("PPA stuck check failed: %r", exc)
 
         if not offered:
             self.result.emit("", "", "")
@@ -569,7 +798,7 @@ class UpdateCheckWorker(QThread):
         if latest_str is None:
             latest_str, url, wheel_url = self._fetch()
             if latest_str:
-                self._write_cache(latest_str, url, wheel_url)
+                self._write_cache(latest_str, url, wheel_url, self._published_at)
         return latest_str, url, wheel_url
 
     def _read_cache(self) -> tuple[str | None, str, str]:
@@ -580,6 +809,7 @@ class UpdateCheckWorker(QThread):
             last = datetime.fromisoformat(data["last_check"])
             age_hours = (datetime.now(timezone.utc) - last).total_seconds() / 3600
             if age_hours < _CACHE_TTL_HOURS:
+                self._published_at = data.get("published_at")
                 return data["latest_version"], data["release_url"], data.get("wheel_url", "")
         except Exception:
             pass
@@ -606,16 +836,18 @@ class UpdateCheckWorker(QThread):
         else:
             tag = data["tag_name"].lstrip("v")
             wheel_url = _find_wheel_url(data.get("assets", []))
+            self._published_at = data.get("published_at")
             return tag, data["html_url"], wheel_url
 
     @staticmethod
-    def _write_cache(version: str, url: str, wheel_url: str):
+    def _write_cache(version: str, url: str, wheel_url: str, published_at: str | None = None):
         _CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
         _CACHE_FILE.write_text(json.dumps({
             "last_check": datetime.now(timezone.utc).isoformat(),
             "latest_version": version,
             "release_url": url,
             "wheel_url": wheel_url,
+            "published_at": published_at,
         }))
 
 

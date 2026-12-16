@@ -29,6 +29,7 @@ from arctis_sound_manager.core import CoreEngine
 from arctis_sound_manager.pactl import TypedPulseSinkInfo
 from arctis_sound_manager.settings import validate_config_setting_value
 from arctis_sound_manager import device_state
+from arctis_sound_manager.watch.counters import note_user_action
 
 _MINUTES_LABEL_RE = re.compile(r"^(\d+)_minutes?$")
 
@@ -65,6 +66,7 @@ class ArctisManagerDbusConfigService(ServiceInterface):
 
     @method('ReloadConfigs')
     async def reload_configs(self) -> 'b': # type: ignore
+        note_user_action('dbus:ReloadConfigs')
         await asyncio.get_running_loop().run_in_executor(
             None, self.core_engine.reload_device_configurations
         )
@@ -84,6 +86,7 @@ class ArctisManagerDbusConfigService(ServiceInterface):
         here. Nothing is recreated: only the links below the equalisers move,
         which is what makes a device switch immediate instead of a rebuild.
         """
+        note_user_action('dbus:ApplyChannelOutputs')
         def _apply() -> None:
             from arctis_sound_manager.sonar_to_pipewire import (
                 ensure_physical_output_links, ensure_spatial_eq_links)
@@ -102,6 +105,7 @@ class ArctisManagerDbusConfigService(ServiceInterface):
         Returns True on success (errors are logged and swallowed so the
         daemon is never crashed by a D-Bus call).
         """
+        note_user_action('dbus:RecreateLoopbacks')
         await asyncio.get_running_loop().run_in_executor(
             None, self.core_engine.recreate_loopbacks
         )
@@ -114,6 +118,7 @@ class ArctisManagerDbusConfigService(ServiceInterface):
         Chat (always 2ch) auto-reconnects after filter-chain restart without
         being recreated, so Arctis_Chat stays alive in Discord's device list.
         """
+        note_user_action('dbus:RecreateLoopbacksGameMedia')
         await asyncio.get_running_loop().run_in_executor(
             None, self.core_engine.recreate_loopbacks_game_media
         )
@@ -126,6 +131,7 @@ class ArctisManagerDbusConfigService(ServiceInterface):
         Used by the EQ apply-worker when only one channel's preset was edited,
         so the sibling channel's audio is not disrupted.
         """
+        note_user_action('dbus:RecreateLoopbackSingle')
         await asyncio.get_running_loop().run_in_executor(
             None, self.core_engine.recreate_loopback_single, channel
         )
@@ -138,6 +144,7 @@ class ArctisManagerDbusConfigService(ServiceInterface):
         Triggered by the GUI 'Re-enable EQ' banner. Runs off the event loop
         since it restores configs and restarts the filter-chain service.
         """
+        note_user_action('dbus:ResetFilterChainSafeMode')
         return await asyncio.get_running_loop().run_in_executor(
             None, self.core_engine.reset_filter_chain_safe_mode
         )
@@ -153,6 +160,7 @@ class ArctisManagerDbusConfigService(ServiceInterface):
         owns the device) rebuilds the on-disk conf(s) and applies them. Runs off
         the event loop since it may restart the filter-chain service.
         """
+        note_user_action('dbus:ApplySpatialAudio')
         await asyncio.get_running_loop().run_in_executor(
             None, self.core_engine.apply_spatial_audio
         )
@@ -167,6 +175,7 @@ class ArctisManagerDbusConfigService(ServiceInterface):
         is about to restart the filter-chain itself right after — regenerating
         via ApplySpatialAudio there would restart it a second, racing time.
         """
+        note_user_action('dbus:RegenerateHesuvi')
         return await asyncio.get_running_loop().run_in_executor(
             None, self.core_engine.regenerate_hesuvi
         )
@@ -228,10 +237,20 @@ class ArctisManagerDbusStatusService(ServiceInterface):
             pass
         return self.health_json()
 
+    @method('GetWatchSummary')
+    def get_watch_summary(self) -> 's': # type: ignore
+        """Behaviour watch: {"enabled", "findings" (read from the findings
+        files of every role), "spot" (this daemon's own counters, last 15
+        minutes)}. Read-only; used by `asm-cli watch status`, the Settings
+        page and the bug report."""
+        from arctis_sound_manager.watch.report import daemon_summary
+        return daemon_summary()
+
     @method('RepairAudio')
     async def repair_audio(self) -> 's': # type: ignore
         """Restart filter-chain then WirePlumber now (never PipeWire),
         bypassing the automatic repair's cooldown and hourly limit."""
+        note_user_action('dbus:RepairAudio')
         try:
             health = self.core_engine.get_audio_health()
             result = await asyncio.get_running_loop().run_in_executor(None, health.repair_now)
@@ -495,6 +514,7 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
     
     @method('SendEqCommand')
     def send_eq_command(self, bands_json: 's') -> 'b': # type: ignore
+        note_user_action('dbus:SendEqCommand')
         try:
             bands = json.loads(bands_json)
             if not isinstance(bands, list) or len(bands) != 10:
@@ -529,6 +549,7 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
         polling for it. asm-cli calls this rather than opening its own USB
         handle, since the daemon holds the interface claimed exclusively.
         """
+        note_user_action('dbus:ReadHardwareEq')
         try:
             result = await self.core_engine.read_hardware_eq()
         except Exception as e:
@@ -543,6 +564,7 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
         Same reason as ReadHardwareEq for going through the daemon: it holds
         the interface and is the only reader of the listen endpoint.
         """
+        note_user_action('dbus:ProbeDevice')
         try:
             result = await self.core_engine.probe_device()
         except Exception as e:
@@ -559,6 +581,7 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
 
     @method('SetSetting')
     def set_setting(self, setting: 's', value: 's') -> 'b': # type: ignore
+        note_user_action('dbus:SetSetting')
         try:
             value = json.loads(value)
         except json.JSONDecodeError as e:
@@ -886,6 +909,7 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
 
     @method('ShowSplash')
     def show_splash(self) -> 'b': # type: ignore
+        note_user_action('dbus:ShowSplash')
         if self.core_engine.oled_manager is not None:
             self.core_engine.oled_manager._show_splash()
             return True
@@ -898,6 +922,7 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
         Returns JSON: {"ok": true, "city": "Paris", "lat": 48.85, "lon": 2.35}
                   or  {"ok": false, "error": "City not found"}
         """
+        note_user_action('dbus:SetWeatherSettings')
         from arctis_sound_manager.weather_service import WeatherService
         gs = self.core_engine.general_settings
 

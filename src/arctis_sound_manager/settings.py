@@ -655,6 +655,11 @@ class GeneralSettings(JsonSerializable):
     preset_sync_enabled: bool = True
     preset_sync_announce: bool = True
 
+    # Behaviour watch (off by default): each ASM process checks its own
+    # activity for things that should not happen while nothing is going on
+    # (see arctis_sound_manager/watch). Local findings files only.
+    behaviour_watch: bool = False
+
     # UI theme
     theme: str = "steelseries"
 
@@ -707,6 +712,10 @@ class GeneralSettings(JsonSerializable):
         # information: the names are logged either way, and the dialog only ever
         # showed the first fifteen anyway.
         ConfigSetting('preset_sync_announce', SettingType.TOGGLE, True, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }),
+        # Off by default. On: the daemon, router and stream guard each check their
+        # own activity once a minute and note anything unexpected in a local
+        # file (state dir, arctis_manager/watch). Nothing is ever sent.
+        ConfigSetting('behaviour_watch', SettingType.TOGGLE, False, values={ 'on': True, 'off': False, 'off_label': 'off', 'on_label': 'on' }),
     ]
 
     dac_settings_config: list[ConfigSetting] = [

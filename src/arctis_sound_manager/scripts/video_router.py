@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -31,6 +32,7 @@ from arctis_sound_manager.pw_utils import (app_override_key, get_native_streams,
                                            sink_candidates)
 
 from arctis_sound_manager.log_setup import configure_logging
+from arctis_sound_manager.watch.counters import note_event
 configure_logging(default=logging.INFO, fmt="[%(levelname)s] %(message)s")
 log = logging.getLogger("video_router")
 
@@ -75,30 +77,69 @@ def _is_asm_channel(sink_name: str) -> bool:
 # default sink). Cached briefly so the router doesn't hit D-Bus every tick;
 # any failure (daemon down, no reply, malformed payload) resolves to UNKNOWN,
 # and callers must treat UNKNOWN as "do not touch routing" (R3 fail-safe).
+#
+# The session-bus connection is kept open for the life of the process and
+# reused across ticks, instead of connecting and disconnecting on every query
+# (~11 times a minute). Each connect/disconnect is visible on the session bus
+# to every other client and costs a new socket and auth round-trip; it is the
+# same defect family as #469 (PulseAudio connections opened every few seconds).
+# dbus_next's aio bus is bound to the event loop it was created on, so the
+# router also keeps one private long-lived loop (never installed as the
+# thread's current loop). The bus is dropped, to be re-created lazily on the
+# next query, whenever it is found disconnected or a call fails or times out.
 _POWER_DBUS_TIMEOUT = 2.0   # seconds
 _POWER_CACHE_TTL    = 3.0   # seconds
 _power_cache: tuple[float, HeadsetPower] = (0.0, HeadsetPower.UNKNOWN)
 
+_power_lock = threading.Lock()
+_power_loop: "asyncio.AbstractEventLoop | None" = None
+_power_bus = None
+
+
+def _drop_power_bus() -> None:
+    """Forget the shared bus, disconnecting it best-effort."""
+    global _power_bus
+    bus, _power_bus = _power_bus, None
+    if bus is not None:
+        try:
+            bus.disconnect()
+        except Exception:  # noqa: BLE001 — already broken, nothing to save
+            pass
+
+
+def close_headset_power_bus() -> None:
+    """Disconnect the shared bus and close its private loop (router shutdown)."""
+    global _power_loop
+    with _power_lock:
+        _drop_power_bus()
+        loop, _power_loop = _power_loop, None
+        if loop is not None:
+            try:
+                loop.close()
+            except Exception:  # noqa: BLE001
+                pass
+
 
 async def _fetch_headset_power_async() -> HeadsetPower:
+    global _power_bus
     from dbus_next.aio.message_bus import MessageBus
     from dbus_next.constants import MessageType
     from dbus_next.message import Message
 
-    bus = await MessageBus().connect()
-    try:
-        reply = await bus.call(Message(
-            destination=DBUS_BUS_NAME,
-            path=DBUS_STATUS_OBJECT_PATH,
-            interface=DBUS_STATUS_INTERFACE_NAME,
-            member='GetStatus',
-            message_type=MessageType.METHOD_CALL,
-        ))
-        if reply is None or reply.message_type == MessageType.ERROR:
-            return HeadsetPower.UNKNOWN
-        return extract_power_status(json.loads(reply.body[0]) or {})
-    finally:
-        bus.disconnect()
+    if _power_bus is None or not getattr(_power_bus, "connected", False):
+        _drop_power_bus()
+        _power_bus = await MessageBus().connect()
+    reply = await _power_bus.call(Message(
+        destination=DBUS_BUS_NAME,
+        path=DBUS_STATUS_OBJECT_PATH,
+        interface=DBUS_STATUS_INTERFACE_NAME,
+        member='GetStatus',
+        message_type=MessageType.METHOD_CALL,
+    ))
+    if reply is None or reply.message_type == MessageType.ERROR:
+        # The daemon answered (or not) over a healthy connection: keep it.
+        return HeadsetPower.UNKNOWN
+    return extract_power_status(json.loads(reply.body[0]) or {})
 
 
 def get_headset_power(force: bool = False) -> HeadsetPower:
@@ -107,19 +148,26 @@ def get_headset_power(force: bool = False) -> HeadsetPower:
     Synchronous wrapper around the async dbus_next call, since the router's
     main loop is a plain blocking pulsectl loop, not asyncio. Guarded by an
     overall timeout so an unreachable daemon (D-Bus muet) cannot stall the
-    router — it just resolves to UNKNOWN for that tick (R3 fail-safe).
+    router — it just resolves to UNKNOWN for that tick (R3 fail-safe). Runs on
+    a private long-lived loop over one persistent bus connection.
     """
-    global _power_cache
+    global _power_cache, _power_loop
     now = time.monotonic()
     cached_at, cached_value = _power_cache
     if not force and (now - cached_at) < _POWER_CACHE_TTL:
         return cached_value
 
-    try:
-        power = asyncio.run(asyncio.wait_for(_fetch_headset_power_async(), timeout=_POWER_DBUS_TIMEOUT))
-    except Exception as e:
-        log.debug("Could not query headset power status: %s", e)
-        power = HeadsetPower.UNKNOWN
+    with _power_lock:
+        try:
+            if _power_loop is None or _power_loop.is_closed():
+                _power_loop = asyncio.new_event_loop()
+            power = _power_loop.run_until_complete(
+                asyncio.wait_for(_fetch_headset_power_async(),
+                                 timeout=_POWER_DBUS_TIMEOUT))
+        except Exception as e:
+            log.debug("Could not query headset power status: %s", e)
+            _drop_power_bus()
+            power = HeadsetPower.UNKNOWN
 
     _power_cache = (now, power)
     return power
@@ -889,7 +937,10 @@ def _route_capture_streams(pulse: pulsectl.Pulse,
 def _subscribe(pulse: pulsectl.Pulse) -> None:
     """Subscribe to sink and sink-input events; stop the loop on any event."""
     pulse.event_mask_set('sink', 'sink_input')
-    pulse.event_callback_set(lambda _e: pulse.event_listen_stop())
+    def _on_event(_e):
+        note_event("pulse-event")
+        pulse.event_listen_stop()
+    pulse.event_callback_set(_on_event)
 
 
 _PID_FILE = Path.home() / ".config" / "arctis_manager" / "video_router.pid"
@@ -931,11 +982,14 @@ def _start_output_profile_runner() -> None:
 def main():
     if not _acquire_singleton():
         sys.exit(0)
+    from arctis_sound_manager import watch
+    watch.start("router")
     _start_game_preset_runner()
     _start_output_profile_runner()
     try:
         _main_loop()
     finally:
+        close_headset_power_bus()
         _release_singleton()
 
 

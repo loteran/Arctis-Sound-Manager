@@ -185,6 +185,8 @@ def _action(verb: str, services: tuple[str, ...], timeout: float | None, capture
     takes one service per ``dinitctl`` invocation, so we loop. Returns True only
     if every underlying command succeeded.
     """
+    from arctis_sound_manager.watch.counters import note_asm_action
+    note_asm_action(f"service:{verb}")
     init = detect_init()
     if init == "unknown" or not manager_available():
         logger.warning("service_control: no usable init manager — skipping %s %s",
