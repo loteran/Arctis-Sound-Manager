@@ -34,7 +34,7 @@ from arctis_sound_manager.init_system import detect_init
 
 logger = logging.getLogger(__name__)
 
-Init = Literal["systemd", "dinit", "unknown"]
+Init = Literal["systemd", "dinit", "openrc", "unknown"]
 
 # Logical name -> real service name per init system.
 # A value of ``None`` means "this init system has no such service" (e.g. the
@@ -85,6 +85,17 @@ def manager_available() -> bool:
     if init == "systemd":
         return shutil.which("systemctl") is not None
     return False
+
+
+def can_manage() -> bool:
+    """True when ASM can actually issue start/stop/restart on this system.
+
+    False on an unknown init and on OpenRC (#320: no service definitions are
+    shipped). A supported init whose binary is missing is caught by the
+    start/restart return values instead. Health logic must not read "could not start filter-chain" as
+    "filter-chain crashed" when this is False.
+    """
+    return detect_init() in ("systemd", "dinit")
 
 
 # Absolute-path cache so subprocess can take the posix_spawn (vfork) path
@@ -188,7 +199,7 @@ def _action(verb: str, services: tuple[str, ...], timeout: float | None, capture
     from arctis_sound_manager.watch.counters import note_asm_action
     note_asm_action(f"service:{verb}")
     init = detect_init()
-    if init == "unknown" or not manager_available():
+    if init in ("unknown", "openrc") or not manager_available():
         logger.warning("service_control: no usable init manager — skipping %s %s",
                        verb, " ".join(services))
         return False
@@ -359,7 +370,7 @@ def stop(*services: str, timeout: float | None = None, capture: bool = False) ->
 def enable(service: str, now: bool = False) -> bool:
     """Enable a service at boot/login. ``now=True`` also starts it (systemd)."""
     init = detect_init()
-    if init == "unknown" or not manager_available():
+    if init in ("unknown", "openrc") or not manager_available():
         logger.warning("service_control: no usable init manager — skipping enable %s", service)
         return False
     real = _resolve(service, init)
@@ -378,7 +389,7 @@ def enable(service: str, now: bool = False) -> bool:
 def disable(service: str) -> bool:
     """Disable a service so it no longer starts at boot/login."""
     init = detect_init()
-    if init == "unknown" or not manager_available():
+    if init in ("unknown", "openrc") or not manager_available():
         return False
     real = _resolve(service, init)
     if not real:
@@ -472,7 +483,7 @@ def restart_detached(*services: str, delay: float = 1.0) -> None:
     the restart kills the GUI's own audio clients mid-call). Fire-and-forget.
     """
     init = detect_init()
-    if init == "unknown" or not manager_available():
+    if init in ("unknown", "openrc") or not manager_available():
         logger.warning("service_control: no usable init manager — skipping detached restart")
         return
     real = [r for r in (_resolve(s, init) for s in services) if r]

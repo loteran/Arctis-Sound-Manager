@@ -324,7 +324,7 @@ def test_detect_init_with_the_fakes(tmp_path, monkeypatch):
     (bin_ / "dinitctl").unlink()
     fake_read.comm = "openrc-init\n"
     init_system.detect_init.cache_clear()
-    assert init_system.detect_init() == "unknown"     # OpenRC alone: ASM has no support (#320)
+    assert init_system.detect_init() == "openrc"      # OpenRC alone: identified, but ASM ships no service definitions (#320)
     init_system.detect_init.cache_clear()
 
 

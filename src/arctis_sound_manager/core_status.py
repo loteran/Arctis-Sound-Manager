@@ -49,6 +49,15 @@ class StatusMixin:
                     continue
                 try:
                     from arctis_sound_manager.pw_utils import get_xrun_counts
+                    # Need-driven: a node that is not running cannot miss a
+                    # deadline, so at rest (nothing playing) do not spawn
+                    # pw-top at all. The graph mirror tells us for free.
+                    busy = await asyncio.get_running_loop().run_in_executor(
+                        None, self._chain_is_running)
+                    if not busy:
+                        previous = {}
+                        streak = 0
+                        continue
                     current = await asyncio.get_running_loop().run_in_executor(
                         None, get_xrun_counts, self._XRUN_NODE_FRAGMENTS)
                 except Exception as exc:
@@ -78,6 +87,30 @@ class StatusMixin:
                 notified = True
         except asyncio.CancelledError:
             raise
+
+    def _chain_is_running(self) -> bool:
+        """True when one of our chain nodes is in the "running" state.
+
+        Read from the long-lived graph mirror, so it costs no process (no one-shot
+        pw-dump either). When the mirror cannot say, answer False: no information
+        means no sample.
+        """
+        try:
+            from arctis_sound_manager import pw_graph_mirror
+            graph = pw_graph_mirror.get_snapshot()
+        except Exception:
+            return False
+        for obj in graph or ():
+            if not isinstance(obj, dict) or obj.get("type") != "PipeWire:Interface:Node":
+                continue
+            info = obj.get("info") or {}
+            if info.get("state") != "running":
+                continue
+            props = info.get("props") or {}
+            name = str(props.get("node.name", ""))
+            if any(frag in name for frag in self._XRUN_NODE_FRAGMENTS):
+                return True
+        return False
 
     def _notify_xruns(self) -> None:
         """Tell the user once, and say what to do about it."""

@@ -239,9 +239,9 @@ class Explorer:
         env.update(extra)
         env["ORACLE_ROLE"] = "app"
         log = open(self.b.logs / f"app-{app_id}.log", "ab")
+        from ..bench.scenario import playback_argv
         proc = subprocess.Popen(
-            ["pw-cat", "--playback", "--raw", "--rate", "48000", "--channels", "2",
-             "--format", "s16", "--properties", prop, "-"],
+            playback_argv(prop),
             stdin=open("/dev/zero", "rb"), stdout=log, stderr=subprocess.STDOUT,
             env=env, start_new_session=True)
         self.apps[app_id] = proc

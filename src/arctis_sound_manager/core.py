@@ -32,7 +32,7 @@ from arctis_sound_manager.constants import (PULSE_AUX_NODE_NAME,
                                             STEELSERIES_VENDOR_ID)
 from arctis_sound_manager.hidraw_transport import (USB_TRANSPORT_STATE_FILE, HidrawTransport,
                                                    find_hidraw_nodes)
-from arctis_sound_manager.loopback_manager import (LoopbackManager, make_specs,
+from arctis_sound_manager.loopback_manager import (LoopbackManager, make_specs, OPTIONAL_CHANNELS,
                                                    current_pipewire_socket_signature)
 from arctis_sound_manager.channel_volumes import load_channel_volumes
 from arctis_sound_manager.pactl import ONLY_PHYSICAL, PulseAudioManager
@@ -809,6 +809,39 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             )
         except Exception as exc:
             self.logger.error("recreate_loopbacks_game_media: unexpected error: %r", exc)
+
+    def ensure_optional_loopbacks(self) -> list[str]:
+        """Start the opt-in loopbacks (Aux) that are switched on but not running.
+
+        The Aux sink used to exist only if ``setup_loopbacks()`` ran after the
+        setting was on. Turning it on while the headset was away (or any path
+        that left a device registered without a rebuild) therefore left the
+        setting on and no ``Arctis_Aux`` sink, until the next full device
+        configure. Idempotent and cheap: a dict lookup when nothing is missing.
+        Returns the channels it started.
+        """
+        if not device_state.is_device_set():
+            return []
+        if not bool(getattr(getattr(self, 'general_settings', None), 'aux_enabled', False)):
+            return []
+        known = self.loopback_manager.specs()
+        specs = make_specs(
+            sonar=self._read_eq_mode_is_sonar(),
+            physical_game=device_state.get_physical_out_game(),
+            physical_chat=device_state.get_physical_out_chat(),
+            device_name=device_state.get_channel_label(),
+            aux=True,
+        )
+        missing = [s for s in specs
+                   if s.channel in OPTIONAL_CHANNELS and s.channel not in known]
+        for spec in missing:
+            self.logger.info("ensure_optional_loopbacks: %s is enabled but missing — "
+                             "creating it", spec.capture_name)
+            self.loopback_manager.start(spec)
+        if missing:
+            self._link_loopbacks(missing)
+            self._queue_volume_restore(s.channel for s in missing)
+        return [s.channel for s in missing]
 
     def recreate_loopback_single(self, channel: str) -> None:
         """Recreate the loopback for a single channel, leaving all others intact.

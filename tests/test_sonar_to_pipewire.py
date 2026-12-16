@@ -3228,7 +3228,7 @@ def test_check_and_fix_regenerates_media_hesuvi_on_slider_drift(tmp_path, monkey
     assert "Immersion: 50%" in game_conf
 
 
-def test_missing_version_marker_never_regenerates_eq_confs(tmp_path, monkeypatch):
+def test_missing_version_marker_rebuilds_eq_confs_keeping_curve(tmp_path, monkeypatch):
     """A marker-less but otherwise valid EQ conf must be left ALONE.
 
     Guard rail for the "Scope" note on _CONF_VERSION: the repair path for the
@@ -3264,7 +3264,7 @@ def test_missing_version_marker_never_regenerates_eq_confs(tmp_path, monkeypatch
         'context.modules = [\n'
         '  { name = libpipewire-module-filter-chain\n'
         '    args = { filter.graph = { nodes = [\n'
-        '      { type = builtin  name = eq0  label = bq_peaking\n'
+        '      { type = builtin  name = bq0  label = bq_peaking\n'
         '        control = { Freq = 120.0  Q = 1.0  Gain = 6.0 } }\n'
         '    ] }\n'
         '    capture.props  = { audio.channels = 8 }\n'
@@ -3277,11 +3277,15 @@ def test_missing_version_marker_never_regenerates_eq_confs(tmp_path, monkeypatch
 
     stp.check_and_fix_stale_configs()
 
-    for name in ("sonar-game-eq.conf", "sonar-media-eq.conf", "sonar-micro-eq.conf"):
-        assert (tmp_path / name).read_text() == configured, (
-            f"{name} was rewritten — a missing version marker must never flatten "
-            "a user's EQ (see the Scope note on _CONF_VERSION)"
-        )
+    # EQ confs: a missing marker now triggers a rebuild, but the curve is
+    # recovered from the conf itself so the user's gain survives (the old
+    # outdated-conf-with-no-state rule left a silent pre-1.2.24 chain).
+    for name in ("sonar-game-eq.conf", "sonar-media-eq.conf"):
+        new = (tmp_path / name).read_text()
+        assert "ASM-CONF-VERSION" in new
+        assert "Gain = 6.0" in new, f"{name} lost the user's band"
+    # The micro conf is still left alone.
+    assert (tmp_path / "sonar-micro-eq.conf").read_text() == configured
 
 
 # ── CHA-6 — the Output channel's setting and conf must not diverge silently ──

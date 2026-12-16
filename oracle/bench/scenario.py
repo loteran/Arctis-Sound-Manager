@@ -5,6 +5,20 @@ import os
 import subprocess
 
 
+def playback_argv(prop: str) -> list[str]:
+    """pw-cat argv for a fake app whose stream carries its own pid.
+
+    ``pw-cat --properties`` replaces the stream's default properties, which drops
+    ``application.process.id`` from what PulseAudio clients see. A real app
+    always has it, and the router needs it to recognise a Steam launch (it reads
+    SteamGameId from /proc/<pid>/environ). The shell execs pw-cat, so ``$$`` is
+    the pid of the process that plays.
+    """
+    script = ('exec pw-cat --playback --raw --rate 48000 --channels 2 --format s16 '
+              '--properties "$(printf %s "$1" | sed "s/@PID@/$$/")" -')
+    return ["sh", "-c", script, "sh", prop.replace("{ ", '{ application.process.id = "@PID@" ', 1)]
+
+
 def _player(props: dict[str, str], env_extra: dict[str, str], env: dict[str, str],
             log: str) -> subprocess.Popen:
     prop = "{ " + " ".join(f'{k} = "{v}"' for k, v in props.items()) + " }"
@@ -13,8 +27,7 @@ def _player(props: dict[str, str], env_extra: dict[str, str], env: dict[str, str
     e["ORACLE_ROLE"] = "app"
     # An endless stream of silence: raw s16 stereo read from /dev/zero.
     return subprocess.Popen(
-        ["pw-cat", "--playback", "--raw", "--rate", "48000", "--channels", "2",
-         "--format", "s16", "--properties", prop, "-"],
+        playback_argv(prop),
         stdin=open("/dev/zero", "rb"), stdout=open(log, "ab"), stderr=subprocess.STDOUT,
         env=e, start_new_session=True)
 

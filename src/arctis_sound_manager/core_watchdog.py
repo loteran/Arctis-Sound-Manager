@@ -385,6 +385,20 @@ class WatchdogMixin:
                     )
                     continue
 
+                # Opt-in channel (Aux) switched on but with no loopback: the
+                # setting was changed while the headset was away, or the sink
+                # was never built. Start it rather than waiting for a rebuild.
+                try:
+                    _created = await asyncio.get_running_loop().run_in_executor(
+                        None, self.ensure_optional_loopbacks)
+                    if _created:
+                        _overrides_needed = True
+                except AttributeError:
+                    pass  # stripped-down engines in tests
+                except Exception as exc:
+                    self.logger.error(
+                        "_loopback_watchdog: optional loopback pass failed: %r", exc)
+
                 # Volume-restore pass: re-assert saved virtual-sink levels for any
                 # channel that was just (re)created, once its sink is back in the
                 # graph (issue #134). Best-effort — never break the watchdog.
@@ -648,8 +662,19 @@ class WatchdogMixin:
 
                 from arctis_sound_manager.sonar_to_pipewire import (
                     ensure_spatial_eq_links, spatial_channels)
-                await _enforce_hop("spatial EQ", ensure_spatial_eq_links, spatial_channels(),
-                                   skip_targets=_physical_skip_targets)
+                # The spatial chain (effect_output.sonar-<ch>-eq → HeSuVi) only
+                # exists in Sonar EQ mode (and not in filter-chain safe mode,
+                # which _read_eq_mode_is_sonar accounts for). In simple mode —
+                # the usual state of generic/no-headset mode — there is nothing
+                # to link, and treating that as a failure escalated to
+                # ensure_filter_chain_healthy() and logged "hop still unlinked"
+                # every 30 s forever.
+                if WatchdogMixin._spatial_chain_expected():
+                    await _enforce_hop("spatial EQ", ensure_spatial_eq_links,
+                                       spatial_channels(),
+                                       skip_targets=_physical_skip_targets)
+                else:
+                    _hop_fail_ticks.pop("spatial EQ", None)
 
                 # ── Physical output link-enforcement (headset power-cycle) ───
                 # effect_output.sonar-chat-eq and effect_output.virtual-
@@ -1006,6 +1031,18 @@ class WatchdogMixin:
             self.logger.error(
                 "_loopback_watchdog: error enforcing %s hop: %r", hop, exc
             )
+
+    @staticmethod
+    def _spatial_chain_expected() -> bool:
+        """Whether the Sonar spatial chain should exist (Sonar EQ mode, not safe mode).
+
+        Errs towards True: if the mode cannot be read, keep enforcing.
+        """
+        try:
+            from arctis_sound_manager.core import CoreEngine
+            return bool(CoreEngine._read_eq_mode_is_sonar())
+        except Exception:  # noqa: BLE001
+            return True
 
     @staticmethod
     def _streamer_mode_on() -> bool:

@@ -115,6 +115,7 @@ from arctis_sound_manager.sonar_pw_confparse import (  # noqa: F401
     _backup_conf,
     _eq_state_path,
     _load_eq_state,
+    _recover_eq_state_from_conf,
     _micro_state_path,
     _sanitize_nr_subproc,
     _load_micro_state,
@@ -754,7 +755,13 @@ def _restart_filter_chain() -> None:
     # Parking the graph before the SIGTERM (issue #100: PipeWire 1.6.7 segfaults
     # when filter-chain is killed mid-cycle) is now sc.restart's job for every
     # "filter-chain" caller (#233), not just this one — see service_control.restart.
-    sc.restart("filter-chain", timeout=15)
+    if not sc.can_manage():
+        _log.info("filter-chain restart skipped: no init manager ASM can drive (#320)")
+        return
+    if not sc.restart("filter-chain", timeout=15):
+        # Could not issue the restart: not evidence of a crash-loop.
+        _log.warning("filter-chain restart command failed — not judging it a crash-loop")
+        return
 
     if not _poll_filter_chain_stable():
         _log.warning(
@@ -855,6 +862,15 @@ def ensure_filter_chain_healthy(graph: list | None = None) -> bool:
     if graph is not None and filter_chain_graph_healthy(graph):
         return True
 
+    # No init manager ASM can drive (unknown init, OpenRC — #320): a service
+    # that cannot be started is not a service that crashed. Judging it a
+    # crash-loop moved the user's micro EQ configs aside for nothing.
+    if not sc.can_manage():
+        _log.info(
+            "ensure_filter_chain_healthy: init manager %r cannot be driven by ASM — "
+            "not judging filter-chain health (no safe mode)", sc.detect_init())
+        return True
+
     # Primary check: is the service running right now?
     if not sc.is_active("filter-chain"):
         _log.warning(
@@ -862,7 +878,13 @@ def ensure_filter_chain_healthy(graph: list | None = None) -> bool:
             "boot/attach — starting it and checking for stability before "
             "deciding on safe mode"
         )
-        sc.start("filter-chain")
+        if not sc.start("filter-chain"):
+            # The start command itself failed or could not be issued: that says
+            # nothing about a crash-loop, so never infer one from it.
+            _log.warning(
+                "ensure_filter_chain_healthy: could not start filter-chain — "
+                "not a crash-loop, leaving the EQ configs alone")
+            return True
         if _poll_filter_chain_stable():
             return True
         _log.warning(
@@ -2008,13 +2030,32 @@ def _regenerate_eq_conf(
     function replaces, and the log line says so explicitly — "regenerating"
     alone used to give no indication the EQ was actually being discarded.
     """
+    # Read the old conf BEFORE anything overwrites it: with no saved state it
+    # is the only record of the user's curve (an outdated conf with no
+    # sonar_eq_state_<channel>.json used to be kept as-is, or flattened).
+    try:
+        old_content = conf_path.read_text()
+    except OSError:
+        old_content = ""
+
     backup = _backup_conf(conf_path)
     if backup is not None:
         log.info("%s backed up to %s before regenerating (%s)",
                   conf_path.name, backup.name, reason)
 
     state = _load_eq_state(channel)
+    recovered = False
+    if state is None and old_content:
+        state = _recover_eq_state_from_conf(old_content)
+        recovered = state is not None
     if state is not None:
+        if recovered:
+            log.warning(
+                "%s: no saved EQ state — recovering the curve from the conf "
+                "itself (%d bands, macros basses=%+.1f voix=%+.1f aigus=%+.1f)",
+                conf_path.name, len(state["bands"]), state["basses_db"],
+                state["voix_db"], state["aigus_db"],
+            )
         generate_sonar_eq_conf(
             channel, state["bands"],
             state["basses_db"], state["voix_db"], state["aigus_db"],
@@ -2024,6 +2065,11 @@ def _regenerate_eq_conf(
             target_override=target,
             collapse_neutral=True,
         )
+        if recovered:
+            # Persist the recovered curve so later repairs have it too.
+            _save_eq_state(channel, state["bands"], state["basses_db"],
+                           state["voix_db"], state["aigus_db"],
+                           state["boost_db"], state["smart_volume"])
         log.warning(
             "%s regenerated (%s) — rebuilt from the last saved EQ state, "
             "bands/macros/boost preserved",
@@ -2430,6 +2476,16 @@ def check_and_fix_stale_configs() -> tuple[bool, bool]:
                 log.info("%s is an identity EQ — loading the pass-through "
                          "conf instead of idle biquads (#460)", name)
                 regen_reason = "identity EQ (flat bypass)"
+
+            # An outdated conf with NO saved state is the one case that
+            # must be repaired: it was kept "to avoid flattening the EQ",
+            # but a pre-v1.2.24 shape has no ports and silences the channel.
+            # _regenerate_eq_conf recovers the curve from the conf itself.
+            if (regen_reason is None and _conf_is_outdated(content)
+                    and _load_eq_state(name.replace("sonar-", "").replace("-eq.conf", "")) is None):
+                log.warning("%s predates conf version %d and has no saved EQ "
+                            "state — regenerating from its own curve", name, _CONF_VERSION)
+                regen_reason = "outdated conf, no saved state"
 
             # NOTE: _conf_is_outdated() is deliberately NOT a regeneration
             # trigger here — see the "Scope" note on _CONF_VERSION. The regen
@@ -2902,15 +2958,16 @@ def ensure_sonar_eq_configs() -> bool:
                     channel, exp["target"],
                 )
                 regen_reason = "wrong target"
-            elif _conf_is_outdated(content) and _load_eq_state(channel) is not None:
-                # An older shape *and* the curve on file to rebuild it from,
-                # so the rebuild costs the user nothing. Without saved state
-                # the conf is left alone — the regen would fall back to a
-                # bypass and flatten their bands, which is worse than an old
-                # shape (the reason check_and_fix_stale_configs() never
-                # version-checks these).
+            elif _conf_is_outdated(content):
+                # An older shape. The curve is rebuilt from the saved state,
+                # or failing that from the conf's own biquad nodes; only an
+                # unparseable conf becomes a flat bypass. Leaving a
+                # pre-v1.2.24 conf alone (no inputs/outputs, mono chain for
+                # 8 channels) is not "keeping the EQ": its output node has no
+                # ports and the channel is silent.
                 log.info("sonar-%s-eq.conf predates conf version %d — regenerating "
-                         "from the saved curve", channel, _CONF_VERSION)
+                         "(saved curve, else recovered from the conf)",
+                         channel, _CONF_VERSION)
                 regen_reason = "outdated conf version"
 
         if regen_reason is not None:

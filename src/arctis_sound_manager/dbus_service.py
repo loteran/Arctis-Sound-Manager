@@ -427,6 +427,9 @@ def build_sink_options(sinks, list_name: str) -> list[dict[str, str]]:
 
 
 class ArctisManagerDbusSettingsService(ServiceInterface):
+    _GENERIC_REAPPLY_SETTINGS = ('generic_device_mode', 'generic_output_device',
+                                 'generic_input_device')
+
     def __init__(self, core: CoreEngine):
         super().__init__(DBUS_SETTINGS_INTERFACE_NAME)
         self.core_engine = core
@@ -851,6 +854,22 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
                     name='asm-preferred-device-switch',
                     daemon=True,
                 ).start()
+
+            if setting in self._GENERIC_REAPPLY_SETTINGS:
+                # No-headset (generic) mode builds its channels from these
+                # settings only inside configure_virtual_sinks(); without a
+                # re-run the pick sat unapplied until the next daemon start.
+                # The mode switch itself must re-run too (on or off).
+                generic_on = getattr(self.core_engine.general_settings,
+                                     'generic_device_mode', False)
+                if setting == 'generic_device_mode' or generic_on:
+                    self.logger.info(
+                        "%s set to %r — reconfiguring virtual sinks", setting, value)
+                    threading.Thread(
+                        target=self.core_engine.configure_virtual_sinks,
+                        name='asm-generic-settings-switch',
+                        daemon=True,
+                    ).start()
 
             _oled = self.core_engine.oled_manager
             if _oled is not None:

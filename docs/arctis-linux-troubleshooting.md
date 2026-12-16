@@ -27,6 +27,12 @@ you hear nothing in the headset.
   page under **Other applications**, with the device it plays on, so you can
   send it to a channel from there.
 
+- One channel (for example Media) stays silent after upgrading from a very old
+  version: its equaliser file in `~/.config/pipewire/filter-chain.conf.d/` dates
+  from before v1.2.24. Newer versions rebuild it automatically, keeping your
+  bands and macros. On older ASM, move `sonar-media-eq.conf` aside and run
+  `systemctl --user restart arctis-manager`.
+
 ## The ChatMix dial does nothing
 
 The dial balances ASM's **Game** channel against its **Chat** channel. If the

@@ -347,6 +347,69 @@ def _load_eq_state(channel: str) -> dict | None:
         "smart_volume": smart_volume,
     }
 
+# Inverse of eq_types.PW_LABEL for the labels a recoverable conf can carry.
+_LABEL_TO_BAND_TYPE: dict[str, str] = {
+    "bq_peaking":   "peakingEQ",
+    "bq_lowshelf":  "lowShelving",
+    "bq_highshelf": "highShelving",
+    "bq_lowpass":   "lowPass",
+    "bq_highpass":  "highPass",
+    "bq_notch":     "notchFilter",
+    "bq_allpass":   "allPass",
+    "bq_bandpass":  "bandPassPeak0dB",
+}
+
+_BQ_NODE_RE = re.compile(
+    r"\{\s*type\s*=\s*builtin\s+name\s*=\s*(?P<name>\S+)\s+label\s*=\s*(?P<label>bq_\w+)"
+    r"\s+control\s*=\s*\{\s*Freq\s*=\s*(?P<freq>-?[\d.]+)\s+Q\s*=\s*(?P<q>-?[\d.]+)"
+    r"\s+Gain\s*=\s*(?P<gain>-?[\d.]+)\s*\}"
+)
+
+
+def _recover_eq_state_from_conf(content: str) -> dict | None:
+    """Rebuild an EQ state (same shape as :func:`_load_eq_state`) from the
+    biquad nodes of an existing generated conf, or ``None`` if unparseable.
+
+    Regular bands are the ``bq<N>`` nodes, the macros the ``macro_basses`` /
+    ``macro_voix`` / ``macro_aigus`` ones; the ``boost`` node is ignored (it
+    folds the headroom in, so it cannot be told apart from the user's boost).
+    A conf with no biquad at all (a flat bypass, or garbage) returns ``None``:
+    the caller's bypass fallback rebuilds exactly that. Used when a conf predates the current shape
+    and no ``sonar_eq_state_<channel>.json`` was ever saved.
+    """
+    if "filter.graph" not in content:
+        return None
+    bands: list[EqBand] = []
+    macros = {"basses": 0.0, "voix": 0.0, "aigus": 0.0}
+    try:
+        for m in _BQ_NODE_RE.finditer(content):
+            name = m.group("name")
+            freq, q, gain = float(m.group("freq")), float(m.group("q")), float(m.group("gain"))
+            if name.startswith("macro_"):
+                key = name[len("macro_"):]
+                if key in macros:
+                    macros[key] = gain
+                continue
+            if re.fullmatch(r"bq\d+", name):
+                bands.append(EqBand(
+                    freq=freq, gain=gain, q=q,
+                    type=_LABEL_TO_BAND_TYPE.get(m.group("label"), "peakingEQ"),
+                    enabled=True,
+                ))
+    except ValueError:
+        return None
+    if not bands and not any(m.group("name").startswith("macro_")
+                             for m in _BQ_NODE_RE.finditer(content)):
+        return None
+    return {
+        "bands": bands,
+        "basses_db": macros["basses"],
+        "voix_db": macros["voix"],
+        "aigus_db": macros["aigus"],
+        "boost_db": 0.0,
+        "smart_volume": None,
+    }
+
 def _micro_state_path() -> Path:
     return Path.home() / ".config" / "arctis_manager" / "sonar_micro_state.json"
 

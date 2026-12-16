@@ -93,8 +93,9 @@ failed isolation check, a requested version that is not what runs).
   `systemctl` is hidden), all backed by the same units layer and logged to
   `logs/systemctl-calls.jsonl`. On dinit the bench home gets the service
   directory `asm-setup` would create (`~/.config/dinit.d`, `boot.d/` links).
-  ASM has no OpenRC support (#320): under `--init openrc` it detects no init
-  manager and its service calls are skipped, which is what the bench shows.
+  ASM only recognises OpenRC (#320): under `--init openrc` `detect_init()`
+  answers `openrc`, its service calls are skipped (no service definitions are
+  shipped) and filter-chain health is not judged, so no safe mode is entered.
 
 ## Running it
 
