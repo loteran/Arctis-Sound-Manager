@@ -29,8 +29,8 @@ you hear nothing in the headset.
 
 - One channel (for example Media) stays silent after upgrading from a very old
   version: its equaliser file in `~/.config/pipewire/filter-chain.conf.d/` dates
-  from before v1.2.24. Newer versions rebuild it automatically, keeping your
-  bands and macros. On older ASM, move `sonar-media-eq.conf` aside and run
+  from before v1.2.24. Since v1.7.20 ASM rebuilds it automatically, keeping your
+  bands and macros. Before v1.7.20, move `sonar-media-eq.conf` aside and run
   `systemctl --user restart arctis-manager`.
 
 ## The ChatMix dial does nothing
