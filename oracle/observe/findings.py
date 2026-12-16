@@ -70,6 +70,7 @@ _RULE_TITLES = {
     "S3": "S3  no log flood",
     "G1": "G1  graph integrity (explorer)",
     "G6": "G6  real sound (explorer)",
+    "G7": "G7  EQ chains keep their ports (explorer)",
     "Y3": "Y3  no crash under hostile timings (explorer)",
 }
 
@@ -79,12 +80,18 @@ def build_report(findings: list[Finding], meta: dict | None = None,
     lines: list[str] = []
     meta = meta or {}
     for k, v in meta.items():
+        if k == "seeded_from" and isinstance(v, dict):
+            lines.append(f"seeded from: {v.get('source')} ({len(v.get('files written', []))} file(s), "
+                         f"{len(v.get('keys dropped', []))} key(s) dropped, "
+                         f"{len(v.get('targets rewritten', []))} target(s) rewritten, "
+                         f"{len(v.get('sections skipped', []))} section(s) skipped; details in --json)")
+            continue
         lines.append(f"{k}: {v}")
     if meta:
         lines.append("")
     bad = untracked(findings)
     lines.append(f"{len(bad)} untracked violation(s), {len(findings) - len(bad)} tracked")
-    extra = [r for r in ("G1", "G6", "Y3") if meta.get("explore") or any(f.rule == r for f in findings)]
+    extra = [r for r in ("G1", "G6", "G7", "Y3") if meta.get("explore") or any(f.rule == r for f in findings)]
     for rule in ("S1", "S2", "S3", *extra):
         group = [f for f in findings if f.rule == rule]
         lines += ["", "=" * 72, _RULE_TITLES[rule] + f"  ({len(group)})", "=" * 72]

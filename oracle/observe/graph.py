@@ -188,7 +188,7 @@ class GraphObserver:
         self.target.ignore_pids.add(self.proc.pid)
         self._thread = threading.Thread(target=self._run, name="graph-observer", daemon=True)
         self._thread.start()
-        deadline = time.time() + 10
+        deadline = time.time() + 60
         while not self.tracker.ready and time.time() < deadline:
             time.sleep(0.05)
 

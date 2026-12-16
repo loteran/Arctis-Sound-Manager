@@ -17,7 +17,7 @@ from typing import Callable
 
 from ..observe.findings import Finding
 from . import audio, g6, plan as planmod
-from .g1 import Graph, Violation, check_g1, resolve_device
+from .g1 import Graph, Violation, check_g1, check_g7_files, resolve_device
 from .model import SINK_OF, Model, read_model
 
 BUS = "name.giacomofurlan.ArctisManager.Next"
@@ -361,7 +361,7 @@ class Explorer:
     def check(self, label: int, baseline: bool = False) -> dict:
         dump = self.dump()
         model = read_model(self.config_dir)
-        g1 = check_g1(dump, model)
+        g1 = check_g1(dump, model) + check_g7_files(self.b.config / "pipewire/filter-chain.conf.d")
         g6v, measures = self.g6_pass(dump, model, {} if baseline else None)
         entry = {"g1_first": [v.detail for v in g1], "g6_first": [v.detail for v in g6v],
                  "measures": measures, "apps": self.snapshot_apps(dump)}
@@ -370,7 +370,7 @@ class Explorer:
             self.settle(time.time() - 1.0, quiet=2.0, maxs=12.0)
             dump = self.dump()
             model = read_model(self.config_dir)
-            g1b = check_g1(dump, model)
+            g1b = check_g1(dump, model) + check_g7_files(self.b.config / "pipewire/filter-chain.conf.d")
             keys1 = {(v.kind, v.key) for v in g1}
             g1 = [v for v in g1b if (v.kind, v.key) in keys1]
             if g6v:
@@ -390,7 +390,7 @@ class Explorer:
         f = self.agg.get(key)
         if f is None:
             upto = self.result.actions[: label + 1] if label >= 0 else []
-            f = Finding(v.rule, "graph" if v.rule == "G1" else v.key, v.kind, v.key, 0, 0.0, [])
+            f = Finding(v.rule, "graph" if v.rule in ("G1", "G7") else v.key, v.kind, v.key, 0, 0.0, [])
             f.reproducer = {
                 "seed": self.seed, "action_index": label,
                 "preceding": [short(x) for x in upto[-8:]],
