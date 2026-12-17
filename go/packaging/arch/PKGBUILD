@@ -18,7 +18,7 @@ depends=(
     # HeSuVi 7.1 filter-chain (plate_1423) and the HRIR download.
     'swh-plugins' 'curl'
 )
-makedepends=('go>=2:1.27' 'pkgconf')
+makedepends=('go>=2:1.27' 'pkgconf' 'lld')
 optdepends=(
     'noise-suppression-for-voice: RNNoise mic noise cancellation (ClearCast)'
     'noise-suppression-for-voice-git: RNNoise mic noise cancellation (ClearCast), from the AUR'
@@ -48,6 +48,27 @@ build() {
     repo="$(_repo)"; go="$(_go)"
     cd "$repo/go"
     export CGO_ENABLED=1
+    # The package must run on any x86_64 CPU, not just the one it was built
+    # on; a Zen 4 build refused to start on a Zen 2 Ryzen 3600X with "CPU ISA
+    # level is lower than required". Two things raise the level:
+    #  - a makepkg.conf with -march=native (CachyOS ships one) lets the cgo C
+    #    code use the build CPU's instructions (AVX-512 on Zen 4). Drop any
+    #    -march/-mtune and pin the baseline; GOAMD64=v1 does the same for Go.
+    #  - glibc's Scrt1.o on CachyOS's znver4/v4 repos carries an "x86 ISA
+    #    needed: v4" property, and GNU ld copies it into every executable,
+    #    whatever the flags. lld does not carry that property over, so link
+    #    with it. (Go code has no IBT/SHSTK, so no CET marking is lost.)
+    _portable() {
+        local out=() f
+        for f in $1; do
+            case "$f" in -march=*|-mtune=*) ;; *) out+=("$f") ;; esac
+        done
+        echo "${out[*]} -march=x86-64 -mtune=generic"
+    }
+    CFLAGS="$(_portable "$CFLAGS")"
+    CXXFLAGS="$(_portable "$CXXFLAGS")"
+    export GOAMD64=v1
+    LDFLAGS="$LDFLAGS -fuse-ld=lld"
     export CGO_CPPFLAGS="$CPPFLAGS" CGO_CFLAGS="$CFLAGS" CGO_CXXFLAGS="$CXXFLAGS" CGO_LDFLAGS="$LDFLAGS"
     export GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
     export GOTOOLCHAIN=local
@@ -81,6 +102,15 @@ package() {
     install -Dm755 "$srcdir/bin/asm-cli"          "$pkgdir/usr/bin/asm-cli"
     install -Dm755 "$srcdir/bin/asm-setup"        "$pkgdir/usr/bin/asm-setup"
     install -Dm755 "$srcdir/bin/asm-diag-dinit"   "$pkgdir/usr/bin/asm-diag-dinit"
+
+    # Refuse to ship binaries a v1/v2 CPU's loader would reject (see build()).
+    local bin
+    for bin in "$pkgdir"/usr/bin/*; do
+        if readelf -n "$bin" | grep -q 'x86 ISA needed:.*x86-64-v[34]'; then
+            echo "$bin needs x86-64-v3/v4 — it will not start on older CPUs" >&2
+            return 1
+        fi
+    done
 
     # Data (go/internal/assets looks here).
     install -Dm644 "$src"/devices/*.yaml -t "$share/devices/"
