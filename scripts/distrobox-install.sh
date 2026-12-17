@@ -32,7 +32,7 @@ Options:
 
 Supported hosts (auto-detected):
   Bazzite                  → distrobox/bazzite.sh    (Arch container)
-  Fedora Silverblue/Kinoite → distrobox/silverblue.sh (Fedora 41 container)
+  Fedora Silverblue/Kinoite → distrobox/silverblue.sh (Fedora container matching the host release)
   SteamOS / Steam Deck     → distrobox/steamos.sh    (Arch container)
 
 Log: ~/.cache/asm-distrobox-install.log

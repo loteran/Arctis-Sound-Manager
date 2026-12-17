@@ -18,7 +18,11 @@ _UDEV_UACCESS_RULES="/etc/udev/rules.d/70-steelseries-arctis-uaccess.rules"
 _HIDRAW_SYMLINK_RULES="/etc/udev/rules.d/90-asm-hidraw-symlink.rules"
 _HIDRAW_RUN_DIR="/run/asm-hidraw"
 _HIDRAW_TMPFILES_CONF="/etc/tmpfiles.d/asm-hidraw.conf"
-_IMAGE="registry.fedoraproject.org/fedora-toolbox:41"
+_COPR_RESULTS="https://download.copr.fedorainfracloud.org/results/loteran/arctis-sound-manager"
+# Oldest Fedora release the COPR still builds for. Below it the container
+# could not install ASM at all (issue #476: the image was pinned to 41).
+_FEDORA_FLOOR=42
+_IMAGE=""   # resolved by pick_image() — the host's own Fedora release
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -45,7 +49,7 @@ Options:
   --no-services  Skip enabling systemd services after install
   -h, --help     Show this help message
 
-Note: uses Fedora 41 + ASM COPR. The rnnoise plugin (ClearCast) is installed
+Note: uses a Fedora container matching the host release + ASM COPR. The rnnoise plugin (ClearCast) is installed
 automatically via lkiesow/noise-suppression-for-voice COPR during ASM setup.
 
 Log: ~/.cache/asm-distrobox-install.log
@@ -90,6 +94,50 @@ check_prereqs() {
 }
 
 # ---------------------------------------------------------------------------
+# Container image: same Fedora release as the host (issue #476)
+# ---------------------------------------------------------------------------
+# A host-matched container keeps its PipeWire client libraries in step with
+# the host daemon and never drifts onto an end-of-life release. The release
+# must also be one the COPR builds for, otherwise `dnf copr enable` fails:
+# walk down from the host release to the first one that has a repo. Offline
+# (no answer at all), trust the host release.
+_copr_has_release() {
+    local code
+    code=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 10 \
+        "$_COPR_RESULTS/fedora-$1-$(uname -m)/repodata/repomd.xml" 2>/dev/null) || code=000
+    case "$code" in
+        200) return 0 ;;
+        000) return 2 ;;   # no network / no curl: cannot tell
+        *)   return 1 ;;
+    esac
+}
+
+pick_image() {
+    local host_label host_ver ver rc
+    host_label=$( . /etc/os-release 2>/dev/null; echo "${VERSION_ID:-unknown}" )
+    host_ver=$host_label
+    if ! [[ "$host_ver" =~ ^[0-9]+$ ]] || (( host_ver < _FEDORA_FLOOR )); then
+        log_warn "Host Fedora release '$host_label' has no ASM build — using the newest COPR release"
+        host_ver=$(( _FEDORA_FLOOR + 10 ))
+    fi
+    for (( ver = host_ver; ver >= _FEDORA_FLOOR; ver-- )); do
+        _copr_has_release "$ver" && rc=0 || rc=$?
+        if [[ $rc -eq 0 ]]; then
+            break
+        elif [[ $rc -eq 2 ]]; then
+            log_warn "Could not reach the ASM COPR — assuming Fedora $ver is available"
+            break
+        fi
+    done
+    if (( ver < _FEDORA_FLOOR )); then
+        log_error "The ASM COPR has no build for Fedora $_FEDORA_FLOOR..$host_ver ($(uname -m))"
+        return 1
+    fi
+    _IMAGE="registry.fedoraproject.org/fedora-toolbox:$ver"
+    log_info "Container image: $_IMAGE (host: Fedora $host_label)"
+}
+
+# ---------------------------------------------------------------------------
 # Container helpers
 # ---------------------------------------------------------------------------
 container_exists() {
@@ -97,6 +145,7 @@ container_exists() {
 }
 
 create_container() {
+    pick_image
     log_step "Creating container '$_CONTAINER' (image: $_IMAGE)..."
     local cmd=(distrobox create --name "$_CONTAINER" --image "$_IMAGE" --home "$HOME" --pull --yes)
 

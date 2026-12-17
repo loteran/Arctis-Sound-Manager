@@ -57,6 +57,11 @@ do_uninstall() {
     done
     systemctl --user daemon-reload
 
+    # The services above are off now. Drop the first-run flag so the next
+    # install (a layered RPM, a native package...) runs asm-setup again on
+    # login and turns them back on (issue #476). Settings stay untouched.
+    rm -f "$HOME/.config/arctis_manager/.setup_done"
+
     log_info "Removing exported binaries..."
     if asm_container_exists; then
         local binaries=(asm-daemon asm-gui asm-cli asm-setup asm-router)

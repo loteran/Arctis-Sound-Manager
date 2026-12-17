@@ -67,7 +67,7 @@ which are required for USB headset access and hot-plug.
 |---|---|
 | `_common.sh` | Shared library sourced by all scripts (not executable) |
 | `bazzite.sh` | Installer for Bazzite (Arch container) |
-| `silverblue.sh` | Installer for Silverblue / Kinoite (Fedora 41 container) |
+| `silverblue.sh` | Installer for Silverblue / Kinoite (Fedora container matching the host release) |
 | `steamos.sh` | Installer for SteamOS / Steam Deck (Arch container) |
 | `uninstall.sh` | Uninstaller |
 | `udev-helpers/90-asm-hidraw-symlink.rules` | udev rule for hot-plug hidraw symlinks |
