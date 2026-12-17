@@ -19,6 +19,8 @@ import decky
 
 _TIMEOUT = 20.0      # a preset that restarts the filter-chain takes ~2 s
 _REPAIR_TIMEOUT = 60.0
+_LOG_LINES = 20      # stderr lines kept per failed call in the plugin log
+_last_logged: dict[str, tuple[int, str]] = {}
 
 
 def _env() -> dict:
@@ -52,7 +54,7 @@ async def _run(*args: str, timeout: float = _TIMEOUT) -> tuple[int, str, str]:
     env = _env()
     exe = _asm_cli(env)
     if exe is None:
-        return 127, "", "asm-cli not found: is Arctis Sound Manager installed?"
+        return _logged(args, 127, "", "asm-cli not found: is Arctis Sound Manager installed?")
     proc = await asyncio.create_subprocess_exec(
         exe, *args, env=env,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
@@ -60,8 +62,23 @@ async def _run(*args: str, timeout: float = _TIMEOUT) -> tuple[int, str, str]:
         out, err = await asyncio.wait_for(proc.communicate(), timeout)
     except asyncio.TimeoutError:
         proc.kill()
-        return 124, "", f"asm-cli {args[0]} timed out"
-    return proc.returncode, out.decode(errors="replace"), err.decode(errors="replace")
+        return _logged(args, 124, "", f"asm-cli {args[0]} timed out")
+    return _logged(args, proc.returncode, out.decode(errors="replace"), err.decode(errors="replace"))
+
+
+def _logged(args: tuple, code: int, out: str, err: str) -> tuple[int, str, str]:
+    """Copy asm-cli's stderr into the plugin log: the panel only shows its last
+    line, and an empty panel otherwise leaves nothing to report (#467)."""
+    tail = "\n".join(err.strip().splitlines()[-_LOG_LINES:])
+    # The panel polls status/preset/route while open: log a failure once, not
+    # on every refresh, and again only when it changes.
+    key = args[0] if args else ""
+    if (code, tail) != _last_logged.get(key, (0, "")):
+        _last_logged[key] = (code, tail)
+        if code or tail:
+            decky.logger.warning("asm-cli %s -> exit %s%s", " ".join(args), code,
+                                 f"\n{tail}" if tail else "")
+    return code, out, err
 
 
 def _result(code: int, err: str) -> dict:
