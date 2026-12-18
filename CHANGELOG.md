@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.21] - 18 December 2026
+
+### Added
+- **The Decky plugin logs why an action failed.** When `asm-cli` fails, its error goes to Decky's plugin log, once per distinct error, so an empty or broken panel leaves something to report. Suggested by @Canni22 (#467).
+- **3 new Sonar presets from SteelSeries GG 126.0.0.**
+
+### Fixed
+- **The Fedora Silverblue / Kinoite installer works again.** Its container was pinned to Fedora 41, which ASM's COPR no longer builds for, so every install stopped at enabling the repository. The container now uses the host's own Fedora release, or the newest one the COPR builds for. The distrobox uninstaller also clears the first-run flag, so moving to a native package turns the services back on at the next login. Diagnosed by @Boosh1 (#476).
+- **No more filter-chain restart at every start when the Output device is off.** With a TV or monitor switched off at boot, ASM took the surround Output config for a wrong channel count, rewrote the same file and restarted the audio chain each time.
+- **The behaviour check no longer reports ASM's reaction to a TV or display turning on as activity at rest.** A hardware output appearing or disappearing is now recorded as an outside event.
+
 ## [1.7.20] - 16 December 2026
 
 ### Added
