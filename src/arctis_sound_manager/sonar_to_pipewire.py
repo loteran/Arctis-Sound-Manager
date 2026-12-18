@@ -2908,6 +2908,19 @@ def ensure_sonar_eq_configs() -> bool:
     # (2.0–7.1). Include it so its node is (re)created if missing — its config
     # is otherwise only written when the user opens the Output EQ tab (#111).
     _out_target, _out_channels, _out_position = _resolve_external_output()
+    # A configured sink that is merely absent (TV or monitor switched off at
+    # boot) resolves to ("", 2): the generator keeps the target and layout
+    # already written in that case (generate_sonar_eq_conf), so expect exactly
+    # that. Comparing against the 2-channel fallback flagged a 7.1 conf as
+    # "wrong channel count" on every start with the TV off, rewrote the same
+    # file and restarted the filter-chain for nothing.
+    if not _out_target and _read_external_output_setting():
+        _out_conf = _CONF_DIR / "sonar-output-eq.conf"
+        _kept = _target_already_written(_out_conf) if _out_conf.exists() else ""
+        _kept_layout = _conf_layout(_out_conf) if _kept else None
+        if _kept and _kept_layout is not None:
+            _out_target = _kept
+            _out_channels, _out_position = _kept_layout
     expected["output"] = {
         "channels": _out_channels,
         "position": _out_position,
