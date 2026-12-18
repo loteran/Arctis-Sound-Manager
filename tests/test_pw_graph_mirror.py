@@ -262,3 +262,45 @@ def test_both_fail_is_none(monkeypatch):
     monkeypatch.setattr(pgm, "get_snapshot", lambda: None)
     monkeypatch.setattr(pw_utils, "_read_pw_dump_oneshot", lambda: None)
     assert pw_utils.pw_dump_or_none() is None
+
+
+# --- behaviour watch: hardware node churn is an outside event ----------------
+
+def _events(monkeypatch):
+    from arctis_sound_manager.watch import counters
+    seen = []
+    monkeypatch.setattr(counters, "note_event", lambda kind, ts=None: seen.append(kind))
+    return seen
+
+
+def test_device_node_add_and_remove_note_an_event(monkeypatch):
+    """A TV's HDMI sink coming and going explains ASM's re-routing (S1)."""
+    seen = _events(monkeypatch)
+    m, procs, _ = make()
+    m.get()
+    s = procs[0].stdout
+    s.feed(batch(node(1, "alsa_output.usb", **{"device.id": "40"})))
+    assert wait_for(lambda: m.synced)
+    assert seen == []                      # the initial dump is not a change
+    s.feed(batch(node(2, "alsa_output.hdmi", **{"device.id": "41"})))
+    assert wait_for(lambda: len(seen) == 1)
+    s.feed(batch({"id": 2, "info": None}))
+    assert wait_for(lambda: len(seen) == 2)
+    assert set(seen) == {"graph:device-node"}
+    m.stop()
+
+
+def test_asm_own_nodes_and_updates_note_nothing(monkeypatch):
+    """Loopbacks/filter-chain (no device.id) and property updates stay activity."""
+    seen = _events(monkeypatch)
+    m, procs, _ = make()
+    m.get()
+    s = procs[0].stdout
+    s.feed(batch(node(1, "alsa_output.usb", **{"device.id": "40"})))
+    assert wait_for(lambda: m.synced)
+    s.feed(batch(node(5, "Arctis_Game"), node(1, "alsa_output.usb", **{"device.id": "40"})))
+    assert wait_for(lambda: len(m.get()) == 2)
+    s.feed(batch({"id": 5, "info": None}))
+    assert wait_for(lambda: len(m.get()) == 1)
+    assert seen == []
+    m.stop()

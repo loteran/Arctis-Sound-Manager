@@ -84,6 +84,39 @@ def _enabled_by_env() -> bool:
         "0", "false", "no", "off")
 
 
+def _is_device_node(obj: dict | None) -> bool:
+    """A node backed by real hardware (ALSA, bluez): it carries ``device.id``.
+
+    ASM's own nodes (pw-loopback, filter-chain) have none, so their churn is
+    never mistaken for the world moving.
+    """
+    if not isinstance(obj, dict) or obj.get("type") != "PipeWire:Interface:Node":
+        return False
+    props = (obj.get("info") or {}).get("props") or {}
+    return "device.id" in props
+
+
+def _device_nodes_changed(objects: dict, batch: list) -> bool:
+    """True when *batch* adds or removes a hardware node (read before applying it).
+
+    A TV switching on or a display hotplug recreates its HDMI sink; ASM then
+    re-routes the Output channel. The behaviour watch must see that as an
+    outside event, or the reaction reads as activity "while idle".
+    """
+    for obj in batch:
+        if not isinstance(obj, dict):
+            continue
+        oid = obj.get("id")
+        if not isinstance(oid, int):
+            continue
+        if "type" not in obj and obj.get("info") is None and obj.get("props") is None:
+            if _is_device_node(objects.get(oid)):
+                return True
+        elif oid not in objects and _is_device_node(obj):
+            return True
+    return False
+
+
 def _apply_batch(objects: dict, batch: list) -> None:
     for obj in batch:
         if not isinstance(obj, dict):
@@ -326,9 +359,17 @@ class GraphMirror:
             with self._lock:
                 if self._proc is not proc:
                     return None
+                # The first batch is the initial dump, not a change.
+                changed = self._synced and _device_nodes_changed(self._objects, batch)
                 _apply_batch(self._objects, batch)
                 self._synced = True
                 self.last_event_monotonic = self._clock()
+            if changed:
+                try:
+                    from arctis_sound_manager.watch.counters import note_event
+                    note_event("graph:device-node")
+                except Exception:
+                    pass
 
 
 # --- process-wide instance ----------------------------------------------------
