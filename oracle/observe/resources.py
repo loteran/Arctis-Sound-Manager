@@ -83,11 +83,19 @@ def judge_series(series: Series, window: float, limits: ResourceLimits) -> list[
     if g > limits.thread_growth:
         out.append({"kind": "thread-growth",
                     "key": f"{s[0].threads} -> {s[-1].threads} threads", "value": g})
-    base = mean(x.rss_kb for x in s[:max(1, len(s) // 4)])
-    g = growth([x.rss_kb for x in s])
+    rss = [x.rss_kb for x in s]
+    q = max(1, len(rss) // 4)
+    base = mean(rss[:q])
+    g = growth(rss)
     if g > max(limits.rss_growth_kb, base * limits.rss_growth_ratio):
+        # Show what was judged (quartile means), not the first and last
+        # samples: a startup spike made "87 -> 74 MiB" read as a decrease.
+        mib = lambda kb: round(kb / 1024)  # noqa: E731
         out.append({"kind": "rss-growth",
-                    "key": f"{s[0].rss_kb // 1024} -> {s[-1].rss_kb // 1024} MiB", "value": g})
+                    "key": (f"{mib(base)} -> {mib(mean(rss[-q:]))} MiB (quartile means; "
+                            f"min {mib(min(rss))}, max {mib(max(rss))}, "
+                            f"first {mib(rss[0])}, last {mib(rss[-1])})"),
+                    "value": g})
     return out
 
 
