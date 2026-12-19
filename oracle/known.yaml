@@ -9,3 +9,11 @@ known:
       event (scripts/stream_guard.py, slow speed while no screen capture is
       up). Intended, kept on purpose (16/12/2026).
     issue: ''
+  - rule: S1
+    match: '^guard connection (opened|closed) org\.freedesktop\.DBus NameHasOwner$'
+    reason: >-
+      The same pw-dump resync: on newer PipeWire builds (Arch, CI) pw-dump
+      opens a session-bus connection for one NameHasOwner call. Attributed to
+      the guard's pw-dump by start time; the guard itself never calls it
+      (19/12/2026).
+    issue: ''
