@@ -4,8 +4,11 @@ An in-process monitor (dbus_next, ``Monitoring.BecomeMonitor``) sees every
 message. ``NameOwnerChanged`` for a unique name (``:1.N``) tells when a process
 opens or closes a bus connection; the process behind it is looked up *at that
 moment* from a second, persistent connection (short-lived connections are gone
-by the end of the window). A connection whose process cannot be read in time is
-"unattributed", described by the first method call it sent.
+by the end of the window). A connection gone before that lookup answers is
+attributed through what could still be read: the ancestry of its pid when the
+bus gave one, else the processes that had just started when it appeared
+(``proc.fresh_processes``). Only when none of these leads to a role is it
+"unattributed", described by its first call and the suspects seen.
 """
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ from collections import Counter
 from typing import Callable
 
 from .events import EventStore
+from .proc import ancestry, fresh_processes
 from .target import Target
 
 _BUS = "org.freedesktop.DBus"
@@ -77,11 +81,38 @@ class ConnectionTracker:
     def opened(self, name: str, ts: float) -> None:
         if name not in self.ignore_names:
             self._conns[name] = {"ts": ts, "pid": None, "first": None, "done": False,
-                                 "role": "unattributed", "key": "", "detail": ""}
+                                 "role": "unattributed", "key": "", "detail": "",
+                                 "chain": [], "suspects": []}
 
     def set_pid(self, name: str, pid: int | None) -> None:
         if name in self._conns:
             self._conns[name]["pid"] = pid
+            if pid is not None:
+                # Read now: the process may be gone by finalise().
+                self._conns[name]["chain"] = ancestry(pid)
+
+    def set_suspects(self, name: str, suspects: list[dict]) -> None:
+        if name in self._conns:
+            self._conns[name]["suspects"] = suspects
+
+    def _role_from_trail(self, c: dict) -> tuple[str | None, str]:
+        """Role through the recorded ancestry, else through the suspects."""
+        for pid, _comm in c["chain"][1:]:
+            role = self.role_of_pid(pid)
+            if role:
+                return role, "via parent " + " < ".join(f"{cm}[{p}]" for p, cm in c["chain"])
+        roles = {}
+        for sp in c["suspects"]:
+            for pid, _comm in [(sp["pid"], sp["comm"])] + sp["chain"][1:]:
+                role = self.role_of_pid(pid)
+                if role:
+                    roles.setdefault(role, sp)
+                    break
+        if len(roles) == 1:
+            role, sp = next(iter(roles.items()))
+            return role, ("by start time: " + sp["argv0"] + " < "
+                          + " < ".join(cm for _p, cm in sp["chain"][1:]))
+        return None, ""
 
     def call(self, name: str, dest: str | None, member: str | None, body=None) -> None:
         c = self._conns.get(name)
@@ -99,14 +130,22 @@ class ConnectionTracker:
             del self._conns[name]
             return
         role = self.role_of_pid(pid) if pid is not None else None
+        how = ""
+        if role is None:
+            role, how = self._role_from_trail(c)
         first = c["first"]
         c["key"] = first or "(no call seen)"
         if role is None:
             role = "unattributed"
+            suspects = ", ".join(
+                f"{sp['argv0']} (parent {sp['chain'][1][1] if len(sp['chain']) > 1 else '?'})"
+                for sp in c["suspects"][:4])
             c["detail"] = (f"pid {pid}, " if pid is not None else "process gone, ") \
-                + f"first call: {first or 'none seen'}"
+                + f"first call: {first or 'none seen'}" \
+                + (f"; just started: {suspects}" if suspects else "; no process started just before")
         else:
-            c["detail"] = f"{name} pid {pid}, first call: {first or 'none seen'}"
+            c["detail"] = f"{name} pid {pid}, first call: {first or 'none seen'}" \
+                + (f", {how}" if how else "")
         c["role"] = role
         self.store.add("dbus", role, "connection opened", c["key"], c["detail"], ts=c["ts"])
 
@@ -197,6 +236,13 @@ class DbusObserver:
                     hit = parse_owner_change(msg.body)
                     if hit and hit[0] == "open":
                         self.tracker.opened(hit[1], time.time())
+                        # Before any await: a short-lived client can be gone
+                        # by the time the pid lookup is answered.
+                        try:
+                            self.tracker.set_suspects(hit[1], fresh_processes(
+                                ignore=set(self.target.ignore_pids)))
+                        except Exception:  # noqa: BLE001 - best effort
+                            pass
                         t = asyncio.ensure_future(lookup(hit[1]))
                         tasks.add(t)
                         t.add_done_callback(tasks.discard)

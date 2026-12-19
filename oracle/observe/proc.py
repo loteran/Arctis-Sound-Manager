@@ -37,6 +37,54 @@ def read_cmdline(pid: int) -> list[str] | None:
     return [a.decode(errors="replace") for a in raw.split(b"\0") if a]
 
 
+def _start_age(pid: int) -> float | None:
+    """Seconds since *pid* started, from /proc (None if gone or unreadable)."""
+    try:
+        tail = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()
+        start_ticks = int(tail[19])                     # field 22, starttime
+        uptime = float(Path("/proc/uptime").read_text().split()[0])
+        return uptime - start_ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def ancestry(pid: int, depth: int = 8) -> list[tuple[int, str]]:
+    """[(pid, comm), (ppid, comm), ...] while the chain can still be read."""
+    out: list[tuple[int, str]] = []
+    cur = pid
+    for _ in range(depth):
+        st = read_stat(cur)
+        if st is None:
+            break
+        out.append((cur, st[0]))
+        if st[1] <= 1:
+            break
+        cur = st[1]
+    return out
+
+
+def fresh_processes(max_age: float = 2.0, ignore: set[int] | None = None) -> list[dict]:
+    """Processes started in the last *max_age* seconds, read right now.
+
+    For connections that are gone before anyone can ask the bus for their pid:
+    whoever opened one had just started (a short-lived tool), so the processes
+    that are new at the moment the connection appears are the suspects.
+    """
+    out = []
+    for pid in sorted(list_pids() - (ignore or set())):
+        age = _start_age(pid)
+        if age is None or age > max_age:
+            continue
+        st = read_stat(pid)
+        if st is None:
+            continue
+        argv = read_cmdline(pid) or []
+        out.append({"pid": pid, "comm": st[0], "ppid": st[1],
+                    "argv0": os.path.basename(argv[0]) if argv else st[0],
+                    "chain": ancestry(pid)})
+    return out
+
+
 def list_pids() -> set[int]:
     try:
         return {int(n) for n in os.listdir("/proc") if n.isdigit()}

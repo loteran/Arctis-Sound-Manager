@@ -97,3 +97,66 @@ def test_judge_s1_flags_churn_not_a_persistent_connection():
     assert abs(f[0].rate - 12.0) < 1e-6
     quiet = [x for x in judge_s1(st.window(2.0, 9.0), 60.0, tg)]
     assert quiet == []
+
+
+# --- short-lived clients: attribution after the process is gone -------------
+
+def _suspect(pid, argv0, chain):
+    return {"pid": pid, "comm": argv0, "ppid": chain[1][0] if len(chain) > 1 else 0,
+            "argv0": argv0, "chain": chain}
+
+
+def test_gone_process_attributed_through_its_recorded_parent(monkeypatch):
+    """The bus gave a pid, the process exited before finalise: its parent,
+    read at lookup time, still names the role."""
+    import oracle.observe.dbus as d
+    monkeypatch.setattr(d, "ancestry", lambda pid: [(pid, "pw-dump"), (100, "asm-router")])
+    st = EventStore()
+    t = ConnectionTracker(st, {100: "router"}.get, lambda: set())
+    t.opened(":1.9", 1.0)
+    t.set_pid(":1.9", 555)               # 555 itself is unknown to role_of
+    t.call(":1.9", "org.freedesktop.DBus", "NameHasOwner")
+    t.closed(":1.9", 1.1)
+    assert st.events[0].role == "router"
+    assert "via parent" in st.events[0].detail
+
+
+def test_no_pid_attributed_by_start_time_when_one_role_matches():
+    st = EventStore()
+    t = _tracker(st)
+    t.opened(":1.10", 1.0)
+    t.set_suspects(":1.10", [_suspect(700, "pw-dump", [(700, "pw-dump"), (200, "asm-daemon")])])
+    t.call(":1.10", "org.freedesktop.DBus", "NameHasOwner")
+    t.closed(":1.10", 1.05)
+    assert st.events[0].role == "daemon"
+    assert "by start time: pw-dump" in st.events[0].detail
+
+
+def test_no_pid_two_roles_stays_unattributed_but_names_the_suspects():
+    st = EventStore()
+    t = _tracker(st)
+    t.opened(":1.11", 1.0)
+    t.set_suspects(":1.11", [
+        _suspect(701, "pw-dump", [(701, "pw-dump"), (200, "asm-daemon")]),
+        _suspect(702, "pactl", [(702, "pactl"), (100, "asm-router")]),
+        _suspect(703, "gdbus", [(703, "gdbus"), (50, "dbus-daemon")]),
+    ])
+    t.call(":1.11", "org.freedesktop.DBus", "NameHasOwner")
+    t.closed(":1.11", 1.05)
+    ev = st.events[0]
+    assert ev.role == "unattributed"
+    assert "just started: pw-dump (parent asm-daemon), pactl (parent asm-router)" in ev.detail
+
+
+def test_fresh_processes_sees_a_just_started_child():
+    import subprocess
+    from oracle.observe.proc import fresh_processes
+    child = subprocess.Popen(["sleep", "5"])
+    try:
+        got = {p["pid"]: p for p in fresh_processes(max_age=2.0)}
+        assert child.pid in got
+        assert got[child.pid]["argv0"] == "sleep"
+        assert got[child.pid]["chain"][0][0] == child.pid
+    finally:
+        child.kill()
+        child.wait()

@@ -3,7 +3,7 @@
 # regex searched in "<role> <kind> <key>" of the finding.
 known:
   - rule: S1
-    match: '^guard (added Client|removed Client|process spawned) (/usr/bin/)?pw-dump$'
+    match: '^guard (added Client|removed Client|process spawned) (/usr/s?bin/)?pw-dump$'
     reason: >-
       Stream guard safety net: a slow pw-dump resync against a missed pw-mon
       event (scripts/stream_guard.py, slow speed while no screen capture is
