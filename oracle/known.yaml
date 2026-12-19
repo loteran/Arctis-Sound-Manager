@@ -1,5 +1,6 @@
 # Known findings of the oracle: entries here are reported as "tracked" and do
-# not fail the run. Format: a list of {rule, match, reason, issue}; `match` is a
+# not fail the run. Format: a list of {rule, match, reason, issue[, scenario]};
+# `scenario` (idle|streams) limits an entry to that scenario. `match` is a
 # regex searched in "<role> <kind> <key>" of the finding.
 known:
   - rule: S1
@@ -15,5 +16,14 @@ known:
       The same pw-dump resync: on newer PipeWire builds (Arch, CI) pw-dump
       opens a session-bus connection for one NameHasOwner call. Attributed to
       the guard's pw-dump by start time; the guard itself never calls it
+      (19/12/2026).
+    issue: ''
+  - rule: S1
+    scenario: streams
+    match: '^(daemon|unattributed) (added Client|removed Client|process spawned) (/usr/s?bin/)?pw-top( -b -n N)?$'
+    reason: >-
+      xrun watch (core_status._xrun_watch_loop): samples pw-top every 2 min
+      only while a real application stream plays, which the streams scenario
+      does. Expected there; at rest (idle) the same spawn is still a violation
       (19/12/2026).
     issue: ''

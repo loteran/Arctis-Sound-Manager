@@ -315,3 +315,28 @@ def test_systemctl_shim_verbs(tmp_path, monkeypatch):
     assert units.pid_of("arctis-manager") is None
     assert units.run_systemctl(["--user", "start", "nope"], io.StringIO()) == 5
     assert units.run_systemctl(["--user", "daemon-reload"], io.StringIO()) == 0
+
+
+def test_baseline_entry_limited_to_a_scenario(tmp_path):
+    """The xrun watch's pw-top is expected while an app plays (streams) but
+    still a violation at rest (idle): an entry can be scoped to one scenario."""
+    known = tmp_path / "known.yaml"
+    known.write_text(
+        "known:\n"
+        "  - rule: S1\n"
+        "    scenario: streams\n"
+        "    match: '^daemon process spawned .*pw-top'\n"
+        "    reason: xrun watch\n")
+    base = load_baseline(known)
+    assert base[0].scenario == "streams"
+    for scenario, tracked in (("streams", True), ("idle", False), ("", False)):
+        f = Finding("S1", "daemon", "process spawned", "/usr/bin/pw-top -b -n N")
+        apply_baseline([f], base, scenario)
+        assert f.tracked is tracked, scenario
+
+
+def test_repo_known_yaml_keeps_pw_top_a_violation_at_rest():
+    base = load_baseline(ROOT / "oracle/known.yaml")
+    at_rest = Finding("S1", "daemon", "process spawned", "/usr/bin/pw-top -b -n N")
+    apply_baseline([at_rest], base, "idle")
+    assert not at_rest.tracked

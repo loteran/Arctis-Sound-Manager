@@ -375,7 +375,7 @@ def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
     findings += judge_s3(logs.window(start, run_end), run_end - start)
     findings += explore_findings
     known = Path(args.known) if args.known else repo / "oracle/known.yaml"
-    apply_baseline(findings, load_baseline(known))
+    apply_baseline(findings, load_baseline(known), args.scenario)
 
     info = build_info(dbus, dbus_before, procs, files, alive_before, alive_after, b)
     if explore_info:

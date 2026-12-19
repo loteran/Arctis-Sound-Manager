@@ -34,13 +34,18 @@ class BaselineEntry:
     match: str
     reason: str = ""
     issue: str = ""
+    # Only in this scenario ("idle", "streams"); empty = every scenario. What
+    # is expected while an app plays (the xrun watch) is a bug at rest.
+    scenario: str = ""
 
-    def applies(self, f: Finding) -> bool:
+    def applies(self, f: Finding, scenario: str = "") -> bool:
+        if self.scenario and self.scenario != scenario:
+            return False
         return self.rule == f.rule and re.search(self.match, f.subject) is not None
 
 
 def load_baseline(path: Path) -> list[BaselineEntry]:
-    """``oracle/known.yaml``: a list of ``{rule, match, reason, issue}``."""
+    """``oracle/known.yaml``: a list of ``{rule, match, reason, issue[, scenario]}``."""
     try:
         text = path.read_text()
     except OSError:
@@ -49,13 +54,15 @@ def load_baseline(path: Path) -> list[BaselineEntry]:
     data = YAML(typ="safe").load(text) or []
     entries = data.get("known", []) if isinstance(data, dict) else data
     return [BaselineEntry(str(e["rule"]), str(e["match"]), str(e.get("reason", "")),
-                          str(e.get("issue", ""))) for e in entries]
+                          str(e.get("issue", "")), str(e.get("scenario", "") or ""))
+            for e in entries]
 
 
-def apply_baseline(findings: list[Finding], baseline: list[BaselineEntry]) -> None:
+def apply_baseline(findings: list[Finding], baseline: list[BaselineEntry],
+                   scenario: str = "") -> None:
     for f in findings:
         for entry in baseline:
-            if entry.applies(f):
+            if entry.applies(f, scenario):
                 f.tracked, f.reason, f.issue = True, entry.reason, entry.issue
                 break
 
