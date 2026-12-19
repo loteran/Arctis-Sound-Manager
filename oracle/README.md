@@ -318,6 +318,17 @@ Findings are grouped by rule, then by process role (`daemon`, `router`, `guard`,
 The INFO sections list D-Bus rates, whether each unit was running, and observer
 notes.
 
+## In CI and before a release
+
+`.github/workflows/oracle.yaml` runs the bench on every push to `develop` and
+on pull requests: `oracle/ci.sh` inside an Arch Linux container (current
+PipeWire and WirePlumber; Ubuntu's runner ships WirePlumber 0.4), two 60 s
+passes, at rest and at rest with the GUI. An untracked violation fails the
+run; the reports are kept as the `oracle-report` artifact. `release.sh
+preflight` runs the same two passes locally and stops the release on an
+untracked violation. A finding that is intended goes to `known.yaml` with its
+reason, never silenced in the rules.
+
 ## Known findings (baseline)
 
 `oracle/known.yaml` is a list of `{rule, match, reason, issue}`; `match` is a
