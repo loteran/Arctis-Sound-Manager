@@ -922,6 +922,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
     def stop(self):
         self.logger.info("Stopping CoreEngine...")
         self._stopping = True
+        # One look for the redirect target on the way out, no retries (#478).
+        self.pa_audio_manager.shutting_down = True
         self.usb_devices_monitor.stop()
         self.charging_case.stop()
         self._hush_outputs_for_shutdown()

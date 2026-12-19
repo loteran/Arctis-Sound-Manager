@@ -690,7 +690,7 @@ def main():
     timer.start(500)
 
     def stop_app(*_) -> None:
-        q_object.sig_stop()
+        q_object.stop_on_signal()
         if timer.isActive():
             timer.stop()
         server.close()

@@ -189,12 +189,17 @@ def run_raw(cmd: list[str], timeout: float | None = 10.0) -> subprocess.Complete
         return None
 
 
-def _action(verb: str, services: tuple[str, ...], timeout: float | None, capture: bool) -> bool:
+def _action(verb: str, services: tuple[str, ...], timeout: float | None, capture: bool,
+            no_block: bool = False) -> bool:
     """Run ``verb`` (start/stop/restart) on one or more logical services.
 
     systemd accepts multiple units in a single ``systemctl --user`` call; dinit
     takes one service per ``dinitctl`` invocation, so we loop. Returns True only
     if every underlying command succeeded.
+
+    *no_block* queues the job and returns at once (``--no-block`` /
+    ``--no-wait``): True then means the request was accepted, not that the
+    services have reached their new state.
     """
     from arctis_sound_manager.watch.counters import note_asm_action
     note_asm_action(f"service:{verb}")
@@ -209,12 +214,14 @@ def _action(verb: str, services: tuple[str, ...], timeout: float | None, capture
         return True  # nothing applicable on this init (e.g. arctis-gui on dinit)
 
     if init == "systemd":
-        return _run(["systemctl", "--user", verb, *real], timeout, capture)
+        flags = ["--no-block"] if no_block else []
+        return _run(["systemctl", "--user", verb, *flags, *real], timeout, capture)
 
     # dinit: one service per call
+    flags = ["--no-wait"] if no_block else []
     ok = True
     for svc in real:
-        ok = _run(["dinitctl", verb, svc], timeout, capture) and ok
+        ok = _run(["dinitctl", verb, *flags, svc], timeout, capture) and ok
     return ok
 
 
@@ -362,9 +369,11 @@ def start(*services: str, timeout: float | None = None, capture: bool = False) -
     return _action("start", services, timeout, capture)
 
 
-def stop(*services: str, timeout: float | None = None, capture: bool = False) -> bool:
-    """Stop services."""
-    return _action("stop", services, timeout, capture)
+def stop(*services: str, timeout: float | None = None, capture: bool = False,
+         no_block: bool = False) -> bool:
+    """Stop services. *no_block*: queue the stop and return without waiting
+    for it (see :func:`_action`)."""
+    return _action("stop", services, timeout, capture, no_block)
 
 
 def enable(service: str, now: bool = False) -> bool:

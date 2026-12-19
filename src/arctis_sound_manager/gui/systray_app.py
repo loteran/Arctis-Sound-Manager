@@ -1153,10 +1153,26 @@ class QSystrayApp(QBaseDesktopApp):
 
         QTimer.singleShot(300, _do_import)
 
+    def stop_on_signal(self) -> None:
+        """SIGTERM/SIGINT: quit without waiting on the services (#478).
+
+        At logout systemd sends SIGTERM to the tray while it holds the
+        daemon's own stop job back until the tray is gone
+        (``arctis-manager.service`` is ordered ``Before=`` it). A blocking
+        ``systemctl stop arctis-manager`` from here then waits on a job that
+        waits on us, until systemd SIGKILLs the tray 10 s later — on every
+        logout and shutdown. The stop is queued instead, and the steps that
+        only make sense once the daemon is down (re-asserting the redirect
+        target) are left to the daemon's own shutdown redirect.
+        """
+        self._stop_without_waiting = True
+        self.sig_stop()
+
     @Slot()
     def sig_stop(self):
         if self.is_stopping():
             return
+        no_wait = getattr(self, '_stop_without_waiting', False)
 
         if hasattr(self, '_main_app'):
             self._main_app.sig_stop()
@@ -1185,7 +1201,7 @@ class QSystrayApp(QBaseDesktopApp):
             from arctis_sound_manager.settings import GeneralSettings
             gs = GeneralSettings.read_from_file()
             redirect_on = gs.redirect_audio_on_disconnect is True
-            if redirect_on:
+            if redirect_on and not no_wait:
                 import pulsectl
                 from arctis_sound_manager.redirect_target import resolve_for_settings
                 with pulsectl.Pulse('asm-quit-redirect') as _p:
@@ -1215,7 +1231,12 @@ class QSystrayApp(QBaseDesktopApp):
         # so the system behaves as if ASM was not installed.
         # sc.stop() applies a timeout internally and never raises (returns False
         # on timeout/missing manager), so no try/except is needed.
-        ok = sc.stop("arctis-manager", "arctis-video-router", "filter-chain", timeout=10)
+        if no_wait:
+            sc.stop("arctis-manager", "arctis-video-router", "filter-chain",
+                    timeout=3, no_block=True)
+            ok = True
+        else:
+            ok = sc.stop("arctis-manager", "arctis-video-router", "filter-chain", timeout=10)
         if not ok and sc.detect_init() == "systemd":
             # Fallback: a hung unit may need SIGKILL. No portable dinit equivalent,
             # so this stays a direct systemctl call guarded to systemd only.
