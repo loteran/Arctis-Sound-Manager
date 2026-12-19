@@ -59,6 +59,15 @@ They are on the
 Check your model on the [supported devices](device_support.md) page first: every
 headset is listed with its USB Product ID.
 
+### On the Steam Deck
+
+In Game Mode there is no tray and no window: the **Decky plugin** puts channel
+volumes and mute, EQ presets, app routing and audio repair in the Quick Access
+menu. On SteamOS the installer adds it by itself when Decky Loader is
+installed. It also works in Steam's Big Picture mode on a desktop. Install
+steps are in the
+[README](https://github.com/loteran/Arctis-Sound-Manager#steam-deck-control-from-game-mode-decky).
+
 ## What it replaces
 
 - **[SteelSeries headset on Linux](steelseries-headset-linux.md)** — what works

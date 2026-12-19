@@ -86,6 +86,13 @@ do_uninstall() {
         fi
     done
 
+    # The Game Mode plugin drives the asm-cli removed above (steamos.sh).
+    if [[ -d "$HOME/homebrew/plugins/arctis-sound-manager" ]]; then
+        sudo rm -rf "$HOME/homebrew/plugins/arctis-sound-manager" \
+            && log_info "Removed the Decky plugin" \
+            && { sudo systemctl restart plugin_loader 2>>"$ASM_LOG_FILE" || true; }
+    fi
+
     if [[ $KEEP_CONTAINER -eq 0 ]]; then
         if asm_container_exists; then
             log_info "Removing container '$ASM_CONTAINER_NAME'..."

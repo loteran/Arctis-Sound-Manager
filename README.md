@@ -14,6 +14,7 @@
 [![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/tbG4D5AnVz)
 [![ASM Presets](https://img.shields.io/badge/EQ%20Presets-Community%20site-FB4A00)](https://loteran.github.io/asm-presets/)
 [![ASM Themes](https://img.shields.io/badge/Themes-Community%20site-8B5CF6)](https://loteran.github.io/asm-presets/#themes)
+[![Steam Deck](https://img.shields.io/badge/Steam%20Deck-Decky%20plugin-1A9FFF?logo=steamdeck&logoColor=white)](#steam-deck-control-from-game-mode-decky)
 
 > [!NOTE]
 > ## 🔬 Help map your headset
@@ -39,6 +40,7 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 
 > 🎚️ **[ASM Presets](https://loteran.github.io/asm-presets/)** — browse and share community EQ presets!
 > 🎨 **[ASM Themes](https://loteran.github.io/asm-presets/)** — browse and share color themes, previewed on a miniature of the app!
+> 🎮 **[Steam Deck plugin (Decky)](#steam-deck-control-from-game-mode-decky)** — control ASM from Game Mode's Quick Access menu: channel volumes and mute, EQ presets, app routing and audio repair, no desktop needed!
 > 💬 **[Join the Discord](https://discord.gg/tbG4D5AnVz)** — chat, share presets and get help from the community!
 > 📝 **[Share your experience in Discussions](https://github.com/loteran/Arctis-Sound-Manager/discussions)** — feedback helps improve compatibility for everyone!
 
@@ -877,7 +879,10 @@ and mute of each channel, the Sonar preset of each channel from your
 favorites, the channel each playing app goes to, and **Repair audio**.
 
 It needs [Decky Loader](https://decky.xyz) and ASM itself installed (from
-Desktop Mode). Then Decky → Settings → Developer → *Install plugin from URL*:
+Desktop Mode). **On SteamOS the ASM installer adds the plugin by itself** when
+Decky Loader is already there, and updates it each time you run it again to
+update ASM. Installed Decky after ASM? Run the installer once more. Or add it by
+hand: Decky → Settings → Developer → *Install plugin from URL*:
 
 ```
 https://github.com/loteran/Arctis-Sound-Manager/releases/latest/download/arctis-sound-manager-decky.zip
@@ -885,6 +890,13 @@ https://github.com/loteran/Arctis-Sound-Manager/releases/latest/download/arctis-
 
 The plugin is only a remote control for the installed `asm-cli`: it updates
 with each ASM release and never holds audio logic of its own.
+
+It also works on a desktop PC in Steam's Big Picture mode: install Decky
+Loader, start Big Picture and press **Ctrl+2** to open the Quick Access menu.
+
+**Steam Deck owners wanted:** the plugin is tested on a desktop, not yet on a
+Deck. If you try it, please report in
+[#467](https://github.com/loteran/Arctis-Sound-Manager/issues/467), working or not.
 
 ---
 

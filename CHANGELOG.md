@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The SteamOS installer adds the Game Mode plugin.** With Decky Loader installed, installing or updating ASM also installs the Decky plugin, at the same version as ASM. Without Decky, it says how to get it. Uninstalling ASM removes it.
+
+### Fixed
+- **Logging out or shutting down no longer hangs for about 15 seconds.** On SIGTERM the tray waited for the daemon to stop, while systemd held the daemon's stop back until the tray was gone, so the tray sat there until it was killed 10 s later. It now queues the stop and exits at once. The daemon's shutdown also stops retrying the redirect to an output the session has already removed. Reported and diagnosed by @TwinCypher (#478).
+- **The interface no longer opens a new D-Bus connection for every status poll.** The status, settings, health and tray pollers each keep one connection, instead of some thirty a minute at rest. Found by the behaviour oracle and confirmed in a user's bug report (#479).
+- **The behaviour check says who opened a connection.** Bug reports name the pulse client or the function behind connections that pile up, not just a total.
+
 ## [1.7.21] - 18 December 2026
 
 ### Added
