@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .events import Event
 from .findings import Finding
@@ -18,7 +18,8 @@ _MUTATING_VERBS = ("start", "stop", "restart", "try-restart", "reload", "kill",
 class Thresholds:
     min_count: int = 1                 # S1: occurrences needed to report
     log_per_min: float = 6.0           # S3
-    resources: ResourceLimits = ResourceLimits()
+    # default_factory: Python 3.11+ refuses an unhashable instance as default.
+    resources: ResourceLimits = field(default_factory=ResourceLimits)
 
 
 def _judged(role: str, target: Target) -> bool:
