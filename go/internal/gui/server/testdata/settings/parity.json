@@ -1,0 +1,42 @@
+[
+{
+"data": {
+"consent": false
+},
+"text": "{consent: false}\n"
+},
+{
+"data": {
+"consent": true
+},
+"text": "{consent: true}\n"
+},
+{
+"data": {
+"last_sent": "2026-01-01",
+"consent": true,
+"installation_id": "0123456789abcdef0123456789abcdef"
+},
+"text": "{consent: true, installation_id: 0123456789abcdef0123456789abcdef, last_sent: '2026-01-01'}\n"
+},
+{
+"data": {
+"installation_id": "3f1c2a9e-4b7d-4c1e-9a77-1d2e3f4a5b6c",
+"consent": false
+},
+"text": "{consent: false, installation_id: 3f1c2a9e-4b7d-4c1e-9a77-1d2e3f4a5b6c}\n"
+},
+{
+"data": {
+"consent": true,
+"x": "yes",
+"n": null,
+"z": "a: b",
+"e": "",
+"num": "123",
+"f": 1.5,
+"i": 3
+},
+"text": "{consent: true, e: '', f: 1.5, i: 3, n: null, num: '123', x: yes, z: 'a: b'}\n"
+}
+]
