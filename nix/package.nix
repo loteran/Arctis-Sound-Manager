@@ -77,12 +77,12 @@ python3Packages.buildPythonApplication {
   ];
 
   # nixpkgs 25.11 ships uv-build 0.9.7; pyproject pins the backend to
-  # >=0.9.17. Lower the floor on the sandbox copy only — the repo's
+  # >=0.14 (pax sdists for PyPI). Lower the floor on the sandbox copy only — the repo's
   # pyproject.toml is untouched. (Build-system requires are verified by
   # `python -m build`, so pythonRelaxDeps can't cover this one.)
   postPatch = ''
     substituteInPlace pyproject.toml \
-      --replace-fail 'uv_build>=0.9.17,<0.12' 'uv_build>=0.9.7'
+      --replace-fail 'uv_build>=0.14,<0.15' 'uv_build>=0.9.7'
   '';
 
   # We wrap the Python entry points ourselves (makeWrapperArgs below), so tell
