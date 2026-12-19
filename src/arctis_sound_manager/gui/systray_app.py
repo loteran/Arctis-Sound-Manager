@@ -27,7 +27,7 @@ from arctis_sound_manager.constants import (DBUS_BUS_NAME,
 from arctis_sound_manager.gui.base_app import QBaseDesktopApp
 from arctis_sound_manager.gui.chatmix_osd import (ChatMixWatcher,
                                                   enable_gnome_extension_once)
-from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper
+from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper, PersistentBus
 from arctis_sound_manager.gui.main_app import QMainApp
 from arctis_sound_manager.gui.tray_eq_presets import (
     SONAR_CHANNELS,
@@ -267,34 +267,48 @@ class QSystrayApp(QBaseDesktopApp):
         self.do_polling = False
 
     def poll_dbus_thread(self):
+        # One event loop and one bus connection for the thread's whole life
+        # (PersistentBus): a connection per poll was a bus connect every 2 s
+        # with the menu open, every 30 s with it closed.
+        loop = asyncio.new_event_loop()
+        bus = PersistentBus()
         last_bg = 0.0
-        while not self.is_stopping():
-            if self.do_polling:
-                asyncio.run(self.dbus_poll())
-                sleep(2)
-            else:
-                # Background refresh so the battery-% tray icon stays current
-                # even with the menu closed (#119). Stays responsive to
-                # do_polling by looping every 0.5 s and only polling on the
-                # slower _BG_POLL_INTERVAL cadence.
-                now = monotonic()
-                if now - last_bg >= _BG_POLL_INTERVAL:
-                    last_bg = now
-                    asyncio.run(self.dbus_poll())
-                sleep(.5)
+        try:
+            while not self.is_stopping():
+                if self.do_polling:
+                    loop.run_until_complete(self.dbus_poll(bus))
+                    sleep(2)
+                else:
+                    # Background refresh so the battery-% tray icon stays current
+                    # even with the menu closed (#119). Stays responsive to
+                    # do_polling by looping every 0.5 s and only polling on the
+                    # slower _BG_POLL_INTERVAL cadence.
+                    now = monotonic()
+                    if now - last_bg >= _BG_POLL_INTERVAL:
+                        last_bg = now
+                        loop.run_until_complete(self.dbus_poll(bus))
+                    sleep(.5)
+        finally:
+            bus.close()
+            loop.close()
 
-    async def dbus_poll(self):
+    async def dbus_poll(self, bus: PersistentBus | None = None):
+        """Fetch the status once. *bus*: the poll thread's kept connection;
+        without one (the first fetch at start) a connection is opened and
+        closed for this call."""
         self.logger.debug('Polling dbus...')
 
-        dbus_bus = await MessageBus().connect()
+        own = bus is None
+        if own:
+            bus = PersistentBus()
         try:
-            reply = await dbus_bus.call(Message(
+            reply = await bus.call(Message(
                 destination=DBUS_BUS_NAME,
                 path=DBUS_STATUS_OBJECT_PATH,
                 interface=DBUS_STATUS_INTERFACE_NAME,
                 member='GetStatus',
                 message_type=MessageType.METHOD_CALL
-            ))
+            ), 5.0)
 
             if reply is None:
                 self.logger.error('Error getting status: no reply')
@@ -308,7 +322,8 @@ class QSystrayApp(QBaseDesktopApp):
         except Exception as e:
             self.logger.error('Error polling dbus: %s', e)
         finally:
-            dbus_bus.disconnect()
+            if own:
+                bus.close()
 
     def on_new_status(self, status: dict[str, dict[str, dict[str, str|int]]]):
         if self.last_device_status == status:

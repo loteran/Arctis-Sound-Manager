@@ -178,14 +178,29 @@ def _wrap(module: str, cls_name: str, attr: str, kind: str, is_async: bool) -> N
         return
     if getattr(orig, "_asm_counted", False):
         return
-    if is_async:
-        async def wrapper(self, *a, **k):
+    # The key names who opened the connection: a pulse client name (ASM picks
+    # them, e.g. "arctis-manager-osd"), or the function that called connect().
+    # "Pulse.connect x176" in a user's report said a loop existed but not
+    # where (#479). Neither can carry a path or a serial.
+    def key_for(obj, frame) -> str:
+        who = getattr(obj, "name", None) if not is_async else None
+        if not isinstance(who, str) or not who:
+            try:
+                code = frame.f_code
+                who = getattr(code, "co_qualname", code.co_name)
+            except Exception:
+                who = "?"
+        return f"{cls_name}.{attr} {who[:60]}"
+
+    # A plain function in both cases: connect() is a coroutine function, but
+    # recording when it is *called* (in the caller's frame) rather than when
+    # it is awaited names the caller, not asyncio.wait_for.
+    def wrapper(self, *a, **k):
+        try:
+            record(kind, key_for(self, sys._getframe(1)))
+        except Exception:
             record(kind, f"{cls_name}.{attr}")
-            return await orig(self, *a, **k)
-    else:
-        def wrapper(self, *a, **k):
-            record(kind, f"{cls_name}.{attr}")
-            return orig(self, *a, **k)
+        return orig(self, *a, **k)
     wrapper._asm_counted = True  # type: ignore[attr-defined]
     wrapper.__name__ = getattr(orig, "__name__", attr)
     wrapper.__doc__ = getattr(orig, "__doc__", None)
