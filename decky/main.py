@@ -50,7 +50,39 @@ def _asm_cli(env: dict) -> str | None:
     return shutil.which("asm-cli", path=env["PATH"])
 
 
+# Distrobox installs (SteamOS) export asm-cli as a wrapper that starts the
+# container when it is stopped, which it is after every reboot. Each such
+# start waits for the container's setup on ONE fifo per container name,
+# deleted and recreated by every waiter: the three calls get_state() makes at
+# once stole each other's fifo and failed or hung until the timeout, so the
+# panel came up empty the first time it was opened (#467, distrobox #2271,
+# still open). Until one call has gone through, calls run one at a time.
+_cli_ready = False
+_start_lock: tuple[asyncio.AbstractEventLoop, asyncio.Lock] | None = None
+_START_FAILED = ("Container Setup Failure", "could not start entrypoint", "mkfifo:")
+
+
+def _lock() -> asyncio.Lock:
+    global _start_lock
+    loop = asyncio.get_running_loop()
+    if _start_lock is None or _start_lock[0] is not loop:
+        _start_lock = (loop, asyncio.Lock())
+    return _start_lock[1]
+
+
 async def _run(*args: str, timeout: float = _TIMEOUT) -> tuple[int, str, str]:
+    global _cli_ready
+    if _cli_ready:
+        return await _run_once(*args, timeout=timeout)
+    async with _lock():
+        if _cli_ready:
+            return await _run_once(*args, timeout=timeout)
+        code, out, err = result = await _run_once(*args, timeout=timeout)
+        _cli_ready = code not in (124, 127) and not any(m in err for m in _START_FAILED)
+        return result
+
+
+async def _run_once(*args: str, timeout: float = _TIMEOUT) -> tuple[int, str, str]:
     env = _env()
     exe = _asm_cli(env)
     if exe is None:
