@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.23] - 21 December 2026
+
+### Fixed
+- **The Steam Deck panel no longer opens empty after a reboot.** On SteamOS, ASM runs in a distrobox container that is stopped after every reboot. The panel's first three requests each started it at once, and distrobox's container start cannot be run in parallel (distrobox issue 2271): the requests failed or waited 20 s for nothing. Requests now go one at a time until the container is up. Diagnosed by @Canni22 (#467).
+- **A headset that reconnects cuts the sound once, not twice.** The periodic device scan could start during the one-second wait before a reconnected headset is initialised, then redo the whole setup right after the first one finished. Seen in a user's bug report (#479).
+
+### Changed
+- **Source packages use the pax tar format PyPI is moving to.** The build backend is now uv_build 0.14; the installed files are unchanged.
+
 ## [1.7.22] - 19 December 2026
 
 ### Added
