@@ -1353,8 +1353,14 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         a USB wake event. Called from loop() via run_in_executor. (issue #76)
         """
         try:
-            if not self._device_ready:
-                self.configure_virtual_sinks()
+            # A detection already running (udev saw the device, or one is
+            # waiting out init_sleep_length_ms with _device_ready still False)
+            # is doing this work. Queuing behind its lock re-ran the whole
+            # detection right after it finished: the stale-handle release,
+            # loopbacks and init twice, a second audio cut on every replug
+            # (#479).
+            if not self._device_ready and not self._detect_lock.locked():
+                self.configure_virtual_sinks(only_if_not_ready=True)
         except Exception as e:
             self.logger.warning("Periodic device re-scan failed: %r", e)
         finally:
@@ -1660,9 +1666,15 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         except Exception as exc:  # noqa: BLE001 — the old value still resolves as before
             self.logger.debug("output id migration skipped: %r", exc)
 
-    def configure_virtual_sinks(self) -> None:
+    def configure_virtual_sinks(self, only_if_not_ready: bool = False) -> None:
         self._migrate_unstable_output_ids()
         self._detect_lock.acquire()
+        if only_if_not_ready and self._device_ready:
+            # A retry that lost the race to a detection which acquired the
+            # device while this one waited for the lock: nothing left to do,
+            # and going on would release the handle it just claimed (#479).
+            self._detect_lock.release()
+            return
         self._device_configured_event.clear()
         deferred = False
         try:

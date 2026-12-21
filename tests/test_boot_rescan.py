@@ -225,3 +225,39 @@ def test_no_device_log_emitted_only_once():
     warning_calls = [c for c in engine.logger.warning.call_args_list
                      if 'No supported device' in str(c)]
     assert len(warning_calls) == 1
+
+
+# ── #479: rescan must not re-run a detection that is already in flight ───────
+
+
+def test_rescan_skips_while_detection_in_flight():
+    """A detection holding _detect_lock (e.g. waiting out init_sleep_length_ms
+    with _device_ready still False) must not be queued behind (#479)."""
+    engine = _make_engine_stub()
+    engine._device_ready = False
+    engine._rescan_in_flight = True
+    engine._detect_lock.acquire()
+    try:
+        with patch.object(engine, 'configure_virtual_sinks') as mock_configure:
+            engine._rescan_for_device()
+    finally:
+        engine._detect_lock.release()
+
+    mock_configure.assert_not_called()
+    assert engine._rescan_in_flight is False
+
+
+def test_configure_only_if_not_ready_returns_when_ready_after_lock():
+    """The rescan lost the race: by the time it got the lock the device was
+    acquired. It must leave the handle alone and release the lock (#479)."""
+    engine = _make_engine_stub()
+    engine._device_ready = True
+    engine._migrate_unstable_output_ids = MagicMock()
+    engine._release_usb_handle = MagicMock()
+    engine._find_hid_device = MagicMock()
+
+    engine.configure_virtual_sinks(only_if_not_ready=True)
+
+    engine._release_usb_handle.assert_not_called()
+    engine._find_hid_device.assert_not_called()
+    assert not engine._detect_lock.locked()
