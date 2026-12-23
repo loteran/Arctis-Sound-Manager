@@ -11,9 +11,10 @@ pub fn dir(env: &str, name: &str) -> PathBuf {
     {
         return d.into();
     }
-    // rust/target/<profile>/<binary>, tests one level deeper.
+    // rust/target/<profile>/<binary>; tests are up to four levels deeper,
+    // in <profile>/build/<package>/<hash>/out with newer cargo versions.
     if let Ok(exe) = std::env::current_exe() {
-        for up in exe.ancestors().skip(1).take(6) {
+        for up in exe.ancestors().skip(1).take(9) {
             let c = up.join("src/arctis_sound_manager").join(name);
             if c.is_dir() {
                 return c;

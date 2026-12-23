@@ -225,6 +225,7 @@ impl Rig {
         let missing = strings(e.get("missing"));
         let (w, os) = (world.clone(), e.get("osenv").clone());
         let mut plugins = Plugins::new(&home, handle());
+        plugins.docker_marker = home.join("dockerenv");
         plugins.lookup = Arc::new(move |k| os.get(k).as_str().map(|v| w.untoken(v)));
         plugins.which =
             Arc::new(move |n| (!missing.iter().any(|m| m == n)).then(|| format!("/usr/bin/{n}")));

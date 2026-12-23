@@ -26,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     # The distribution the package is made for, with current libraries.
     container: archlinux:latest
+    env:
+      CARGO_HOME: ${{ github.workspace }}/.cargo-home
     steps:
       - name: Install system dependencies
         run: |
@@ -40,17 +42,27 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: |
-            ~/.cargo/registry
+            .cargo-home/registry
             rust/target
           key: rust-${{ hashFiles('rust/Cargo.lock') }}-${{ github.sha }}
           restore-keys: rust-${{ hashFiles('rust/Cargo.lock') }}-
 
+      # The tests expect an ordinary user, and /usr/bin before /usr/sbin.
+      - name: Make a user
+        run: |
+          useradd -m tester
+          chown -R tester: "$GITHUB_WORKSPACE"
+
       - name: Tests
         working-directory: rust
-        run: cargo test --locked --workspace --no-fail-fast
+        run: |
+          runuser -u tester -- env HOME=/home/tester PATH=/usr/bin \
+            cargo test --locked --workspace --no-fail-fast
 
       # Arch always has the newest clippy: its new lints warn here, and only
       # the ones clippy itself treats as errors fail the job.
       - name: Clippy
         working-directory: rust
-        run: cargo clippy --locked --workspace --all-targets
+        run: |
+          runuser -u tester -- env HOME=/home/tester PATH=/usr/bin \
+            cargo clippy --locked --workspace --all-targets
