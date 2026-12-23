@@ -1,0 +1,10 @@
+[package]
+name = "asm-pulselive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+libpulse-binding.workspace = true
+log.workspace = true

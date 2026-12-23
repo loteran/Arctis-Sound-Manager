@@ -1,0 +1,24 @@
+[package]
+name = "asm-gamepresets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "asm-clipd"
+path = "src/bin/asm-clipd.rs"
+
+[dependencies]
+asm-base.workspace = true
+asm-clips.workspace = true
+asm-pulselive.workspace = true
+asm-pw.workspace = true
+libc.workspace = true
+log.workspace = true
+regex.workspace = true
+unicode-general-category.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+zbus.workspace = true

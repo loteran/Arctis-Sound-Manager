@@ -1,0 +1,11 @@
+[package]
+name = "asm-hrir"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

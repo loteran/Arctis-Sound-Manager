@@ -1,0 +1,30 @@
+[package]
+name = "asm-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+asm-base.workspace = true
+asm-device.workspace = true
+asm-devstate.workspace = true
+asm-general.workspace = true
+asm-health.workspace = true
+asm-hidraw.workspace = true
+asm-loopback.workspace = true
+asm-oled.workspace = true
+asm-profile.workspace = true
+asm-pw.workspace = true
+asm-session.workspace = true
+asm-settingssanity.workspace = true
+asm-sonarrt.workspace = true
+asm-svc.workspace = true
+asm-watchdog.workspace = true
+indexmap.workspace = true
+libc.workspace = true
+log.workspace = true
+regex.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

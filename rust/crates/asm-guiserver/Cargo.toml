@@ -1,0 +1,33 @@
+[package]
+name = "asm-guiserver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-autostart.workspace = true
+asm-base.workspace = true
+asm-bugreport.workspace = true
+asm-clips.workspace = true
+asm-gamepresets.workspace = true
+asm-general.workspace = true
+asm-hrir.workspace = true
+asm-i18n.workspace = true
+asm-pulselive.workspace = true
+asm-pw.workspace = true
+asm-pwconf.workspace = true
+asm-sonarrt.workspace = true
+asm-streamguard.workspace = true
+asm-svc.workspace = true
+asm-sysdeps.workspace = true
+asm-udevcheck.workspace = true
+asm-updatecheck.workspace = true
+asm-yaml.workspace = true
+async-io.workspace = true
+futures-lite.workspace = true
+indexmap.workspace = true
+libc.workspace = true
+log.workspace = true
+regex.workspace = true
+tempfile.workspace = true
+zbus.workspace = true

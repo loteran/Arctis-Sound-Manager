@@ -1,0 +1,12 @@
+[package]
+name = "asm-profile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+asm-yaml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

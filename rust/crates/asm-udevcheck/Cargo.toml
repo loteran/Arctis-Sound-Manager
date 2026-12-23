@@ -1,0 +1,15 @@
+[package]
+name = "asm-udevcheck"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+asm-profile.workspace = true
+asm-svc.workspace = true
+asm-yaml.workspace = true
+regex.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

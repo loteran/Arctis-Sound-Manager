@@ -1,0 +1,25 @@
+[package]
+name = "asm-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "asm-cli"
+path = "src/main.rs"
+
+[dependencies]
+asm-autostart.workspace = true
+asm-base.workspace = true
+asm-bugreport.workspace = true
+asm-hidraw.workspace = true
+asm-loopback.workspace = true
+asm-pw.workspace = true
+asm-svc.workspace = true
+asm-sysdeps.workspace = true
+asm-udevcheck.workspace = true
+asm-videorouter.workspace = true
+asm-yaml.workspace = true
+libc.workspace = true
+tempfile.workspace = true
+zbus.workspace = true
