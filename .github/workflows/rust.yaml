@@ -1,0 +1,54 @@
+name: Rust build and tests
+
+on:
+  push:
+    branches:
+      - '**'
+    paths: &paths
+      - 'rust/**'
+      - 'go/internal/**'
+      - 'src/arctis_sound_manager/**'
+      - '.github/workflows/rust.yaml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust (clippy, tests)
+    runs-on: ubuntu-latest
+    # The distribution the package is made for, with current libraries.
+    container: archlinux:latest
+    steps:
+      - name: Install system dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git rust clang lld pkgconf \
+            gtk3 webkit2gtk-4.1 librsvg cairo pango wayland \
+            gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly \
+            gst-plugin-pipewire pipewire pipewire-pulse wireplumber libpulse \
+            ffmpeg python dbus ttf-dejavu
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-${{ hashFiles('rust/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ hashFiles('rust/Cargo.lock') }}-
+
+      - name: Clippy
+        working-directory: rust
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        working-directory: rust
+        run: cargo test --locked --workspace
