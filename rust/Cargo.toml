@@ -57,6 +57,7 @@ gtk = { version = "0.18", features = ["v3_24"] }
 pangocairo = "0.18"
 cairo-rs = { version = "0.18", features = ["png"] }
 webkit2gtk = { version = "2", features = ["v2_40"] }
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }

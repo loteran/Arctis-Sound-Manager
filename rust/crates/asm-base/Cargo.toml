@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+unicode-properties.workspace = true
 indexmap.workspace = true
 libc.workspace = true
 log.workspace = true

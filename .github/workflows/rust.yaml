@@ -47,7 +47,7 @@ jobs:
 
       - name: Tests
         working-directory: rust
-        run: cargo test --locked --workspace
+        run: cargo test --locked --workspace --no-fail-fast
 
       # Arch always has the newest clippy: its new lints warn here, and only
       # the ones clippy itself treats as errors fail the job.

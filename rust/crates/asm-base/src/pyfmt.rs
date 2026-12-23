@@ -125,21 +125,10 @@ pub fn repr_str(s: &str) -> String {
     b
 }
 
-/// `str.isprintable()` for a non-ASCII char. `escape_debug` escapes what is
-/// not printable (controls, formats, separators, private use, unassigned)
-/// and grapheme extenders, which Python prints.
+/// `str.isprintable()` for a non-ASCII char.
 fn is_printable(c: char) -> bool {
-    if (c as u32) < 0xa0 || is_space(c) || c == '\u{ad}' {
-        return false;
-    }
-    let mut e = c.escape_debug();
-    if e.len() == 1 {
-        return e.next() == Some(c);
-    }
-    // Combining marks: escaped by escape_debug only for being extenders.
-    // Those after a base character are left alone by str::escape_debug.
-    let s: String = ['a', c].iter().collect();
-    s.escape_debug().nth(1) == Some(c) && !matches!(c as u32, 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f)
+    use unicode_properties::{GeneralCategoryGroup as G, UnicodeGeneralCategory};
+    !matches!(c.general_category_group(), G::Other | G::Separator)
 }
 
 /// `str.isspace()` for one char.
