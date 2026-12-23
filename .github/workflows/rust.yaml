@@ -45,10 +45,12 @@ jobs:
           key: rust-${{ hashFiles('rust/Cargo.lock') }}-${{ github.sha }}
           restore-keys: rust-${{ hashFiles('rust/Cargo.lock') }}-
 
-      - name: Clippy
-        working-directory: rust
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-
       - name: Tests
         working-directory: rust
         run: cargo test --locked --workspace
+
+      # Arch always has the newest clippy: its new lints warn here, and only
+      # the ones clippy itself treats as errors fail the job.
+      - name: Clippy
+        working-directory: rust
+        run: cargo clippy --locked --workspace --all-targets

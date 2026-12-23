@@ -141,8 +141,8 @@ pub fn render(percent: Option<i64>, hex: &str) -> Result<Pixmap, AnyError> {
     let data = img.data()?;
     let mut out = Vec::with_capacity(row * SIZE as usize);
     for line in data.chunks(stride) {
-        for px in line[..row].chunks_exact(4) {
-            let [a, rgb @ ..] = u32::from_ne_bytes([px[0], px[1], px[2], px[3]]).to_be_bytes();
+        for px in line[..row].as_chunks::<4>().0 {
+            let [a, rgb @ ..] = u32::from_ne_bytes(*px).to_be_bytes();
             let (a32, half) = (u32::from(a), u32::from(a) / 2);
             out.push(a);
             out.extend(rgb.map(|c| {
@@ -220,10 +220,10 @@ mod tests {
     fn network_order_and_straight_alpha() {
         let (w, h, white) = render(Some(42), "#ffffff").unwrap();
         assert_eq!((w, h, white.len()), (64, 64, 64 * 64 * 4));
-        let visible: Vec<_> = white.chunks_exact(4).filter(|p| p[0] > 128).collect();
+        let visible: Vec<_> = white.as_chunks::<4>().0.iter().filter(|p| p[0] > 128).collect();
         assert!(!visible.is_empty() && visible.iter().all(|p| p[1..].iter().all(|c| *c >= 250)));
         let (_, _, black) = render(None, "#000000").unwrap();
-        assert!(black.chunks_exact(4).all(|p| p[1..] == [0, 0, 0]));
-        assert!(black.chunks_exact(4).any(|p| p[0] == 255));
+        assert!(black.as_chunks::<4>().0.iter().all(|p| p[1..] == [0, 0, 0]));
+        assert!(black.as_chunks::<4>().0.iter().any(|p| p[0] == 255));
     }
 }
