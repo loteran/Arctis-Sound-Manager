@@ -19,7 +19,9 @@ _asm_migrate_gui_unit() {
         systemctl --user disable --now arctis-gui.service >/dev/null 2>&1 || true
         rm -f \"\$HOME/.config/systemd/user/arctis-gui.service\"
         systemctl --user daemon-reload >/dev/null 2>&1 || true
-        systemctl --user enable --now app-ArctisManager.service >/dev/null 2>&1 || true
+        # Not when \"start at login\" was switched off in the app.
+        [ -e \"\$HOME/.config/arctis_manager/autostart_off\" ] || \
+            systemctl --user enable --now app-ArctisManager.service >/dev/null 2>&1 || true
     " >/dev/null 2>&1 || true
 }
 
@@ -168,13 +170,13 @@ post_remove() {
         # Disable dinit services if on a dinit system
         if command -v dinitctl >/dev/null 2>&1; then
             for svc in arctis-manager arctis-video-router arctis-stream-guard arctis-gui pipewire-filter-chain; do
-                dinitctl disable "$svc" 2>/dev/null || true
+                dinitctl disable \"\$svc\" 2>/dev/null || true
             done
         fi
 
         # Reload PipeWire so the ghost sinks disappear immediately,
         # not on next login
-        if [ -S \"\$DBUS_SOCKET\" ]; then
+        if [ -S \"$DBUS_SOCKET\" ]; then
             systemctl --user daemon-reload >/dev/null 2>&1 || true
             systemctl --user restart pipewire pipewire-pulse >/dev/null 2>&1 || true
         fi

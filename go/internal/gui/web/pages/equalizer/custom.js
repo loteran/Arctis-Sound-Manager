@@ -206,7 +206,7 @@ export class CustomEq {
   // showEvent / hideEvent: GetEqBands now, then every 500 ms.
   startPoll() { this.poll(); this.restartTimer(); }
   stopPoll() { clearInterval(this.timer); this.timer = null; }
-  restartTimer() { clearInterval(this.timer); this.timer = setInterval(() => this.poll(), 500); }
+  restartTimer() { clearInterval(this.timer); this.timer = setInterval(() => { if (!document.hidden) this.poll(); }, 500); }
   async poll() {
     try {
       const bands = await this.A.dbusJSON('Settings', 'GetEqBands');

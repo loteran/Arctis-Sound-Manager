@@ -216,7 +216,9 @@ class DevicePage {
   }
 
   async onThemeImport() {
-    const id = await openThemeImportDialog(this.asm);
+    this.useImportedTheme(await openThemeImportDialog(this.asm));
+  }
+  async useImportedTheme(id) {
     if (!id) return;
     await this.refreshThemeCombo(id);
     this.applyTheme(id);
@@ -287,6 +289,9 @@ export function show() {
 // For the window's start-up (scripts/gui.py's dialogs and main_app's USB
 // permission watch): app.js can call these once the window is up.
 export { runStartupDialogs, watchPermissionError };
+
+// A theme imported from an arctis-asm:// link.
+export function themeImported(id) { return page?.useImportedTheme(id); }
 
 // The home banner's "Install update" (HomePage._do_install_update).
 export function installUpdate(d) {

@@ -31,6 +31,7 @@ import (
 	"github.com/loteran/arctis-sound-manager/go/internal/hrir"
 	"github.com/loteran/arctis-sound-manager/go/internal/i18n"
 	"github.com/loteran/arctis-sound-manager/go/internal/loopback"
+	"github.com/loteran/arctis-sound-manager/go/internal/oled"
 	"github.com/loteran/arctis-sound-manager/go/internal/profile"
 	"github.com/loteran/arctis-sound-manager/go/internal/pw"
 	"github.com/loteran/arctis-sound-manager/go/internal/pwconf"
@@ -185,7 +186,7 @@ func main() {
 	profiles := loadProfiles(log)
 
 	// Sonar runtime.
-	env := &pwconf.Env{Home: home, Log: log}
+	env := &pwconf.Env{Home: home, Log: log, Absent: &pwconf.AbsentOutputs{}}
 	rt := sonarrt.New(env, tools, sonarrt.ControllerServices(services))
 	rt.ASMVersion = version.Version
 	rt.Log = log
@@ -228,6 +229,9 @@ func main() {
 	c.Redirect = wd
 
 	d := &daemon.Daemon{Profiles: profiles, Log: log, General: gs, Audio: c}
+	weather := oled.NewWeatherService(log)
+	c.NewOLED = func(e *device.Engine) (core.OLED, error) { return c.StartOLED(e, weather) }
+	d.ShowSplash = c.ShowSplash
 	d.PhysicalOut = devstate.PhysicalOutGame
 	d.ReconcileRouting = func() {
 		if err := wd.ReconcileAudioRoutingForPowerState(); err != nil {
@@ -255,6 +259,10 @@ func main() {
 		return out
 	}
 	d.OnGeneralChange = func(name string, v any) {
+		if strings.HasPrefix(name, "oled_") || strings.HasPrefix(name, "weather_") {
+			c.OLEDSettingChanged(name)
+			return
+		}
 		switch name {
 		case "pipewire_quantum":
 			q, _ := v.(int)
@@ -263,6 +271,14 @@ func main() {
 			if err := wd.FollowDisconnectTarget(); err != nil {
 				log.Warn("Could not follow the new disconnect device", "err", err)
 			}
+		case "output_balance_enabled", "output_volume_left", "output_volume_right":
+			c.ApplyOutputBalance()
+		case "aux_enabled":
+			log.Info(fmt.Sprintf("aux_enabled set to %v — reconfiguring virtual sinks", v))
+			c.ReconfigureChannels(d.Engine())
+		case "streamer_mode":
+			log.Info(fmt.Sprintf("streamer_mode set to %v — applying", v))
+			c.ApplyStreamerMode()
 		case "usb_transport":
 			log.Info(fmt.Sprintf("usb_transport set to %v — re-acquiring the headset", v))
 			d.Reattach()

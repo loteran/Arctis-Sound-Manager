@@ -132,6 +132,9 @@ package() {
 
     # Desktop entry, icon, AppStream metainfo.
     install -Dm644 "$src/desktop/ArctisManager.desktop" "$pkgdir/usr/share/applications/ArctisManager.desktop"
+    # asm-cli desktop write (run by asm-setup) copies the entry into
+    # ~/.local/share/applications from the data dir, not from the one above.
+    install -Dm644 "$src/desktop/ArctisManager.desktop" "$share/desktop/ArctisManager.desktop"
     install -Dm644 "$src/gui/images/steelseries_logo.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/arctis-manager.svg"
     install -Dm644 "$src/desktop/com.github.loteran.arctis-sound-manager.metainfo.xml" \
         "$pkgdir/usr/share/metainfo/com.github.loteran.arctis-sound-manager.metainfo.xml"

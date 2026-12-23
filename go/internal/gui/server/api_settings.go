@@ -203,7 +203,7 @@ func init() {
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
-		autostart.New(s.Log).Set(a.Enabled)
+		autostart.New(s.Log).Choose(a.Enabled)
 		return true, nil
 	})
 

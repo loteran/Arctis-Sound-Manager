@@ -144,6 +144,8 @@ func run() int {
 	save := func() {
 		if p := capture.SaveClip(*seconds, ""); p == "" {
 			slog.Warn(fmt.Sprintf("Buffer still filling — %.1fs available.", capture.ReadyS()))
+		} else {
+			clips.ClipSaved(p, true, true)
 		}
 	}
 

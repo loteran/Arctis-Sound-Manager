@@ -100,3 +100,22 @@ hr { border: none; border-top: 1px solid var(--BORDER); }
 .dialog { background: var(--BG_MAIN); border: 1px solid var(--BORDER); border-radius: 12px; padding: 20px; max-width: 80vw; max-height: 85vh; overflow: auto; }
 .dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .placeholder { padding: 40px; color: var(--TEXT_SECONDARY); }
+
+/* ── v2 compact ── */
+body { font-family: "Noto Sans", system-ui, sans-serif; font-size: 10pt; }
+#sidebar { width: 112px; padding: 10px 8px; }
+.navbtn { width: 94px; padding: 6px 0; gap: 3px; border-radius: 12px; font-size: 9pt; }
+#nav-buttons { gap: 4px; }
+#logo img { width: 42px; }
+button { padding: 4px 12px; font-size: 10pt; }
+button.accent { font-size: 10pt; min-height: 28px; padding: 0 14px; }
+button.rounded { padding: 5px 14px; }
+button.chip { padding: 2px 10px; font-size: 9pt; border-width: 1px; }
+select, input[type=text], input[type=number], input[type=search] { padding: 3px 10px; min-width: 100px; }
+.card { padding: 12px; }
+.title { font-size: 14pt; }
+.section-title { font-size: 11pt; }
+.toggle { width: 36px; height: 20px; }
+.toggle span { border-radius: 10px; }
+.toggle span::after { width: 14px; height: 14px; }
+.toggle input:checked + span::after { transform: translateX(16px); }

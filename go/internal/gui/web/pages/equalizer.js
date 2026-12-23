@@ -112,5 +112,8 @@ export async function mount(el, asm) {
   onSettings(s => page.updateSettings(s));
 }
 
+// A preset's arctis-asm:// link.
+export function importLink(url) { return page?.sonar.importLink(url); }
+
 export function show() { page?.show(); }
 export function hide() { page?.hide(); }

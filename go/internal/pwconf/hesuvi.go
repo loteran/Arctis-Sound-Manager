@@ -237,14 +237,18 @@ func (e *Env) ChannelDestination(channel string) string {
 	v := data.Get(channel, nil)
 	chosen, _ := v.(string)
 	if !Truthy(v) || chosen == physical || chosen == "" {
+		e.Absent.Note(channel, "")
 		return physical
 	}
 	if e.ResolveOutputNode != nil {
 		if r := e.ResolveOutputNode(chosen); r != "" {
+			e.Absent.Note(channel, "")
 			return r
 		}
 	}
-	e.log().Info("channel's saved output is not present", "channel", channel, "saved", chosen, "using", physical)
+	if e.Absent.Note(channel, chosen) {
+		e.log().Info("channel's saved output is not present", "channel", channel, "saved", chosen, "using", physical)
+	}
 	return physical
 }
 

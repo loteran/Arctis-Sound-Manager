@@ -201,12 +201,15 @@ class ClipEditor {
   }
 
   levelsChanged() {
+    this.applyLevels();
+    this.updateEstimate();
+  }
+  applyLevels() {
     this.rows.forEach((r, i) => {
       const muted = r.mute.classList.contains('checked');
       r.level.textContent = muted ? tr('clip_muted', 'muted') : `${r.slider.value}%`;
       if (this.gains[i]) this.gains[i].gain.value = muted ? 0 : sliderGain(+r.slider.value);
     });
-    this.updateEstimate();
   }
 
   async prepTracks() {
@@ -226,11 +229,11 @@ class ClipEditor {
         this.audios.push(a); this.gains.push(gain);
       });
       this.video.muted = true;
-      this.levelsChanged();
+      this.applyLevels();
       const pos = this.playing() ? this.position() : this.band.start;
       this.audios.forEach(a => { a.currentTime = pos; if (this.playing()) a.play().catch(() => {}); });
     } else {
-      this.status.textContent = '⚠ ' + (!this.d.has_ffmpeg
+      this.warn(!this.d.has_ffmpeg
         ? tr('clip_no_ffmpeg', 'ffmpeg is not installed, so clips cannot be exported and the preview plays one track only.')
         : tr('clip_no_channel_preview', "Could not separate this clip's channels, so the preview plays one track and " +
           'the level sliders only affect the export.'));
@@ -244,10 +247,13 @@ class ClipEditor {
       audible = audible || !s;
     });
     if (flags.length && !audible) {
-      this.status.textContent = '⚠ ' + tr('clip_all_silent', 'Every audio channel in this clip is empty. Check that ' +
-        'the game and chat are routed through the Sonar channels on the Home page.');
+      this.warn(tr('clip_all_silent', 'Every audio channel in this clip is empty. Check that ' +
+        'the game and chat are routed through the Sonar channels on the Home page.'));
     }
   }
+
+  // A warning found while preparing the clip; an export's own status wins.
+  warn(text) { if (!this.exporting) this.status.textContent = '⚠ ' + text; }
 
   // ── export ──
   async updateEstimate() {
@@ -255,6 +261,8 @@ class ClipEditor {
     const target = this.size.value(), start = this.band.start, end = this.band.end;
     const length = Math.max(0, end - start);
     this.trimLabel.textContent = `${mmss(start)} – ${mmss(end)}  (${length.toFixed(1)}s)`;
+    // While an export runs, the status line and the button are its own.
+    if (this.exporting) return;
     const seq = (this.estSeq = (this.estSeq || 0) + 1);
     if (!target) {
       this.status.textContent = !this.fps.value() ? '' : tr('clip_fps_reencode',
@@ -263,14 +271,16 @@ class ClipEditor {
       return;
     }
     const r = await asm().api('clips.editor.estimate', { target, length, tracks: Math.max(1, this.rows.length) });
-    if (seq !== this.estSeq) return;
+    if (seq !== this.estSeq || this.exporting) return;
     if (r.error) { this.status.textContent = '⚠ ' + r.error; this.exportBtn.disabled = true; return; }
     this.status.textContent = tr('clip_estimate', 'About {kbps} kbit/s video at this length.').replace('{kbps}', String(r.kbps));
     this.exportBtn.disabled = false;
   }
 
   async export() {
+    if (this.exporting) return;
     const A = asm();
+    this.exporting = true;
     this.exportBtn.disabled = true;
     this.estSeq = (this.estSeq || 0) + 1;
     this.status.textContent = tr('clip_exporting', 'Exporting…');
@@ -279,6 +289,7 @@ class ClipEditor {
       r = await A.api('clips.editor.export', { id: this.d.id, start: this.band.start, end: this.band.end,
         mix: this.mix(), target: this.size.value() || 0, fps: this.fps.value() || 0 });
     } catch (e) { r = { error: String(e.message || e) }; }
+    this.exporting = false;
     this.exportBtn.disabled = false;
     if (r.error || r.failed) {
       this.status.textContent = '⚠ ' + (r.error || tr('clip_export_failed', 'Export failed.'));

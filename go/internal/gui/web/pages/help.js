@@ -9,8 +9,16 @@ loadCSS('pages/help.css');
 let content = null;
 
 function bodyHTML(body) {
-  const esc = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-  return esc.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" class="help-link">$1</a>');
+  const esc = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // "── Title ──" lines are sub-headings, "• " lines a list
+  const html = esc.split('\n').map(line => {
+    const sub = line.match(/^\s*[─—-]{2,}\s*(.+?)\s*[─—-]{2,}\s*$/);
+    if (sub) return `<div class="help-sub">${sub[1]}</div>`;
+    const item = line.match(/^\s*[•·]\s*(.*)$/);
+    if (item) return `<div class="help-li">${item[1]}</div>`;
+    return line ? `<div class="help-p">${line}</div>` : '<div class="help-gap"></div>';
+  }).join('');
+  return html.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" class="help-link">$1</a>');
 }
 
 export async function mount(el, asm) {

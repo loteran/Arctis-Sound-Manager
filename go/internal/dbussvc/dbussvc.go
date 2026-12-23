@@ -22,6 +22,7 @@ import (
 	"github.com/loteran/arctis-sound-manager/go/internal/device"
 	"github.com/loteran/arctis-sound-manager/go/internal/general"
 	"github.com/loteran/arctis-sound-manager/go/internal/hrir"
+	"github.com/loteran/arctis-sound-manager/go/internal/oled"
 	"github.com/loteran/arctis-sound-manager/go/internal/profile"
 )
 
@@ -117,7 +118,8 @@ func (s settingsObj) GetSettings() (string, *dbus.Error) {
 		out.Set("physical_out", po)
 		out.Set("vendor_id", fmt.Sprintf("0x%04x", e.Profile.VendorID))
 		out.Set("product_id", fmt.Sprintf("0x%04x", e.ProductID))
-		out.Set("has_dac", false)
+		screen, _ := oled.ForProfile(e.Profile)
+		out.Set("has_dac", screen != nil)
 		out.Set("has_hardware_eq", e.Profile.HasHardwareEq())
 		out.Set("hardware_eq_range_db", e.Profile.HardwareEqRangeDB())
 	}
@@ -192,8 +194,10 @@ func (s settingsObj) ProbeDevice() (string, *dbus.Error) {
 	return string(b), nil
 }
 
-// ShowSplash shows the OLED splash. No OLED driver in the Go daemon yet.
-func (s settingsObj) ShowSplash() (bool, *dbus.Error) { return false, nil }
+// ShowSplash shows the OLED splash; false without a screen.
+func (s settingsObj) ShowSplash() (bool, *dbus.Error) {
+	return s.d.ShowSplash != nil && s.d.ShowSplash(), nil
+}
 
 // GetListOptions fills the SELECT settings' option lists.
 func (s settingsObj) GetListOptions(listName string) (string, *dbus.Error) {
@@ -273,6 +277,9 @@ func (s settingsObj) SetWeatherSettings(enabled bool, location, units string) (s
 	gs.Set("weather_enabled", enabled)
 	gs.Set("weather_location", location)
 	gs.Set("weather_units", units)
+	if s.d.OnGeneralChange != nil {
+		go s.d.OnGeneralChange("weather_enabled", enabled)
+	}
 	b, _ := json.Marshal(result)
 	return string(b), nil
 }

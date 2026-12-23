@@ -48,6 +48,11 @@ type Redirect interface {
 // OLED is the display manager while a gamedac headset is attached.
 type OLED interface {
 	OnStatusChanged(key string, value any)
+	SetBrightness(level int)
+	SetCustomDisplay(enabled bool) error
+	Refresh() error
+	InvalidateWeatherCache()
+	ShowSplash()
 	Stop()
 }
 
@@ -105,7 +110,8 @@ type Core struct {
 	ConfDir string
 	// ConnectedIDs lists the identities of every attached supported device.
 	ConnectedIDs func() []string
-	// NewOLED starts the display for a gamedac headset (nil = no OLED port).
+	// NewOLED starts the display for a gamedac headset (nil: never;
+	// a nil OLED: this headset has no screen).
 	NewOLED func(e *device.Engine) (OLED, error)
 	// ReplaySettings is _schedule_settings_replay.
 	ReplaySettings func()
@@ -126,6 +132,19 @@ type Core struct {
 	oled              OLED
 	nodeDescriptions  map[string]string
 	stopping          bool
+	loggedNoSink      bool
+	loggedNoGeneric   bool
+	generic           genericScan
+
+	// buildMu: one (re)build of the channels at a time.
+	buildMu sync.Mutex
+	// streamerMu queues streamer mode changes: Ops skips a call made while
+	// another is in flight, which would lose the later switch.
+	streamerMu sync.Mutex
+
+	balanceMu sync.Mutex
+	// balance is the left/right factors last applied (nil: none yet).
+	balance *[2]float64
 }
 
 // New wires a Core.
@@ -342,6 +361,8 @@ func (c *Core) repairConfigs(generic bool) {
 // headset e (profile p) is attached and before init_sleep/init_device.
 // Returns false when routing was skipped (no physical sink).
 func (c *Core) Configure(e *device.Engine) bool {
+	c.buildMu.Lock()
+	defer c.buildMu.Unlock()
 	p := e.Profile
 	c.MigrateUnstableOutputIDs()
 	c.mu.Lock()
@@ -356,14 +377,29 @@ func (c *Core) Configure(e *device.Engine) bool {
 
 	c.applyQuirks(p)
 
-	game, chat, in := c.discoverPhysicalNodes(p, e.ProductID)
+	c.mu.Lock()
+	attempts := 8
+	if c.loggedNoSink {
+		attempts = 1 // the caller retries; do not hold its loop up each time
+	}
+	c.mu.Unlock()
+	game, chat, in := c.discoverNodes(p, e.ProductID, attempts, 500*time.Millisecond)
 	if game == "" && chat == "" {
-		c.Log.Error(fmt.Sprintf("No physical ALSA sink found for %s (0x%04x:0x%04x) after retries. "+
-			"Virtual sinks will NOT be configured — audio routing skipped. "+
-			"Check that PipeWire exposes the device: `pactl list sinks short | grep -i arctis`. "+
-			"If missing, replug the dongle and restart asm-daemon.", p.Name, p.VendorID, e.ProductID))
+		c.mu.Lock()
+		logged := c.loggedNoSink
+		c.loggedNoSink = true
+		c.mu.Unlock()
+		if !logged {
+			c.Log.Error(fmt.Sprintf("No physical ALSA sink found for %s (0x%04x:0x%04x) after retries. "+
+				"Audio routing is skipped until it shows up (retrying). "+
+				"Check that PipeWire exposes the device: `pactl list sinks short | grep -i arctis`. "+
+				"If it stays missing, replug the dongle.", p.Name, p.VendorID, e.ProductID))
+		}
 		return false
 	}
+	c.mu.Lock()
+	c.loggedNoSink = false
+	c.mu.Unlock()
 	fallback := game
 	if fallback == "" {
 		fallback = chat
@@ -393,13 +429,7 @@ func (c *Core) Configure(e *device.Engine) bool {
 // Finish is _finish_configure_virtual_sinks_body after init_device: OLED,
 // redirect to the media sink, ready.
 func (c *Core) Finish(e *device.Engine) {
-	c.mu.Lock()
-	old := c.oled
-	c.oled = nil
-	c.mu.Unlock()
-	if old != nil {
-		old.Stop()
-	}
+	c.StopOLED()
 	if c.NewOLED != nil {
 		if o, err := c.NewOLED(e); err != nil {
 			c.Log.Error(fmt.Sprintf("OLED display disabled, initialisation failed: %v", err))
@@ -472,11 +502,16 @@ func (c *Core) NoDevice() bool {
 	c.MigrateUnstableOutputIDs()
 	if !c.gbool("generic_device_mode") {
 		c.mu.Lock()
+		wasGeneric := c.profile != nil && c.profile.Generic
+		c.generic = genericScan{}
 		if !c.loggedNoDevice {
 			c.Log.Warn("No supported device connected, skipping virtual sink setup")
 			c.loggedNoDevice = true
 		}
 		c.mu.Unlock()
+		if wasGeneric { // switched off
+			c.Teardown()
+		}
 		return false
 	}
 	var gp *profile.Profile
@@ -487,12 +522,27 @@ func (c *Core) NoDevice() bool {
 		}
 	}
 	if gp == nil {
-		c.Log.Error("generic_device_mode is on but no profile declaring 'generic: true' " +
-			"was loaded — devices/generic.yaml is missing or was skipped as " +
-			"invalid; see the 'Skipping invalid device YAML' warnings above")
+		c.mu.Lock()
+		logged := c.loggedNoGeneric
+		c.loggedNoGeneric = true
+		c.mu.Unlock()
+		if !logged {
+			c.Log.Error("generic_device_mode is on but no profile declaring 'generic: true' " +
+				"was loaded — devices/generic.yaml is missing or was skipped as " +
+				"invalid; see the 'Skipping invalid device YAML' warnings above")
+		}
 		return false
 	}
-	wanted := c.gstr("generic_output_device")
+	want := [2]string{c.gstr("generic_output_device"), c.gstr("generic_input_device")}
+	c.mu.Lock()
+	c.loggedNoGeneric = false
+	built := c.ready && c.profile != nil && c.profile.Generic
+	due := c.generic.due(want, built, time.Now())
+	c.mu.Unlock()
+	if !due {
+		return true
+	}
+	wanted := want[0]
 	sink := c.resolveSinkName(wanted, false)
 	c.mu.Lock()
 	if sink == "" {
@@ -509,19 +559,17 @@ func (c *Core) NoDevice() bool {
 		return true
 	}
 	c.loggedNoDevice = false
-	if c.profile == gp && c.ready {
-		c.mu.Unlock()
-		return true // already built (loop() stops rescanning once ready)
-	}
 	other := c.profile != nil && c.profile != gp
 	c.mu.Unlock()
 	if other {
 		c.Teardown()
 	}
+	c.buildMu.Lock()
+	defer c.buildMu.Unlock()
 	c.mu.Lock()
 	c.profile, c.engine = gp, nil
 	c.mu.Unlock()
-	source := c.resolveSinkName(c.gstr("generic_input_device"), true)
+	source := c.resolveSinkName(want[1], true)
 	devstate.SetCurrentDevice(sink, sink, source, gp.SpatialEngine, gp.Name, gp.ChannelLabel)
 	mic := ", no microphone configured"
 	if source != "" {
@@ -536,8 +584,79 @@ func (c *Core) NoDevice() bool {
 	c.Redirect.RedirectToMediaSink()
 	c.mu.Lock()
 	c.ready = true
+	c.generic.done = want
 	c.mu.Unlock()
 	return true
+}
+
+// genericScan paces generic mode's look at the audio graph: NoDevice runs
+// every 2 s for as long as no headset is plugged in.
+type genericScan struct {
+	done  [2]string // the output and microphone the channels were built for
+	want  [2]string
+	tries int
+	next  time.Time
+}
+
+const (
+	genericFastTries = 15 // every pass at first: the output appears at login
+	genericSlowRetry = 10 * time.Second
+)
+
+// due reports whether this pass has to ask PipeWire: never once the channels
+// are built for want, every pass while the output is newly awaited, then
+// every genericSlowRetry.
+func (g *genericScan) due(want [2]string, built bool, now time.Time) bool {
+	if built && g.done == want {
+		g.tries = 0
+		return false
+	}
+	if want != g.want {
+		g.want, g.tries, g.next = want, 0, time.Time{}
+	}
+	if now.Before(g.next) {
+		return false
+	}
+	if g.tries++; g.tries >= genericFastTries {
+		g.next = now.Add(genericSlowRetry)
+	}
+	return true
+}
+
+// ReconfigureChannels rebuilds the channels for a setting that adds or
+// removes one (aux_enabled).
+func (c *Core) ReconfigureChannels(e *device.Engine) {
+	if e != nil {
+		c.Configure(e)
+		return
+	}
+	c.mu.Lock()
+	generic := c.profile != nil && c.profile.Generic && c.ready
+	c.mu.Unlock()
+	if generic {
+		c.buildMu.Lock()
+		defer c.buildMu.Unlock()
+		c.repairConfigs(true)
+		c.SetupLoopbacks()
+	}
+}
+
+// ApplyStreamerMode puts the streamer_mode setting into effect.
+func (c *Core) ApplyStreamerMode() {
+	c.streamerMu.Lock()
+	defer c.streamerMu.Unlock()
+	c.Ops.ApplyStreamerMode()
+}
+
+// ApplyOutputBalance puts the left/right levels on the headset sink. The
+// levels applied before are what the sink's volume is read with: a changed
+// factor must not be taken for a changed master volume.
+func (c *Core) ApplyOutputBalance() {
+	c.balanceMu.Lock()
+	defer c.balanceMu.Unlock()
+	l, r := BalanceLevels(c.General.Get)
+	c.Ops.ApplyOutputBalance(c.deviceState(), c.balance)
+	c.balance = &[2]float64{l, r}
 }
 
 func (c *Core) deviceState() loopback.DeviceState {
@@ -967,10 +1086,7 @@ func (c *Core) OnStatusKey(e *device.Engine, key string, value any) {
 		}
 	}
 	c.autoSwitchMic(e, key)
-	c.mu.Lock()
-	o := c.oled
-	c.mu.Unlock()
-	if o != nil {
+	if o := c.currentOLED(); o != nil {
 		o.OnStatusChanged(key, value)
 	}
 	if key == "media_mix" || key == "chat_mix" {
@@ -1026,13 +1142,7 @@ func (c *Core) autoSwitchMic(e *device.Engine, key string) {
 // Teardown is teardown()'s audio half (the daemon sends the shutdown
 // commands and releases the hidraw handle).
 func (c *Core) Teardown() {
-	c.mu.Lock()
-	o := c.oled
-	c.oled = nil
-	c.mu.Unlock()
-	if o != nil {
-		o.Stop()
-	}
+	c.StopOLED()
 	if snap := c.Tools.SnapshotChannelStreams(); len(snap) > 0 {
 		c.mu.Lock()
 		c.channelStreams = snap

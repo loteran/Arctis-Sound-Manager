@@ -84,7 +84,7 @@ func (w *WatchdogEngine) AudioHealthTick(ok bool) error {
 	return nil
 }
 func (w *WatchdogEngine) ApplyOutputBalance() error {
-	w.C.Ops.ApplyOutputBalance(w.C.deviceState(), nil)
+	w.C.ApplyOutputBalance()
 	return nil
 }
 func (w *WatchdogEngine) BluetoothTick(now float64) error {

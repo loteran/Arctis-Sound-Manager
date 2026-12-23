@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/loteran/arctis-sound-manager/go/internal/autostart"
 	"github.com/loteran/arctis-sound-manager/go/internal/svc"
 	"github.com/loteran/arctis-sound-manager/go/internal/version"
 )
@@ -36,7 +38,9 @@ func NewStaleness() *Staleness {
 		s.stamp = st.ModTime()
 	}
 	s.InstalledVersion = func() string {
-		out, err := exec.Command(s.Exe, "--version").Output()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, s.Exe, "--version").Output()
 		if err != nil {
 			return ""
 		}
@@ -123,6 +127,16 @@ WantedBy=graphical-session.target
 `
 }
 
+// enableDaemon gets the daemon running, now and at login — only now when the
+// user switched "start at login" off.
+func enableDaemon(c *svc.Controller, log *slog.Logger) {
+	if autostart.New(log).Declined() {
+		c.Start(svc.Opts{}, "arctis-manager")
+		return
+	}
+	c.Enable("arctis-manager", true)
+}
+
 // EnsureSystemdUnit is ensure_systemd_unit(enable).
 func EnsureSystemdUnit(c *svc.Controller, log *slog.Logger, enable bool) {
 	if c.DetectInit() != "systemd" && c.LookPath("systemctl") == "" {
@@ -131,7 +145,7 @@ func EnsureSystemdUnit(c *svc.Controller, log *slog.Logger, enable bool) {
 	path := filepath.Join(homeSystemdDir(), systemdServiceName)
 	if RunningInContainer() {
 		if _, err := os.Stat(path); enable && err == nil {
-			c.Enable("arctis-manager", true)
+			enableDaemon(c, log)
 		}
 		return
 	}
@@ -142,7 +156,7 @@ func EnsureSystemdUnit(c *svc.Controller, log *slog.Logger, enable bool) {
 		}
 		clearShadowingCopy(c, log, path, packaged)
 		if enable {
-			c.Enable("arctis-manager", true)
+			enableDaemon(c, log)
 		}
 		return
 	}
@@ -159,7 +173,7 @@ func EnsureSystemdUnit(c *svc.Controller, log *slog.Logger, enable bool) {
 		}
 	}
 	if enable {
-		c.Enable("arctis-manager", true)
+		enableDaemon(c, log)
 	}
 }
 

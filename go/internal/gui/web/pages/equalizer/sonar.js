@@ -96,7 +96,7 @@ class ChannelTab {
         icon('save_as_icon.svg', 'save_as', () => this.onSaveAs()),
         icon('star_icon.svg', 'add_to_favorites', () => this.onStar()),
         icon('reset_icon.svg', 'reset_to_flat', () => this.loadAndEmit('Flat')),
-        icon('import_icon.svg', 'import_preset', () => this.onImport()),
+        icon('import_icon.svg', 'import_preset', () => this.onImport('')),
         icon('export_icon.svg', 'export_preset', () => this.onExport()),
         this.exportStatus),
       h('div', { class: 'eq-row' }, h('button', { class: 'eq-search-btn', onclick: () => this.onSearch() }, `🔍  ${t('search_preset')}`),
@@ -213,8 +213,8 @@ class ChannelTab {
     this.favs = r.favs; this.active = r.active;
     this.refreshDisplay();
   }
-  async onImport() {
-    const r = await importDialog(this.A, this.channel);
+  async onImport(url) {
+    const r = await importDialog(this.A, this.channel, url);
     if (r) this.loadAndEmit(r.name);
   }
   async onExport() {
@@ -236,7 +236,7 @@ class ChannelTab {
     return true;
   }
   async onQuickSave() {
-    if (await this.writePreset('', true)) {
+    if (await this.writePreset(this.active, true)) {
       this.status.textContent = this.A.t('ui', 'preset_saved');
       clearTimeout(this._st); this._st = setTimeout(() => { this.status.textContent = ''; }, 2000);
     } else this.onSaveAs();
@@ -371,6 +371,11 @@ export class SonarPage {
     this.refreshOutputs();
   }
 
+  async importLink(url) {
+    await this.ready;
+    this.select('game');
+    return this.tabs.game.onImport(url);
+  }
   select(ch) {
     for (const [k, tab] of Object.entries(this.tabs)) {
       tab.el.hidden = k !== ch;
@@ -384,8 +389,8 @@ export class SonarPage {
   show() {
     this.ready.then(() => {
       clearInterval(this.safeTimer); clearInterval(this.outTimer);
-      this.safeTimer = setInterval(() => this.refreshSafeMode(), 3000);
-      this.outTimer = setInterval(() => this.refreshOutputs(), 5000);
+      this.safeTimer = setInterval(() => { if (!document.hidden) this.refreshSafeMode(); }, 3000);
+      this.outTimer = setInterval(() => { if (!document.hidden) this.refreshOutputs(); }, 5000);
       this.refreshSafeMode();
       this.refreshOutputs();
       for (const tab of Object.values(this.tabs)) tab.spatial?.hrir.shown();
@@ -490,7 +495,12 @@ export class SonarPage {
     if (!tab || channel === 'micro') return;
     const st = await this.A.api('equalizer.sonar.channel', { channel });
     if (st.active !== name) return;
-    tab.active = st.active;
+    clearTimeout(tab.applyTimer); // bands of the preset that was replaced
+    tab.status.textContent = '';
+    tab.active = st.active; tab.favs = st.favs;
+    tab.refreshDisplay();
+    tab.macros.show(st.macros);
+    tab.revertBtn.hidden = true;
     tab.curBands = st.bands.map(b => band(b));
     tab.presetBands = tab.curBands.map(b => ({ ...b }));
     tab.curve.setBands(tab.curBands);

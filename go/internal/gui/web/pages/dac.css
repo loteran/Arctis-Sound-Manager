@@ -51,3 +51,7 @@ button.dac-unit {
 button.dac-unit.active { background: var(--ACCENT); color: #fff; }
 button.dac-unit:hover { background: var(--BG_BUTTON_HOVER); color: var(--TEXT_PRIMARY); }
 .dac-weather-status { overflow-wrap: anywhere; }
+
+/* ── v2 compact ── */
+.dac-page { padding: 14px 18px 16px; }
+.dac-page .hs-settings .hs-row-label { font-size: 10pt; }

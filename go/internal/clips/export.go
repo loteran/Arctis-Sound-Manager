@@ -223,13 +223,36 @@ func Export(plan ExportPlan, timeoutS float64) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if out := runExport(gcmd, plan, timeoutS); out != "" {
+			if out := runFitted(gcmd, plan, timeoutS); out != "" {
 				return out, nil
 			}
 			slog.Warn("export failed — retrying on the CPU", "encoder", enc)
 		}
 	}
-	return runExport(cmd, plan, timeoutS), nil
+	return runFitted(cmd, plan, timeoutS), nil
+}
+
+// keepFrames makes a re-encode keep every captured frame. A clip's frames
+// come at irregular times, and its header only names their average rate:
+// the encoder counts time in steps of that rate and drops the frames that
+// share a step. Millisecond steps (Matroska's own) keep them apart.
+func keepFrames(cmd []string) []string {
+	n := len(cmd) - 1
+	return append(append(append([]string(nil), cmd[:n]...), "-enc_time_base", "1:1000"), cmd[n])
+}
+
+// runFitted runs a size-targeted export with every frame kept, and the plain
+// command when that fails or comes out over the target.
+func runFitted(cmd []string, plan ExportPlan, timeoutS float64) string {
+	if plan.TargetMB != 0 && plan.FPS == 0 {
+		if out := runExport(keepFrames(cmd), plan, timeoutS); out != "" {
+			if float64(fileSize(out)) <= plan.TargetMB*1024*1024 {
+				return out
+			}
+			slog.Info("export came out over the target size — encoding at the clip's average rate")
+		}
+	}
+	return runExport(cmd, plan, timeoutS)
 }
 
 func contains(l []string, s string) bool {

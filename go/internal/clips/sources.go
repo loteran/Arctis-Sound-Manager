@@ -691,8 +691,9 @@ func defaultMicrophone(p Pulse) (string, error) {
 	return wired[0].Name, nil
 }
 
-// AudioSourceIDs is the node index per source name (-1: not there).
-func AudioSourceIDs(names []string) map[string]int64 {
+// AudioSourceIDs is the node index per source name (-1: not there, or the
+// sources could not be listed: err).
+func AudioSourceIDs(names []string) (map[string]int64, error) {
 	out := map[string]int64{}
 	srcs, err := NewPulse().Sources()
 	byName := map[string]int64{}
@@ -708,7 +709,7 @@ func AudioSourceIDs(names []string) map[string]int64 {
 			out[n] = -1
 		}
 	}
-	return out
+	return out, err
 }
 
 // SonarSinksPresent is whether any Sonar channel exists right now.
@@ -985,20 +986,6 @@ func AnnounceArgv(path string, seconds float64, game string) ([]string, [][]stri
 		}
 	}
 	return notify, players
-}
-
-// AnnounceClip says a clip was taken (clip_capture.announce_clip).
-func AnnounceClip(path string, seconds float64, game string) {
-	notify, players := AnnounceArgv(path, seconds, game)
-	if err := Spawn(false, notify...); err != nil {
-		slog.Debug("no desktop notification", "err", err)
-	}
-	for _, argv := range players {
-		if Spawn(false, argv...) == nil {
-			return
-		}
-	}
-	slog.Debug("no sound player or cue file available for the clip cue")
 }
 
 // ClipFileName is clip_<stamp>[_<game>].mkv for a save at stamp

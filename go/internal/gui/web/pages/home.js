@@ -49,9 +49,20 @@ const isInt = v => typeof v === 'number' && Number.isInteger(v);
 
 let asm, root, built = null, visible = false;
 
+// The page is rebuilt when the language changes: the bus handlers are
+// registered once and call the current page's.
+const handlers = {};
+let lastUpdate = null; // the banner to put back: [event, data]
+
 export async function mount(el, a) {
   asm = a;
   root = el;
+  for (const name of ['update-available', 'restart-required', 'status', 'settings']) {
+    asm.on(name, d => {
+      if (name === 'update-available' || name === 'restart-required') lastUpdate = [name, d];
+      handlers[name]?.(d);
+    });
+  }
   if (!document.getElementById('home-css')) {
     document.head.append(asm.h('link', { id: 'home-css', rel: 'stylesheet', href: 'pages/home.css' }));
   }
@@ -111,7 +122,7 @@ async function buildPage() {
   updLink.addEventListener('click', () => { if (updUrl) window.open(updUrl, '_blank'); });
   updInstall.addEventListener('click', () => updAction?.());
   // on_update_available(version, url, wheel_url) / on_restart_required(version)
-  asm.on('update-available', d => {
+  handlers['update-available'] = d => {
     if (!d || !d.version) { banner.hidden = true; return; }
     updUrl = d.url || '';
     if (d.multi_install) {
@@ -124,8 +135,8 @@ async function buildPage() {
       updAction = () => asm.emit('update-install', d);
     }
     banner.hidden = false;
-  });
-  asm.on('restart-required', d => {
+  };
+  handlers['restart-required'] = d => {
     if (!d || !d.version) return;
     updLabel.textContent = t('ui', 'restart_required').replace('{version}', d.version);
     updLink.hidden = true;
@@ -133,16 +144,18 @@ async function buildPage() {
     updAction = () => asm.emit('restart-now', d);
     updInstall.hidden = false;
     banner.hidden = false;
-  });
+  };
+  if (lastUpdate) handlers[lastUpdate[0]](lastUpdate[1]);
   page.append(banner, h('div', { style: { height: '4px' } }));
 
   // ── health strip ─────────────────────────────────────────────────────────
   const health = healthStrip(asm);
-  page.append(health.el);
+  const head = h('div', { class: 'home-head' });
+  page.append(head);
 
   // ── headset name + status pills ──────────────────────────────────────────
   const nameLbl = h('div', { class: 'headset-name', hidden: true });
-  page.append(nameLbl);
+  head.append(nameLbl);
   const pills = {};
   const statusBar = h('div', { class: 'status-bar' });
   for (const k of ['conn', 'headset', 'dac', 'case']) {
@@ -170,7 +183,7 @@ async function buildPage() {
     };
     statusBar.append(el);
   }
-  page.append(statusBar);
+  head.append(statusBar, h('span', { class: 'grow' }), health.el);
   function setNoDevice() {
     pills.conn.value(t('ui', 'no_device_detected'), '#8D96AA');
     pills.headset.show(false); pills.dac.show(false); pills.case.show(false);
@@ -194,7 +207,7 @@ async function buildPage() {
 
   // ── cards ────────────────────────────────────────────────────────────────
   const cardsRow = h('div', { class: 'cards' });
-  page.append(h('div', { class: 'cards-outer' }, h('div', { class: 'side' }), cardsRow, h('div', { class: 'side' })));
+  page.append(h('div', { class: 'cards-outer' }, cardsRow));
   const cards = {};
   for (const def of CARD_DEFS) {
     cards[def.key] = makeCard(def);
@@ -217,9 +230,8 @@ async function buildPage() {
     cmChecks[ch] = { box, lbl };
     cmChecksRow.append(lbl);
   }
-  page.append(h('div', { class: 'chatmix-outer' }, h('div', { class: 'side' }),
-    h('div', { class: 'chatmix-col' }, h('div', { class: 'chatmix-row' }, cmChannelsLbl, cmBar, cmChatLbl), cmChecksRow),
-    h('div', { class: 'side' })));
+  page.append(h('div', { class: 'chatmix-line' },
+    h('span', { class: 'chatmix-title' }, 'ChatMix'), cmChecksRow, cmChannelsLbl, cmBar, cmChatLbl));
 
   // ── other applications ───────────────────────────────────────────────────
   let unExpanded = true, unSig = null;
@@ -254,7 +266,7 @@ async function buildPage() {
   helpBtn.addEventListener('mouseenter', showTip);
   helpBtn.addEventListener('mouseleave', hideTip);
   helpBtn.addEventListener('click', showTip);
-  page.append(h('div', { class: 'help-row' }, helpBtn));
+  head.append(helpBtn);
 
   // ── card construction (AudioCard) ────────────────────────────────────────
   function makeCard(def) {
@@ -501,21 +513,26 @@ async function buildPage() {
     poll();
   }
 
+  async function pickDevice(call, args) {
+    let ok = false;
+    try { ok = (await api(call, args)).ok; } catch (e) { console.warn(call, e); }
+    if (!ok) asm.toast(t('ui', 'output_pick_failed'), 6000);
+    poll();
+  }
+
   async function onOutputClicked(card) {
     if (card.def.out === 'mic') {
       const r = await api('home.mic_options');
       const id = await pick(asm, t('ui', 'output_device'), r.options.map(o => ({ key: o.id, label: o.label || tr('\x00' + o.tkey) })), r.current);
       if (id == null || id === r.current) return;
-      await api('home.mic_pick', { id });
-      poll();
+      await pickDevice('home.mic_pick', { id });
       return;
     }
     const r = await api('home.output_options', { channel: card.def.out });
     const id = await pick(asm, t('ui', 'output_device'),
       r.options.map(o => ({ key: o.id, label: o.label || tr('\x00ui.' + o.tkey) })), r.current);
     if (id == null || id === r.current) return;
-    await api('home.output_pick', { channel: card.def.out, id });
-    poll();
+    await pickDevice('home.output_pick', { channel: card.def.out, id });
   }
 
   // ── visibility (Aux, Output, Streamer mode, hidden channels) ─────────────
@@ -523,7 +540,7 @@ async function buildPage() {
   // the row. A web page cannot, so when the window is narrower the cards
   // share what there is (down to CARD_FLOOR, tighter padding below
   // CARD_TIGHT) and only then does the page scroll.
-  const CARD_FLOOR = 104, CARD_TIGHT = 150;
+  const CARD_FLOOR = 84, CARD_TIGHT = 150;
   function fitCards() {
     const shown = Object.values(cards).filter(c => !c.el.hidden).length;
     const outer = cardsRow.parentElement;
@@ -799,12 +816,12 @@ async function buildPage() {
     try { updateSettings(await dbusJSON('Settings', 'GetSettings')); } catch { /* daemon away */ }
     try { updateStatus(await dbusJSON('Status', 'GetStatus')); } catch { /* keep last */ }
   }
-  asm.on('status', st => { if (visible) updateStatus(st); });
-  asm.on('settings', d => {
+  handlers.status = st => { if (visible) updateStatus(st); };
+  handlers.settings = d => {
     if (d && ['aux_enabled', 'output_channel_visible', 'streamer_mode', 'hidden_channels', 'chatmix_channels'].includes(d.name)) {
       gs[d.name] = d.value;
     }
-  });
+  };
 
   // ── initial state ────────────────────────────────────────────────────────
   await bar.refresh();
@@ -817,17 +834,22 @@ async function buildPage() {
   void hiddenOnce;
 
   let pollTimer = null, daemonTimer = null;
+  // Nothing is asked while the window is closed to the tray; the page catches
+  // up as soon as it is shown again.
+  const refresh = () => { if (!document.hidden) pollDaemon().then(poll); };
   return {
     start() {
       if (pollTimer) return;
       pollDaemon().then(poll);
-      pollTimer = setInterval(poll, 500);
-      daemonTimer = setInterval(pollDaemon, 1000);
+      pollTimer = setInterval(() => { if (!document.hidden) poll(); }, 500);
+      daemonTimer = setInterval(() => { if (!document.hidden) pollDaemon(); }, 1000);
+      document.addEventListener('visibilitychange', refresh);
       health.start();
     },
     stop() {
       clearInterval(pollTimer); clearInterval(daemonTimer);
       pollTimer = daemonTimer = null;
+      document.removeEventListener('visibilitychange', refresh);
       health.stop();
       hideTip();
     },

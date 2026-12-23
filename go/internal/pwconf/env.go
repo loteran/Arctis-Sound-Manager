@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"sync"
 )
 
 // Env carries every runtime fact the Python generators read from globals,
@@ -56,7 +57,35 @@ type Env struct {
 	// bundled WAV for a valid id, or "".
 	PackageHRIRPath func(id string) string
 
+	// Absent remembers which missing saved outputs were already logged, so a
+	// lookup every few seconds says it once (nil: every time).
+	Absent *AbsentOutputs
+
 	Log *slog.Logger
+}
+
+// AbsentOutputs is the last missing output logged per channel.
+type AbsentOutputs struct {
+	mu   sync.Mutex
+	last map[string]string
+}
+
+// Note records channel's missing output (saved "" = present again) and
+// reports whether that is news.
+func (a *AbsentOutputs) Note(channel, saved string) bool {
+	if a == nil {
+		return true
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.last[channel] == saved {
+		return false
+	}
+	if a.last == nil {
+		a.last = map[string]string{}
+	}
+	a.last[channel] = saved
+	return true
 }
 
 func (e *Env) log() *slog.Logger {

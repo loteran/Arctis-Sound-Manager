@@ -182,3 +182,11 @@ button.hs-probe-btn {
 button.hs-probe-btn.accent { background: var(--ACCENT); color: #ffffff; font-weight: normal; min-height: 0; }
 button.hs-probe-btn:hover { background: var(--BG_BUTTON_HOVER); }
 button.hs-probe-btn:disabled { color: var(--TEXT_SECONDARY); }
+
+/* ── v2 compact ── */
+.hs-page { padding: 14px 18px 16px; }
+.hs-section-title { font-size: 14pt; }
+.hs-settings-title { font-size: 12pt; }
+.hs-row { padding: 2px 0; }
+.hs-card { padding: 8px 12px; }
+.hs-tile { padding: 6px 10px; }

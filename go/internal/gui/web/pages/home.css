@@ -43,7 +43,7 @@
 .pill .dot { font-size: 9pt; }
 .pill .text, .pill .seg-text { font-size: 11pt; font-weight: bold; color: var(--TEXT_PRIMARY); white-space: pre; }
 .pill .segs { display: flex; align-items: center; gap: 4px; }
-.pill .seg-icon { width: 18px; height: 18px; background: var(--TEXT_PRIMARY); -webkit-mask: url(img/earbud_icon.svg) center/contain no-repeat; }
+.pill .seg-icon { width: 18px; height: 18px; background: var(--TEXT_PRIMARY); -webkit-mask: url(/img/earbud_icon.svg) center/contain no-repeat; }
 .pill .seg-icon.mirrored { transform: scaleX(-1); }
 .pill .gap { width: 8px; }
 
@@ -114,8 +114,8 @@
 }
 .stream-mute:hover { border-color: var(--accent); background: var(--BG_BUTTON); }
 .stream-mute.checked { background: var(--accent); }
-.stream-mute .glyph { width: 16px; height: 16px; background: var(--TEXT_PRIMARY); -webkit-mask: url(img/speaker_icon.svg) center/contain no-repeat; }
-.stream-mute.checked .glyph { background: #fff; -webkit-mask-image: url(img/speaker_muted_icon.svg); }
+.stream-mute .glyph { width: 16px; height: 16px; background: var(--TEXT_PRIMARY); -webkit-mask: url(/img/speaker_icon.svg) center/contain no-repeat; }
+.stream-mute.checked .glyph { background: #fff; -webkit-mask-image: url(/img/speaker_muted_icon.svg); }
 .card-buttons { display: flex; justify-content: center; gap: 6px; }
 .card-btn {
   width: 36px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center;
@@ -235,3 +235,76 @@ button.app-tag:hover { background: var(--tag); border-color: var(--tag); }
 .pick-item:hover { background: var(--BG_BUTTON_HOVER); }
 .pick-item.selected { background: var(--ACCENT); color: #fff !important; }
 .pick-dialog .buttons { margin-top: 0; }
+
+/* ── v2 compact layout: the page fits the window, no scroll ── */
+/* sideways only when even the narrowest cards do not fit */
+#page-home { overflow: auto hidden; }
+#page-home .home-root { height: 100%; min-height: 0; padding: 14px 18px 12px; gap: 10px; }
+.home-head { display: flex; align-items: center; gap: 10px; flex: none; min-width: 0; flex-wrap: wrap; row-gap: 6px; }
+.home-head .headset-name { font-size: 13pt; margin: 0; white-space: nowrap; }
+.home-head .status-bar { margin: 0; gap: 6px; flex-wrap: wrap; }
+.home-head .pill { height: 24px; padding: 0 10px 0 8px; gap: 5px; border-radius: 12px; }
+.home-head .pill .dot { font-size: 7pt; }
+.home-head .pill .text, .home-head .pill .seg-text { font-size: 9pt; }
+.home-head .pill .seg-icon { width: 14px; height: 14px; }
+.home-head .health-strip { padding: 0; gap: 4px; align-items: flex-end; }
+.home-head .health-row { gap: 10px; font-size: 8pt; }
+.home-head .help-btn, .home-head .help-btn img { width: 22px; height: 22px; }
+.profile-bar { margin: 0; gap: 6px; flex: none; }
+.pb-label { font-size: 9pt; color: var(--TEXT_SECONDARY); }
+.pb-chip, .pb-dashed { height: 24px; padding: 0 10px; font-size: 9pt; border-radius: 12px; }
+.pb-toggle { width: 38px; }
+
+.cards-outer { flex: 1; min-height: 0; }
+.cards { flex: 1; gap: 10px; }
+.audio-card { min-width: 0; border-radius: 12px; border-top: 2px solid var(--accent); }
+.card-top { padding: 8px 8px 6px; gap: 4px; }
+.card-header { gap: 6px; }
+.card-icon { width: 24px; height: 22px; -webkit-mask-size: 20px 20px; }
+.card-name { font-size: 10.5pt; font-weight: 600; }
+.card-pct { font-size: 15pt; line-height: 1; }
+.card-sliders { min-height: 50px; gap: 8px; }
+.fader.v { min-height: 50px; }
+.hw-pct { font-size: 8pt; }
+.hw-caption { font-size: 7pt; }
+.card-stream { padding: 0 8px 4px; }
+.stream-label { font-size: 8pt; }
+.stream-row .fader.h { height: 22px; }
+.stream-mute { width: 24px; height: 22px; }
+.card-btn { width: 30px; height: 24px; border-radius: 6px; }
+.card-btn .glyph { width: 14px; height: 14px; }
+.card-output { font-size: 8pt; padding: 2px 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-apps { height: 42px; margin: 6px 6px 6px; padding: 4px; border-radius: 8px; gap: 4px; }
+.app-tag { width: 28px; height: 28px; }
+.app-icon { width: 18px; height: 18px; }
+/* narrow cards drop the extras first */
+.cards.tight .card-output { display: none; }
+.cards.tight .card-icon { display: none; }
+.cards.tight .card-top { padding: 6px 4px 4px; }
+.cards.tight .card-name { font-size: 9.5pt; }
+.cards.tight .card-pct { font-size: 13pt; }
+.cards.tight .card-stream { padding: 0 4px 4px; }
+.cards.tight .stream-row { gap: 2px; }
+.cards.tight .stream-row .fader { min-width: 0; }
+
+/* ChatMix: one thin line */
+.chatmix-line {
+  flex: none; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px;
+  background: var(--BG_CARD); border: 1px solid var(--BORDER); border-radius: 10px; min-width: 0;
+}
+.chatmix-title { font-size: 9pt; font-weight: bold; color: var(--TEXT_SECONDARY); flex: none; }
+.chatmix-line .chatmix-checks { gap: 4px; flex: none; }
+.chatmix-line .chatmix-checks label {
+  gap: 3px; padding: 1px 8px 1px 4px; border: 1px solid var(--BORDER); border-radius: 10px; font-size: 8pt; cursor: pointer;
+}
+.chatmix-line .chatmix-checks input { margin: 0; width: 11px; height: 11px; }
+.chatmix-line .chatmix-lbl { font-size: 8pt; flex: none; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chatmix-line .fader { flex: 1; min-width: 60px; height: 22px; }
+.chatmix-line .fader.h .groove { top: 8px; }
+.chatmix-line .fader .cap { height: 18px; top: 2px; }
+.chatmix-line .fader .tick { height: 14px; top: calc(50% - 7px); }
+
+.unassigned { padding-top: 0; flex: none; max-height: 30%; overflow: auto; }
+.u-row { height: 22px; }
+.u-name { font-size: 9pt; }
+.u-where { font-size: 8pt; }

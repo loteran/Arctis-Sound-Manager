@@ -83,7 +83,16 @@ type capturer interface {
 }
 
 func (c *Capture) SetWindow(w bool) { c.mu.Lock(); c.Window = w; c.mu.Unlock() }
-func (c *Capture) SetMaxFPS(f int)  { c.mu.Lock(); c.MaxFPS = f; c.mu.Unlock() }
+
+// SetMaxFPS sets the ceiling; the convert chain carries it, so it is built anew.
+func (c *Capture) SetMaxFPS(f int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.MaxFPS = f
+	c.bmu.Lock()
+	c.convertChain = nil
+	c.bmu.Unlock()
+}
 func (c *Capture) MaxFPSValue() int { c.mu.Lock(); defer c.mu.Unlock(); return c.MaxFPS }
 func (c *Capture) IsWindow() bool   { c.mu.Lock(); defer c.mu.Unlock(); return c.Window }
 
@@ -153,6 +162,16 @@ type Recorder struct {
 	libVersion         int
 	stop               chan struct{}
 	pollMu             sync.Mutex
+	// saveMu: one save at a time (a second press meanwhile is dropped).
+	saveMu sync.Mutex
+	// abortStart: told to stop while the capture was still starting (the
+	// source picker can stay open for minutes).
+	abortStart bool
+	// userStopped: the capture was stopped by hand while stoppedFor was
+	// playing; following the game leaves it off until that game is over.
+	userStopped     bool
+	stoppedFor      string
+	stoppedGoneFrom float64
 }
 
 // NewRecorder builds the controller; Run starts its timers.
@@ -164,7 +183,9 @@ func NewRecorder(bindShortcut bool, publish func(State)) *Recorder {
 // Run binds the shortcut and starts the 1 s tick and the 5 s game poll.
 func (r *Recorder) Run() {
 	if r.BindShortcut {
-		s := NewClipShortcut(r.onShortcutFired)
+		// Off the portal's signal goroutine: a save (or the picker) must not
+		// hold up the signals it waits for itself.
+		s := NewClipShortcut(func() { go r.onShortcutFired() })
 		s.OnChanged = r.publish
 		r.mu.Lock()
 		r.shortcut = s
@@ -288,6 +309,10 @@ func (r *Recorder) Toggle() {
 	r.mu.Lock()
 	r.autostartFailed = false
 	r.autostartFailedFor = ""
+	r.autoStarted = false
+	r.userStopped = r.capture != nil && r.lastDetectedGame != ""
+	r.stoppedFor = r.lastDetectedGame
+	r.stoppedGoneFrom = 0
 	r.mu.Unlock()
 	r.toggle()
 }
@@ -305,11 +330,12 @@ func (r *Recorder) toggle() {
 
 func (r *Recorder) startCapture() {
 	r.mu.Lock()
-	if r.starting {
+	if r.starting || r.closing || r.capture != nil {
 		r.mu.Unlock()
 		return
 	}
 	r.starting = true
+	r.abortStart = false
 	r.status = Status{Kind: "key", Key: "clips_starting"}
 	history := max(90.0, float64(r.seconds)*2.0)
 	game := r.lastDetectedGame
@@ -332,6 +358,14 @@ func (r *Recorder) startCapture() {
 		}
 	}
 	r.mu.Lock()
+	if err == nil && (r.closing || r.abortStart) {
+		r.err = ""
+		r.updateStatus()
+		r.mu.Unlock()
+		slog.Info("clips: stopped while the capture was starting — releasing it")
+		c.Stop()
+		return
+	}
 	defer r.mu.Unlock()
 	if err != nil {
 		r.err = err.Error()
@@ -352,6 +386,7 @@ func (r *Recorder) stopCapture() {
 	r.mu.Lock()
 	c := r.capture
 	r.capture = nil
+	r.abortStart = r.starting
 	r.mu.Unlock()
 	if c != nil {
 		c.Stop()
@@ -373,6 +408,11 @@ func (r *Recorder) restartOr(c capturer, what string) {
 		return
 	}
 	r.mu.Lock()
+	if r.capture != c { // stopped meanwhile: the restart brought it back
+		r.mu.Unlock()
+		c.Stop()
+		return
+	}
 	r.err = ""
 	r.updateStatus()
 	r.mu.Unlock()
@@ -436,6 +476,7 @@ func (r *Recorder) AutostartToggled(on bool) {
 	}
 	r.mu.Lock()
 	r.gameGone = false
+	r.userStopped = false
 	r.mu.Unlock()
 	if on {
 		r.PollGame()
@@ -450,6 +491,10 @@ func (r *Recorder) PowerOff() {
 
 // Save writes the last seconds.
 func (r *Recorder) Save() {
+	if !r.saveMu.TryLock() {
+		return
+	}
+	defer r.saveMu.Unlock()
 	r.mu.Lock()
 	c := r.capture
 	secs := r.seconds
@@ -589,6 +634,20 @@ func (r *Recorder) PollGame() {
 	}
 	r.mu.Lock()
 	on := r.capture != nil
+	if r.userStopped {
+		switch {
+		case game == r.stoppedFor:
+			r.stoppedGoneFrom = 0
+			r.mu.Unlock()
+			return
+		case game != "": // another game
+			r.userStopped = false
+		case r.stoppedGoneFrom == 0:
+			r.stoppedGoneFrom = Monotonic()
+		case Monotonic()-r.stoppedGoneFrom >= GameGoneGraceS:
+			r.userStopped = false
+		}
+	}
 	if game != "" {
 		r.gameGone = false
 		if on {

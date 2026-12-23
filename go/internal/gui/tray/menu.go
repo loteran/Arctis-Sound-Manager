@@ -423,7 +423,14 @@ func (t *Tray) onOpenProbeAssistant() {
 // SigStop is QSystrayApp.sig_stop: put the default sink back (or onto the
 // redirect-on-disconnect device), stop ASM's services, quit. No PipeWire
 // restart on the way out.
-func (t *Tray) SigStop() {
+func (t *Tray) SigStop() { t.exit(true) }
+
+// SigTerm is the session ending (or the unit being stopped): quit, and leave
+// the services alone. systemd stops them itself then, and a "systemctl stop"
+// issued from here waits behind that very shutdown until it is killed.
+func (t *Tray) SigTerm() { t.exit(false) }
+
+func (t *Tray) exit(services bool) {
 	t.mu.Lock()
 	if t.stopping {
 		t.mu.Unlock()
@@ -435,7 +442,7 @@ func (t *Tray) SigStop() {
 	}
 	t.Stop()
 	t.log.Debug("Received shutdown signal, shutting down.")
-	if !t.cfg.NoServices {
+	if services && !t.cfg.NoServices {
 		t.stopServices()
 	}
 	if t.cfg.Hooks.Quit != nil {

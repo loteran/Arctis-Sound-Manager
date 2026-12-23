@@ -101,7 +101,8 @@ export async function savePresetDialog(asm) {
 }
 
 // PresetImportDialog → {name, tag} once a preset has been written, or null.
-export async function importDialog(asm, channel) {
+// link: an arctis-asm:// link to import straight away.
+export async function importDialog(asm, channel, link = '') {
   const h = asm.h, t = k => asm.t('ui', k);
   const url = h('input', { type: 'text', class: 'eq-dlg-input', placeholder: t('import_url_placeholder') });
   const status = h('div', { class: 'eq-import-status' });
@@ -142,6 +143,7 @@ export async function importDialog(asm, channel) {
     h('div', { class: 'buttons' }, h('button', { onclick: () => m.close(null) }, 'Cancel')));
   url.addEventListener('keydown', e => { if (e.key === 'Enter') importBtn.click(); });
   setTimeout(() => url.focus(), 0);
+  if (link) { url.value = link; setTimeout(() => importBtn.click(), 100); }
   return (await m.result) || null;
 }
 

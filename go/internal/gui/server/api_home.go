@@ -216,12 +216,129 @@ func hChangeSetting(log *slog.Logger, name string, value any) {
 	}()
 }
 
-func hCallConfigAsync(log *slog.Logger, member string) {
-	go func() {
-		if _, err := CallDaemon("Config", member, 30*time.Second); err != nil {
-			log.Error("Error in "+member, "err", err)
+// hSetSetting is hChangeSetting for a change whose outcome the page shows.
+func hSetSetting(name string, value any) error {
+	v, err := CallDaemon("Settings", "SetSetting", 5*time.Second, name, pyfmt.Dumps(value))
+	if err != nil {
+		return err
+	}
+	if ok, isBool := v.(bool); isBool && !ok {
+		return fmt.Errorf("the service refused %s", name)
+	}
+	return nil
+}
+
+// hPicked is a picker's answer: {ok}, the reason of a failure in the log.
+func hPicked(log *slog.Logger, what string, err error) map[string]any {
+	if err != nil {
+		log.Error("could not switch "+what, "err", err)
+	}
+	return map[string]any{"ok": err == nil}
+}
+
+func hHasOption(opts []hPickOption, id string) bool {
+	return slices.ContainsFunc(opts, func(d hPickOption) bool { return d.ID == id })
+}
+
+// hPickOutput is OutputSelector._on_picked + SonarPage._on_output_device_changed.
+func hPickOutput(s *Server, log *slog.Logger, id string) error {
+	hm.mu.Lock()
+	hm.startSelectors(log)
+	o := hm.outSel
+	if id == "" || !hHasOption(o.devices, id) {
+		hm.mu.Unlock()
+		return fmt.Errorf("output %q is no longer there", id)
+	}
+	hs, _ := hm.sinks()
+	hm.mu.Unlock()
+
+	// The daemon and PipeWire can take seconds: not under the page's lock.
+	if err := hSetSetting("external_output_device", hCanonicalDeviceID(hPlainSinks(hs), id)); err != nil {
+		return err
+	}
+	hm.mu.Lock()
+	o.selectID(id)
+	o.memory.remember(id)
+	if err := o.memory.save(); err != nil {
+		log.Warn("could not save the output preference", "err", err)
+	}
+	o.pendingPick, o.pendingTicks = &id, 0
+	o.current = &id
+	o.updateNote()
+	hm.mu.Unlock()
+	if err := hSwitchOutput(s, id); err != nil {
+		return err
+	}
+	s.Publish("home-output", map[string]any{"channel": "output", "id": id})
+	return nil
+}
+
+// hPickChannelOutput is ChannelOutputSelector's pick: set_channel_output.
+func hPickChannelOutput(s *Server, log *slog.Logger, channel, id string) error {
+	hm.mu.Lock()
+	hm.startSelectors(log)
+	err := func() error {
+		sel := hm.chanSel[channel]
+		if sel == nil {
+			return fmt.Errorf("unknown channel %q", channel)
 		}
+		if !hHasOption(sel.devices, id) {
+			return fmt.Errorf("output %q is no longer there", id)
+		}
+		data := hLoadChannelOutputs()
+		if id != "" {
+			data.Set(channel, id)
+		} else {
+			data.Delete(channel)
+		}
+		if err := hSaveChannelOutputs(data); err != nil {
+			return err
+		}
+		sel.selectID(id)
+		sel.current = id
+		return nil
 	}()
+	hm.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if _, err := CallDaemon("Config", "ApplyChannelOutputs", 30*time.Second); err != nil {
+		return err
+	}
+	s.Publish("home-output", map[string]any{"channel": channel, "id": id})
+	return nil
+}
+
+// hSwitchOutput moves the Output channel to device; when its live link cannot
+// be moved the chain is rebuilt, as the Equalizer page does.
+func hSwitchOutput(s *Server, device string) error {
+	present := false
+	for _, sk := range eqSinks(s) {
+		present = present || sk.Name == device
+	}
+	if !present {
+		return fmt.Errorf("output %s is no longer there", device)
+	}
+	if !applyOutputTarget(s, device, true) {
+		return nil
+	}
+	if eqCurrentMode() != "sonar" {
+		return nil // no Output chain to move: it is built with the new target
+	}
+	b, v, a := macroTriple(eqLoadMacro("output"))
+	if !eqApply(s, "output", activeBands("output"), b, v, a, device) {
+		return errors.New("rebuilding the Output chain failed")
+	}
+	// An unchanged chain is not restarted: see whether it plays there now.
+	for i := 0; ; i++ {
+		if !applyOutputTarget(s, device, true) {
+			return nil
+		}
+		if i == 5 {
+			return errors.New("the Output chain is not running")
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 }
 
 func hDecode[T any](raw json.RawMessage) (T, error) {
@@ -1060,12 +1177,14 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		hChangeSetting(homeLog(s), "micro_input_source", a.ID)
-		hm.mu.Lock()
-		id := a.ID
-		hm.micPending = &id
-		hm.mu.Unlock()
-		return nil, nil
+		err = hSetSetting("micro_input_source", a.ID)
+		if err == nil {
+			hm.mu.Lock()
+			id := a.ID
+			hm.micPending = &id
+			hm.mu.Unlock()
+		}
+		return hPicked(homeLog(s), "the microphone", err), nil
 	})
 
 	// hm.output_options {channel} → {options, current}: the card's output
@@ -1095,7 +1214,7 @@ func init() {
 		}
 		return map[string]any{"options": sel.devices, "current": sel.current}, nil
 	})
-	// hm.output_pick {channel, id}: picker.pick(id).
+	// hm.output_pick {channel, id}: picker.pick(id) → {ok}.
 	Handle("home.output_pick", func(s *Server, raw json.RawMessage) (any, error) {
 		a, err := hDecode[struct {
 			Channel string `json:"channel"`
@@ -1105,64 +1224,12 @@ func init() {
 			return nil, err
 		}
 		log := homeLog(s)
-		hm.mu.Lock()
-		defer hm.mu.Unlock()
-		hm.startSelectors(log)
 		if a.Channel == "output" {
-			o := hm.outSel
-			found := false
-			for _, d := range o.devices {
-				if d.ID == a.ID {
-					found = true
-				}
-			}
-			if !found || a.ID == "" {
-				return nil, nil
-			}
-			o.selectID(a.ID)
-			o.memory.remember(a.ID)
-			if err := o.memory.save(); err != nil {
-				log.Warn("could not save the output preference", "err", err)
-			}
-			id := a.ID
-			o.pendingPick, o.pendingTicks = &id, 0
-			o.current = &id
-			o.updateNote()
-			// SonarPage._on_output_device_changed
-			hs, _ := hm.sinks()
-			hChangeSetting(log, "external_output_device", hCanonicalDeviceID(hPlainSinks(hs), a.ID))
-			hm.retargetOutput(log, a.ID)
-			s.Publish("home-output", map[string]any{"channel": "output", "id": a.ID})
-			return nil, nil
+			err := hPickOutput(s, log, a.ID)
+			return hPicked(log, "the output", err), nil
 		}
-		sel := hm.chanSel[a.Channel]
-		if sel == nil {
-			return nil, fmt.Errorf("unknown channel %q", a.Channel)
-		}
-		found := false
-		for _, d := range sel.devices {
-			if d.ID == a.ID {
-				found = true
-			}
-		}
-		if !found {
-			return nil, nil
-		}
-		sel.selectID(a.ID)
-		sel.current = a.ID
-		// set_channel_output
-		data := hLoadChannelOutputs()
-		if a.ID != "" {
-			data.Set(a.Channel, a.ID)
-		} else {
-			data.Delete(a.Channel)
-		}
-		if err := hSaveChannelOutputs(data); err != nil {
-			return nil, err
-		}
-		hCallConfigAsync(log, "ApplyChannelOutputs")
-		s.Publish("home-output", map[string]any{"channel": a.Channel, "id": a.ID})
-		return nil, nil
+		err = hPickChannelOutput(s, log, a.Channel, a.ID)
+		return hPicked(log, "the "+a.Channel+" output", err), nil
 	})
 
 	// hm.preset_entries {channel, items} → the preset window's list with

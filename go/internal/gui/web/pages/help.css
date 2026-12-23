@@ -20,3 +20,16 @@ button.help-report:hover { background: var(--BG_BUTTON_HOVER); }
 .help-sep { height: 1px; background: var(--BORDER); }
 .help-body { color: var(--TEXT_SECONDARY); font-size: 11pt; user-select: text; overflow-wrap: anywhere; }
 .help-body a.help-link { color: var(--ACCENT); }
+
+/* ── v2 compact ── */
+.help-header { padding: 14px 18px 10px; gap: 2px; }
+.help-title { font-size: 14pt; }
+.help-subtitle { font-size: 9pt; }
+.help-content { padding: 12px 18px 18px; gap: 8px; max-width: 900px; }
+.help-card { padding: 10px 14px; gap: 6px; border-radius: 10px; }
+.help-heading { font-size: 11pt; }
+.help-body { font-size: 9.5pt; line-height: 1.45; }
+.help-sub { color: var(--TEXT_PRIMARY); font-weight: bold; font-size: 9.5pt; margin-top: 6px; }
+.help-li { padding-left: 14px; text-indent: -10px; }
+.help-p { }
+.help-gap { height: 6px; }

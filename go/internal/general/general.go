@@ -14,6 +14,7 @@ import (
 
 	"github.com/loteran/arctis-sound-manager/go/internal/device"
 	"github.com/loteran/arctis-sound-manager/go/internal/profile"
+	"golang.org/x/sys/unix"
 	"gopkg.in/yaml.v3"
 )
 
@@ -438,10 +439,34 @@ func (s *Settings) ToDict() *profile.OrderedMap {
 // Has reports whether name is a GeneralSettings field.
 func Has(name string) bool { return isField(name) }
 
-// Set stores one field and writes the file.
+// lockFile serialises writers across processes: the daemon and the GUI both
+// write general_settings.yaml. Without a lock the write still goes ahead.
+func lockFile() func() {
+	path := Path() + ".lock"
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return func() {}
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return func() {}
+	}
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
+		f.Close()
+		return func() {}
+	}
+	return func() { f.Close() } // closing drops the lock
+}
+
+// Set stores one field and writes the file. The other fields are read from
+// the file again first: another process may have changed them since Load, and
+// writing the copy held here would undo that.
 func (s *Settings) Set(name string, value any) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer lockFile()()
+	if _, err := os.Stat(Path()); err == nil {
+		s.data = Load(s.log, s.ValidHrir).data
+	}
 	if json, ok := value.(json.Number); ok {
 		if i, err := json.Int64(); err == nil {
 			value = int(i)

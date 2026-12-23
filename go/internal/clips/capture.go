@@ -25,7 +25,7 @@ type Capture struct {
 
 	mu sync.Mutex // lifecycle: start / stop / restart / save
 
-	bmu          sync.Mutex // the buffer and everything the sinks touch
+	bmu          sync.Mutex // the buffer, what the sinks touch, the video path
 	buffer       *ClipBuffer
 	caps         map[string]string
 	ptsOffset    map[string]int64
@@ -68,7 +68,13 @@ func (c *Capture) Start() error {
 	return c.start()
 }
 
-func (c *Capture) start() error {
+func (c *Capture) start() (err error) {
+	defer func() {
+		if err != nil && c.portal != nil {
+			c.portal.Close() // no pipeline will ever use this session
+			c.portal = nil
+		}
+	}()
 	c.bmu.Lock()
 	c.haveVideo = false
 	c.streamLost = false
@@ -115,17 +121,20 @@ func (c *Capture) start() error {
 	if err != nil {
 		return err
 	}
+	c.bmu.Lock()
 	if len(c.convertChain) == 0 {
 		c.convertChain = ConvertChain(needsGL, c.MaxFPS)
+		c.convertIndex = min(c.convertIndex, len(c.convertChain)-1)
 	}
 	convert := c.convertChain[c.convertIndex]
+	c.bmu.Unlock()
 
 	tracks := ResolveAudioSources()
 	var names []string
 	for _, t := range tracks {
 		names = append(names, t.Source)
 	}
-	ids := AudioSourceIDs(names)
+	ids, _ := AudioSourceIDs(names)
 	c.bmu.Lock()
 	c.audioTracks = tracks
 	c.sourceIDs = ids
@@ -288,7 +297,9 @@ func (c *Capture) onBusError(stop chan struct{}) {
 		return
 	}
 	if c.convertIndex+1 < len(c.convertChain) {
+		c.bmu.Lock()
 		c.convertIndex++
+		c.bmu.Unlock()
 		slog.Warn(fmt.Sprintf("video path failed — retrying on the system-memory path (%s)", c.convertChain[c.convertIndex]))
 		if err := c.restart(); err != nil {
 			slog.Error("could not restart capture on the fallback path", "err", err)
@@ -372,7 +383,10 @@ func (c *Capture) AudioSourcesChanged() bool {
 	order := append([]string(nil), c.sourceOrder...)
 	ids := c.sourceIDs
 	c.bmu.Unlock()
-	current := AudioSourceIDs(order)
+	current, err := AudioSourceIDs(order)
+	if err != nil { // could not ask: no reason to drop what is buffered
+		return false
+	}
 	for _, name := range order {
 		node := ids[name]
 		if node == -1 {
@@ -449,9 +463,12 @@ func (c *Capture) LastClipFPS() float64 {
 }
 
 // VideoPathLabel is "GPU", "CPU" or "".
+//
+// Not under c.mu: a start holds that while the source picker is open, and
+// the page's state must stay readable meanwhile.
 func (c *Capture) VideoPathLabel() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.bmu.Lock()
+	defer c.bmu.Unlock()
 	if len(c.convertChain) == 0 {
 		return ""
 	}
@@ -627,7 +644,6 @@ func (c *Capture) SaveClip(seconds float64, path string) string {
 		g = ", " + game
 	}
 	slog.Info(fmt.Sprintf("clip saved: %s (%.1fs, %d tracks, %.1f MB%s)", path, actual, len(order), float64(size)/(1024*1024), g))
-	AnnounceClip(path, actual, game)
 	return path
 }
 

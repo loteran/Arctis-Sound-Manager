@@ -976,7 +976,9 @@ func init() {
 		name := a.Name
 		if a.Quick {
 			name = eqActivePreset(a.Channel)
-			if name == "" || !eqIsCustomPreset(a.Channel, name) {
+			// a.Name is what the page shows: never write its bands over
+			// another preset that became active meanwhile.
+			if name == "" || (a.Name != "" && a.Name != name) || !eqIsCustomPreset(a.Channel, name) {
 				return map[string]any{"saved": false}, nil
 			}
 		}

@@ -27,7 +27,7 @@ export function emit(name, data) { (listeners[name] || []).forEach(fn => { try {
 
 function openEvents() {
   const es = new EventSource('/events');
-  for (const name of ['status', 'health', 'daemon', 'language', 'theme', 'settings', 'navigate', 'update']) {
+  for (const name of ['status', 'health', 'daemon', 'language', 'theme', 'settings', 'navigate', 'update', 'sonar_preset', 'import_url']) {
     es.addEventListener(name, ev => emit(name, JSON.parse(ev.data)));
   }
   es.onerror = () => { es.close(); setTimeout(openEvents, 2000); };
@@ -221,8 +221,31 @@ async function start() {
     await navigate('settings');
     (await import('./pages/settings.js')).installUpdate(d);
   });
+  // A preset applied outside the window (tray, automatic per game).
+  on('sonar_preset', d => emit('eq-preset-applied', d));
+  on('import_url', () => importPending().catch(console.error));
   on('restart-now', () => api('settings.update.restart'));
   api('settings.update.check', { force: false }).catch(() => {});
   import('./pages/settings.js').then(m => { m.runStartupDialogs(ASM); m.watchPermissionError(ASM); });
 }
-start();
+
+// An arctis-asm:// link that opened the app: a theme is imported and applied,
+// a preset goes through the import dialog. The server hands each link out once.
+async function importPending() {
+  const url = await api('app.pending_import');
+  if (!url) return;
+  let theme;
+  try { theme = await api('theme.import_link', { url }); } catch (e) {
+    await dialog(h('div', {}, h('h3', {}, t('ui', 'theme_import_error_title')), h('div', {}, String(e.message || e))));
+    return;
+  }
+  if (theme.invalid) { // no theme link
+    await navigate('equalizer');
+    (await import('./pages/equalizer.js')).importLink(url);
+    return;
+  }
+  await navigate('settings');
+  await (await import('./pages/settings.js')).themeImported(theme.id);
+  toast(t('ui', 'theme_import_success_msg', { name: theme.name }), 4000);
+}
+start().then(importPending).catch(console.error);

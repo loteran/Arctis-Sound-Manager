@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/loteran/arctis-sound-manager/go/internal/device"
 	"github.com/loteran/arctis-sound-manager/go/internal/pwconf"
 	"github.com/loteran/arctis-sound-manager/go/internal/pyfmt"
 )
@@ -194,7 +195,7 @@ func pyLoadObject(path string) (*pwconf.Object, bool) {
 }
 
 func writeText(path, text string) error {
-	return os.WriteFile(path, []byte(text), 0o644)
+	return device.AtomicWrite(path, []byte(text)) // the daemon reads these files too
 }
 
 func mkdirFor(path string) { _ = os.MkdirAll(filepath.Dir(path), 0o755) }

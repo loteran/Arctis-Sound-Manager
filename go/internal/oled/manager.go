@@ -323,7 +323,16 @@ func (m *Manager) Start() {
 	m.mu.Unlock()
 	for _, f := range []func(){m.refreshLoop, m.scrollLoop, m.eqScrollLoop, m.profileScrollLoop, m.eqChatScrollLoop, m.mediaScrollLoop} {
 		m.wg.Add(1)
-		go func() { defer m.wg.Done(); f() }()
+		go func() {
+			defer m.wg.Done()
+			// The screen is decoration: never let it take the daemon down.
+			defer func() {
+				if r := recover(); r != nil {
+					m.log.Error(fmt.Sprintf("OLED loop ended: %v", r))
+				}
+			}()
+			f()
+		}()
 	}
 	m.SetBrightness(m.gsInt("oled_brightness"))
 	m.showSplash()
@@ -352,6 +361,9 @@ func (m *Manager) Stop() {
 	}
 	m.log.Info("OledManager stopped")
 }
+
+// ShowSplash draws the splash again (D-Bus ShowSplash).
+func (m *Manager) ShowSplash() { m.showSplash() }
 
 func (m *Manager) showSplash() {
 	if !m.gsBool("oled_custom_display") {

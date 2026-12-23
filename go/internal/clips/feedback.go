@@ -9,6 +9,7 @@ import (
 
 const (
 	ShutterSoundID = "camera-shutter"
+	ShutterStream  = "ASM clip shutter"
 	FeedbackApp    = "Arctis Sound Manager"
 	FeedbackIcon   = "arctis-manager"
 )
@@ -19,20 +20,29 @@ var soundPaths = []string{
 }
 
 // SoundCommand is how to play the shutter, nil when nothing can.
+//
+// The file players come first: canberra plays it with the "event" role, and
+// the desktop's "Notification sounds" mute or volume then silences the
+// shutter too. Under a name of its own the stream also keeps clear of the
+// volume, mute and routing saved for pw-play / paplay in general.
 func SoundCommand() []string {
-	if c := Which("canberra-gtk-play"); c != "" {
-		return []string{c, "-i", ShutterSoundID}
-	}
 	for _, player := range []string{"pw-play", "paplay"} {
 		bin := Which(player)
 		if bin == "" {
 			continue
 		}
 		for _, s := range soundPaths {
-			if exists(s) {
-				return []string{bin, s}
+			if !exists(s) {
+				continue
 			}
+			if player == "pw-play" {
+				return []string{bin, "-P", `{ application.name = "` + ShutterStream + `" node.name = "asm-clip-shutter" }`, s}
+			}
+			return []string{bin, "--client-name=" + ShutterStream, s}
 		}
+	}
+	if c := Which("canberra-gtk-play"); c != "" {
+		return []string{c, "-i", ShutterSoundID}
 	}
 	return nil
 }

@@ -176,13 +176,17 @@ func (r *Runtime) EnsureSpatialEQLinks(channels []string, data pw.Dump, skip map
 		destination := r.ChannelDestination(ch, data)
 		target, en := r.SpatialEQTarget(ch, enabled, destination, data)
 		enabled = en
+		missing := "" // said once, not on every pass
 		if enabled && !r.nodeExists(surround, data) {
 			if !exists(r.Env.HRIRDest()) {
 				if phys := r.ChannelDestination(ch, data); phys != "" {
-					r.log().Warn("Spatial ON but HeSuVi is not loaded and no HRIR is present; routing to the physical output — issue #100", "channel", ch)
+					missing = "hrir"
 					target = phys
 				}
 			}
+		}
+		if r.Env.Absent.Note("spatial "+ch, missing) && missing != "" {
+			r.log().Warn("Spatial ON but HeSuVi is not loaded and no HRIR is present; routing to the physical output — issue #100", "channel", ch)
 		}
 		if target == "" {
 			results[ch] = false

@@ -92,3 +92,6 @@
 .clips-share-card { min-width: 320px; min-height: 180px; display: flex; align-items: center; justify-content: center;
   border: 2px dashed var(--ACCENT); border-radius: 8px; padding: 6px; font-size: 28pt; color: var(--TEXT_SECONDARY); cursor: grab; }
 .clips-share-card img { max-width: 320px; max-height: 180px; }
+
+/* ── v2 compact ── */
+.clips-page { padding: 14px 18px; }

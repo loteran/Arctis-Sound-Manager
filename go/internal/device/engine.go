@@ -77,6 +77,9 @@ type Engine struct {
 	extra map[int]*hidraw.Device
 }
 
+// ErrNoHeadset is Attach's answer when nothing supported is plugged in.
+var ErrNoHeadset = errors.New("no supported headset found")
+
 func errGone() error { return hidraw.ErrGone }
 
 // Connected is list_connected_devices: one entry per physical unit any
@@ -138,7 +141,7 @@ func Attach(profiles []*profile.Profile, preferred string, log *slog.Logger) (*E
 		}
 	}
 	if len(cands) == 0 {
-		return nil, errors.New("no supported headset found")
+		return nil, ErrNoHeadset
 	}
 	pick := cands[0]
 	if preferred != "" {
@@ -232,6 +235,10 @@ func (e *Engine) openExtra(nodes []hidraw.Node, cmd hidraw.Node) {
 					e.log.Debug(fmt.Sprintf("hidraw: interface %d not opened: %v", iface, err))
 					break
 				}
+				d.Locate = func() (string, bool) {
+					nn, ok := hidraw.Find(n.VendorID, n.ProductID, iface)
+					return nn.Path, ok
+				}
 				e.extra[iface] = d
 				break
 			}
@@ -302,6 +309,25 @@ func (e *Engine) send(vals []int) error {
 	err := e.dev.Write(frame)
 	e.lastSend = time.Now()
 	return err
+}
+
+// SendReport writes data as it is (no padding, no command gap) to HID
+// interface iface: a feature report, or an output one. It is serialised with
+// the commands. ErrGone when that interface is not open.
+func (e *Engine) SendReport(iface int, feature bool, data []byte) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	dev := e.dev
+	if iface != e.Profile.CommandInterface {
+		dev = e.extra[iface]
+	}
+	if e.dev == nil || dev == nil {
+		return hidraw.ErrGone
+	}
+	if feature {
+		return dev.SetFeature(data)
+	}
+	return dev.WriteOutput(data)
 }
 
 // SettingValue is the current value of a setting, else its profile default.
@@ -375,16 +401,25 @@ func pauseOf(frame []profile.Token) (time.Duration, bool) {
 }
 
 // Init is init_device: ask the headset for its settings first, then push
-// device_init. The read loop must already be running.
-func (e *Engine) Init() {
+// device_init. The read loop must already be running. It returns true when
+// most commands failed: the device looks wedged.
+func (e *Engine) Init() (wedged bool) {
 	e.log.Info("Initializing device...")
 	keep := e.readbackFirst()
 	failed, attempted := e.sendInitSequence("init_device", keep)
 	e.ResetEqMode()
 	e.ReconcileEq()
 	if attempted > 0 && failed*2 > attempted {
+		e.mu.Lock()
+		gone := e.dev == nil
+		e.mu.Unlock()
+		if gone { // closed under us: unplugged or suspending
+			return false
+		}
 		e.log.Error("init_device: most commands failed, the device looks wedged", "failed", failed, "attempted", attempted)
+		return true
 	}
+	return false
 }
 
 // readbackFirst asks the device for its settings and waits for the replies

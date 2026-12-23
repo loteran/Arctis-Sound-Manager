@@ -89,6 +89,7 @@ type Device struct {
 	padLen   int
 	filler   byte
 	feature  bool
+	closed   bool
 	// Locate finds the interface's current node after another program
 	// re-bound the HID driver (hidraw_transport.reopen, #383).
 	Locate func() (string, bool)
@@ -140,6 +141,7 @@ func DescriptorUsesReportIDs(d []byte) bool {
 func (d *Device) Close() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.closed = true
 	return d.f.Close()
 }
 
@@ -186,6 +188,9 @@ func (d *Device) reopen() bool {
 func (d *Device) call(op func(fd int) error) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.closed {
+		return ErrGone
+	}
 	err := op(int(d.f.Fd()))
 	if err != nil && (errors.Is(err, unix.EIO) || errors.Is(err, unix.ENODEV)) && d.reopen() {
 		err = op(int(d.f.Fd()))
@@ -212,6 +217,15 @@ func (d *Device) Write(frame []byte) error {
 	}
 	return d.call(func(fd int) error {
 		_, err := unix.Write(fd, d.framed(buf))
+		return err
+	})
+}
+
+// WriteOutput is write_output: data as one output report, without the
+// command padding.
+func (d *Device) WriteOutput(data []byte) error {
+	return d.call(func(fd int) error {
+		_, err := unix.Write(fd, d.framed(data))
 		return err
 	})
 }
@@ -262,6 +276,10 @@ func hidioc(nr, length int) uintptr {
 // Read returns the next input report, or nil after timeout.
 func (d *Device) Read(timeout time.Duration) ([]byte, error) {
 	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		return nil, ErrGone
+	}
 	fd := int(d.f.Fd())
 	d.mu.Unlock()
 	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
@@ -276,9 +294,15 @@ func (d *Device) Read(timeout time.Duration) ([]byte, error) {
 		return nil, nil
 	}
 	var out []byte
+	hungUp := fds[0].Revents&(unix.POLLHUP|unix.POLLERR) != 0
+	retried := false
 	err = d.call(func(fd int) error {
-		if fds[0].Revents&(unix.POLLHUP|unix.POLLERR) != 0 {
+		if hungUp && !retried {
+			retried = true
 			return unix.ENODEV
+		}
+		if hungUp { // reopened: the poll was about the old handle
+			return nil
 		}
 		buf := make([]byte, 4096)
 		m, err := unix.Read(fd, buf)
@@ -301,22 +325,73 @@ func wrap(err error) error {
 	return err
 }
 
-// ResetUSB is reset_via_usbfs: USBDEVFS_RESET on the USB device whose sysfs
-// name is usbPath. The device re-enumerates; every open handle is stale.
-func ResetUSB(usbPath string) error {
-	dir := filepath.Join("/sys/bus/usb/devices", usbPath)
+// Holder is another process with the USB device open.
+type Holder struct {
+	PID  int
+	Name string
+}
+
+// USBHolders is usbfs_holders: the other processes holding the usbfs node of
+// usbPath open. Processes this user cannot inspect are skipped.
+func USBHolders(usbPath string) []Holder {
+	bus, devnum, err := usbAddress(usbPath)
+	if err != nil {
+		return nil
+	}
+	return holdersOf("/proc", fmt.Sprintf("/dev/bus/usb/%03d/%03d", bus, devnum))
+}
+
+func holdersOf(proc, node string) []Holder {
+	entries, err := os.ReadDir(proc)
+	if err != nil {
+		return nil
+	}
+	var out []Holder
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == os.Getpid() {
+			continue
+		}
+		dir := filepath.Join(proc, e.Name())
+		fds, err := os.ReadDir(filepath.Join(dir, "fd"))
+		if err != nil {
+			continue
+		}
+		for _, fd := range fds {
+			if target, err := os.Readlink(filepath.Join(dir, "fd", fd.Name())); err != nil || target != node {
+				continue
+			}
+			name := "?"
+			if b, err := os.ReadFile(filepath.Join(dir, "comm")); err == nil {
+				name = strings.TrimSpace(string(b))
+			}
+			out = append(out, Holder{PID: pid, Name: name})
+			break
+		}
+	}
+	return out
+}
+
+// usbAddress reads the bus and device number of a sysfs USB device.
+func usbAddress(usbPath string) (bus, devnum int, err error) {
 	readNum := func(name string) (int, error) {
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		b, err := os.ReadFile(filepath.Join("/sys/bus/usb/devices", usbPath, name))
 		if err != nil {
 			return 0, err
 		}
 		return strconv.Atoi(strings.TrimSpace(string(b)))
 	}
-	bus, err := readNum("busnum")
-	if err != nil {
-		return err
+	if bus, err = readNum("busnum"); err != nil {
+		return 0, 0, err
 	}
-	devnum, err := readNum("devnum")
+	devnum, err = readNum("devnum")
+	return bus, devnum, err
+}
+
+// ResetUSB is reset_via_usbfs: USBDEVFS_RESET on the USB device whose sysfs
+// name is usbPath. The device re-enumerates; every open handle is stale.
+func ResetUSB(usbPath string) error {
+	bus, devnum, err := usbAddress(usbPath)
 	if err != nil {
 		return err
 	}

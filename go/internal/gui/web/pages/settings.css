@@ -70,3 +70,7 @@ button.asm-dlg-btn.th-import { padding: 8px 20px; font-size: 11pt; }
 .th-status { color: var(--TEXT_SECONDARY); font-size: 10pt; white-space: pre-wrap; }
 .th-status:empty { display: none; }
 .th-status.error { color: #e05252; }
+
+/* ── v2 compact ── */
+.st-content { padding: 14px 18px 16px; gap: 8px; }
+.st-section-title { font-size: 14pt; margin-bottom: 2px; }

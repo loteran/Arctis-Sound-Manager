@@ -216,8 +216,7 @@ func Run(o Options) {
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
-		<-sigs
-		a.stopApp()
+		a.stopApp(<-sigs)
 	}()
 
 	if a.tray == nil {
@@ -230,8 +229,12 @@ func Run(o Options) {
 
 // stopApp is gui.py's stop_app (SIGINT/SIGTERM): sig_stop, then the
 // single-instance server closed and removed.
-func (a *App) stopApp() {
-	if a.tray != nil {
+//
+// SIGTERM is the session going away: the services are systemd's to stop.
+func (a *App) stopApp(sig os.Signal) {
+	if a.tray != nil && sig == syscall.SIGTERM {
+		a.tray.SigTerm()
+	} else if a.tray != nil {
 		a.tray.SigStop() // quits the main loop when done
 	} else {
 		a.quit()

@@ -40,6 +40,13 @@ func init() {
 		start, _ := s.State.Load("start_page")
 		return map[string]any{"version": version.Version, "theme": theme, "start_page": start}, nil
 	})
+	// app.pending_import → the arctis-asm:// link waiting to be imported, once
+	// ("" when there is none).
+	Handle("app.pending_import", func(s *Server, _ json.RawMessage) (any, error) {
+		u, _ := s.State.LoadAndDelete("pending_import_url")
+		link, _ := u.(string)
+		return link, nil
+	})
 	// general.get → general_settings as a dict (GeneralSettings.read_from_file).
 	Handle("general.get", func(s *Server, _ json.RawMessage) (any, error) {
 		return General(s.Log).ToDict(), nil
