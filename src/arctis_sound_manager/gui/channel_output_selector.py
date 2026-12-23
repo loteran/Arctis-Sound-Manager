@@ -87,21 +87,35 @@ class ChannelOutputSelector(QWidget):
         # Devices appear and vanish without warning — earbuds go in a case, a
         # dock is unplugged — so the list is re-read on a timer rather than
         # only when the page is built. Same cadence as OutputSelector.
+        #
+        # The timer runs only while the selector is on screen (showEvent /
+        # hideEvent): each tick opens a PulseAudio connection, and with the
+        # window closed to the tray nothing displays the result. Unlike
+        # OutputSelector this one has no side effect on refresh (it only
+        # redraws the combo), so pausing it loses nothing; showEvent refreshes
+        # once so the list is current the moment the page reappears.
         self._timer = QTimer(self)
         self._timer.setInterval(5000)
         self._timer.timeout.connect(self.refresh)
-        self._timer.start()
+        self._shut = False
 
         self.refresh()
 
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().showEvent(event)
+        if self._shut:
+            return
+        self.refresh()
+        self._timer.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().hideEvent(event)
+        self._timer.stop()
+
     def _available(self) -> list[tuple[str, str]]:
         try:
-            import pulsectl
-        except ImportError:
-            return []
-        try:
-            with pulsectl.Pulse("asm-channel-output-selector") as pulse:
-                return channel_output_options(pulse.sink_list())
+            from arctis_sound_manager import shared_pulse
+            return channel_output_options(shared_pulse.sink_list())
         except Exception as exc:
             logger.debug("could not list outputs: %s", exc)
             return []
@@ -172,4 +186,5 @@ class ChannelOutputSelector(QWidget):
             f"color: {_theme.c('TEXT_SECONDARY')}; background: transparent;")
 
     def shutdown(self) -> None:
+        self._shut = True
         self._timer.stop()

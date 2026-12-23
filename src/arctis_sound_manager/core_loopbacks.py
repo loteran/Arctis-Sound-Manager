@@ -27,6 +27,11 @@ def _hush_state_file() -> Path:
     return Path(base) / "arctis_manager" / "hush.json"
 
 
+def _legacy_mute_marker() -> Path:
+    """Written once the one-time repair of a 1.7.14 leftover mute has run."""
+    return _hush_state_file().with_name("legacy-mute-healed")
+
+
 class LoopbacksMixin:
     # How long the output devices stay muted after a chain rebuild. Long
     # enough to cover the second rebuild that follows a device re-enumeration
@@ -142,6 +147,16 @@ class LoopbacksMixin:
             return
         pactl = tools[0]
         newly: set[str] = set()
+        # One-time repair (until the marker exists): 1.7.14 could leave an
+        # output muted for good with no record of it — stopped by a package
+        # upgrade inside a rebuild hush, its unmute died with the unit and its
+        # second stop() pass deleted hush.json. WirePlumber then restores that
+        # mute on every start, and the "muted by someone else" rule below kept
+        # it forever. The 1.7.14 process is what runs during the upgrade, so
+        # no later fix can stop it happening: the first rebuild of a newer
+        # version adopts any muted output as ours, once.
+        heal_legacy = not _legacy_mute_marker().exists()
+        legacy_checked = False
         for dev in devices:
             if dev in self._hushed:
                 continue
@@ -149,7 +164,14 @@ class LoopbacksMixin:
                 muted = subprocess.run([pactl, "get-sink-mute", dev],
                                        capture_output=True, text=True, timeout=2,
                                        close_fds=False).stdout
+                legacy_checked |= "yes" in muted or "no" in muted
                 if "yes" in muted:
+                    if heal_legacy:
+                        self.logger.info("%s found muted at the first rebuild since 1.7.14: "
+                                         "unmuting it once after the rebuild "
+                                         "(mute left over by a 1.7.14 stop)", dev)
+                        self._write_hush_state(self._hushed | newly | {dev})
+                        newly.add(dev)
                     continue
                 # Persist before muting: a kill in between must stay repairable.
                 self._write_hush_state(self._hushed | newly | {dev})
@@ -158,6 +180,13 @@ class LoopbacksMixin:
                 newly.add(dev)
             except Exception:  # noqa: BLE001 — a device we cannot mute plays the crackle
                 continue
+        if heal_legacy and legacy_checked:
+            try:
+                marker = _legacy_mute_marker()
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.touch()
+            except Exception as exc:  # noqa: BLE001
+                self.logger.debug("legacy mute marker not written: %r", exc)
         self._hushed |= newly
         # Only rewrite the record when this call muted something. With nothing
         # new, writing would shrink it: after a shutdown hush the devices are
@@ -491,9 +520,11 @@ class LoopbacksMixin:
             return False
         try:
             import pulsectl
-            # Its own short connection: this runs from the D-Bus thread and the
-            # watchdog's executor, and a pulsectl connection is not thread-safe.
-            with pulsectl.Pulse('asm-output-balance') as pulse:
+            # Runs from the D-Bus thread and the watchdog's executor: the shared
+            # connection is held under a lock, and reused rather than reopened
+            # on every watchdog tick (#469).
+            from arctis_sound_manager import shared_pulse
+            with shared_pulse.connection() as pulse:
                 return output_balance.apply(pulse, sinks,
                                             output_balance.levels(self.general_settings),
                                             current)

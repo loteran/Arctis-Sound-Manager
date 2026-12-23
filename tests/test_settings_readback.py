@@ -189,6 +189,9 @@ _NOVA5_AUDIO_SETTINGS = [int(b, 16) for b in (
     " 40 1f 01 00 82 05 80 3e 01 00 82 05 0f 00 00"
 ).split()]
 _NOVA5_UX_SETTINGS = [0xA0, 0x1E, 0x0A, 0x00, 0x00] + [0] * 59
+# The audio source, 0 the 2.4 GHz dongle alone: 0xab answers with it at
+# byte 1.
+_NOVA5_AUDIO_SOURCE = [0xAB, 0x00] + [0] * 62
 
 
 def test_nova5_reads_its_settings_after_the_eq_bands():
@@ -204,11 +207,14 @@ def test_nova5_reads_its_settings_after_the_eq_bands():
     done = CoreEngine._request_settings_readback(engine)
     CoreEngine._absorb_settings_readback(engine, _NOVA5_AUDIO_SETTINGS)
     CoreEngine._absorb_settings_readback(engine, _NOVA5_UX_SETTINGS)
+    assert not done.is_set()  # the audio source has not answered yet
+    CoreEngine._absorb_settings_readback(engine, _NOVA5_AUDIO_SOURCE)
 
     got = engine.device_settings.settings
     assert len(_NOVA5_AUDIO_SETTINGS) == 64
     assert (got["mic_volume"], got["mic_side_tone"], got["volume_limiter"]) == (15, 0, 0)
     assert (got["pm_shutdown"], got["mic_mute_led_brightness"]) == (30, 10)
+    assert got["audio_source"] == 0
     assert done.is_set()
 
 

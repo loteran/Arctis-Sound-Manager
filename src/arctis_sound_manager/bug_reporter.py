@@ -1161,6 +1161,14 @@ def collect_system_info() -> dict:
     info['journalctl_filter_chain'] = _run_out(
         ['journalctl', '--user', '-u', 'filter-chain', '-n', '80', '--no-pager'],
     )
+    info['journalctl_router'] = _run_out(
+        ['journalctl', '--user', '-u', 'arctis-video-router', '-n', '60', '--no-pager'],
+    )
+    _ovr = Path.home() / '.config' / 'arctis_manager' / 'routing_overrides.json'
+    try:
+        info['routing_overrides'] = _ovr.read_text() if _ovr.exists() else '(none saved)'
+    except OSError as e:
+        info['routing_overrides'] = f'(could not read: {e!r})'
 
     info['kernel_usb_audio'] = _kernel_usb_audio_log('0')
     info['kernel_usb_audio_prev'] = _kernel_usb_audio_log('-1')
@@ -1636,6 +1644,22 @@ def format_bug_report(traceback_str: Optional[str] = None,
         '',
     ]
 
+    # Spot check of ASM's own behaviour (counters kept in memory, last 15 min).
+    try:
+        from arctis_sound_manager.watch.report import behaviour_check
+        behaviour = '\n'.join(behaviour_check())
+    except Exception as exc:  # noqa: BLE001 — a report must never fail on this
+        behaviour = f'(not collected: {exc!r})'
+    lines += [
+        '## Behaviour check',
+        '<!-- What ASM itself spawned or connected to in the last 15 minutes, with',
+        '     anything that happened while idle. Local counters, no personal data. -->',
+        '```',
+        behaviour,
+        '```',
+        '',
+    ]
+
     yaml_overrides = info.get('device_yaml_overrides', '')
     if yaml_overrides:
         lines += [
@@ -1785,6 +1809,25 @@ def format_bug_report(traceback_str: Optional[str] = None,
             '## PipeWire logs (`journalctl --user -u pipewire`, last 20)',
             '```',
             jc_pw[-3000:],
+            '```',
+            '',
+        ]
+
+    lines += [
+        '## Saved app routing (`routing_overrides.json`)',
+        '<!-- The router re-applies these every few seconds. A stale entry here',
+        '     sends an app back to the wrong output however it is moved (#444). -->',
+        '```json',
+        (info.get('routing_overrides', '') or '(not collected)')[-3000:],
+        '```',
+        '',
+    ]
+    jc_rt = info.get('journalctl_router', '')
+    if jc_rt:
+        lines += [
+            '## Media router logs (`journalctl --user -u arctis-video-router`, last 60)',
+            '```',
+            jc_rt[-5000:],
             '```',
             '',
         ]

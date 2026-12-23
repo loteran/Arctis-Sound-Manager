@@ -27,6 +27,12 @@ you hear nothing in the headset.
   page under **Other applications**, with the device it plays on, so you can
   send it to a channel from there.
 
+- One channel (for example Media) stays silent after upgrading from a very old
+  version: its equaliser file in `~/.config/pipewire/filter-chain.conf.d/` dates
+  from before v1.2.24. Since v1.7.20 ASM rebuilds it automatically, keeping your
+  bands and macros. Before v1.7.20, move `sonar-media-eq.conf` aside and run
+  `systemctl --user restart arctis-manager`.
+
 ## The ChatMix dial does nothing
 
 The dial balances ASM's **Game** channel against its **Chat** channel. If the
@@ -100,6 +106,12 @@ logs — and opens a pre-filled GitHub issue. From a terminal:
 ```
 asm-cli diagnose -o /tmp/asm.txt
 ```
+
+For slow problems (CPU at rest, memory creeping up), `asm-cli watch on` makes
+ASM note unexpected background activity in a local file (`~/.local/state/arctis_manager/watch/`);
+`asm-cli watch status` shows it and `asm-cli watch live` follows it. It is off
+by default, and nothing is sent anywhere. Bug reports always include a short
+"Behaviour check" section.
 
 The [hardware questions](HARDWARE-QUESTIONS.md) page says what to capture when
 a setting has no effect on your model.

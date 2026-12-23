@@ -94,6 +94,14 @@ Returns boolean (true: setting saved, false: setting not found / not saved)
 
 - **Interface Path**: /name/giacomofurlan/ArctisManager/Next/Status
 
+### Method: GetWatchSummary
+
+- **Parameters**: (none)
+- **Response format**: JSON
+- **Specs**:
+
+Behaviour watch: `{"enabled": bool, "findings": {...}, "spot": {...}}`. `findings` is the latest finding of each ASM process (daemon, router, stream guard), read from the local findings files; `spot` is the daemon's own activity counters for the last 15 minutes. Used by `asm-cli watch status`, the Settings page and the bug report.
+
 ### Method: GetStatus
 
 - **Parameters**: (none)

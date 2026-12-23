@@ -7,7 +7,6 @@ import json
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from time import sleep
 
 from dbus_next.aio.message_bus import MessageBus
 from dbus_next.constants import MessageType
@@ -24,38 +23,79 @@ from arctis_sound_manager.constants import (DBUS_BUS_NAME,
                                             DBUS_STATUS_OBJECT_PATH)
 
 
+class PersistentBus:
+    """One session-bus connection kept by a polling loop for its whole life.
+
+    The GUI's pollers (status, settings, health, the tray) used to open a
+    connection for every call: at rest that was some thirty connections a
+    minute on the session bus (the #469 class, seen by the behaviour oracle
+    and in a user's report, #479). A poller now keeps one; any error drops
+    it and the next call opens a fresh one, so a daemon or bus restart still
+    recovers. Bound to the event loop it is first used on: each poller keeps
+    a single loop for as long as it runs.
+    """
+
+    def __init__(self, connect_timeout: float = 5.0):
+        self._bus = None
+        self._connect_timeout = connect_timeout
+
+    async def call(self, message: Message, timeout: float):
+        if self._bus is None or not self._bus.connected:
+            self.close()
+            # connect() can hang when the bus address points at a stale
+            # socket (graphical session crashed): cap it.
+            self._bus = await asyncio.wait_for(
+                MessageBus().connect(), timeout=self._connect_timeout)
+        try:
+            return await asyncio.wait_for(self._bus.call(message), timeout=timeout)
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self) -> None:
+        bus, self._bus = self._bus, None
+        if bus is not None:
+            try:
+                bus.disconnect()
+            except Exception:
+                pass
+
+
+async def status_call(bus: PersistentBus, member: str, timeout: float = 5.0) -> dict | None:
+    """Call a no-argument JSON method on the daemon's STATUS interface over
+    *bus*. None when unreachable, unimplemented or not a JSON object."""
+    try:
+        reply = await bus.call(Message(
+            destination=DBUS_BUS_NAME,
+            path=DBUS_STATUS_OBJECT_PATH,
+            interface=DBUS_STATUS_INTERFACE_NAME,
+            member=member,
+            message_type=MessageType.METHOD_CALL,
+        ), timeout)
+        if reply is None or reply.message_type == MessageType.ERROR:
+            return None
+        data = json.loads(reply.body[0])
+        return data if isinstance(data, dict) else None
+    except Exception as e:
+        logging.getLogger('DbusWrapper').debug('%s unavailable: %s', member, e)
+        return None
+
+
 def call_status_method(member: str, timeout: float = 5.0) -> dict | None:
     """Blocking call of a no-argument JSON method on the daemon's STATUS interface.
 
     Returns the decoded dict, or None when the daemon is unreachable, does not
     implement *member* (older daemon) or answers something that is not a JSON
     object. Never raises and never logs above debug: callers use None to
-    degrade silently (e.g. hide the health strip).
+    degrade silently (e.g. hide the health strip). One-shot: opens and closes
+    its own connection — a loop calling it should keep a PersistentBus.
     """
     async def _call() -> dict | None:
-        bus = None
+        bus = PersistentBus(connect_timeout=timeout)
         try:
-            bus = await asyncio.wait_for(MessageBus().connect(), timeout=timeout)
-            reply = await asyncio.wait_for(bus.call(Message(
-                destination=DBUS_BUS_NAME,
-                path=DBUS_STATUS_OBJECT_PATH,
-                interface=DBUS_STATUS_INTERFACE_NAME,
-                member=member,
-                message_type=MessageType.METHOD_CALL,
-            )), timeout=timeout)
-            if reply is None or reply.message_type == MessageType.ERROR:
-                return None
-            data = json.loads(reply.body[0])
-            return data if isinstance(data, dict) else None
-        except Exception as e:
-            logging.getLogger('DbusWrapper').debug('%s unavailable: %s', member, e)
-            return None
+            return await status_call(bus, member, timeout)
         finally:
-            if bus is not None:
-                try:
-                    bus.disconnect()
-                except Exception:
-                    pass
+            bus.close()
     return asyncio.run(_call())
 
 
@@ -139,17 +179,24 @@ class DbusWrapper(QObject):
         self._set_stop(self._health_state)
 
     def _health_loop(self, frequency_seconds: int, stop: threading.Event) -> None:
-        while not stop.is_set():
-            data = call_status_method('GetHealth')
-            # Never signal after stop, nor on a QObject destroyed on the Qt side.
-            if stop.is_set() or not shiboken6.isValid(self):
-                return
-            try:
-                self.sig_health.emit(data)
-            except RuntimeError:
-                return
-            stop.wait(frequency_seconds if data is not None
-                      else self._HEALTH_RETRY_WITHOUT_METHOD_SECONDS)
+        # One loop and one bus connection for the whole poll (PersistentBus).
+        loop = asyncio.new_event_loop()
+        bus = PersistentBus()
+        try:
+            while not stop.is_set():
+                data = loop.run_until_complete(status_call(bus, 'GetHealth'))
+                # Never signal after stop, nor on a QObject destroyed on the Qt side.
+                if stop.is_set() or not shiboken6.isValid(self):
+                    return
+                try:
+                    self.sig_health.emit(data)
+                except RuntimeError:
+                    return
+                stop.wait(frequency_seconds if data is not None
+                          else self._HEALTH_RETRY_WITHOUT_METHOD_SECONDS)
+        finally:
+            bus.close()
+            loop.close()
 
     @staticmethod
     def request_repair_audio(callback) -> None:
@@ -370,54 +417,44 @@ class DbusWrapper(QObject):
         ))
 
     async def dbus_request_async(self, sig: SignalInstance, freq: int, destination: str, path: str, interface: str, member: str):
-        while not hasattr(self, '_stopping'):
-            dbus_bus = None
-            try:
-                # connect() can hang indefinitely when the session bus address
-                # points to a stale socket (graphical session crashed), so cap
-                # both the connect and the actual call.
-                dbus_bus = await asyncio.wait_for(
-                    MessageBus().connect(), timeout=self._CONNECT_TIMEOUT_SECONDS,
-                )
-                reply = await asyncio.wait_for(
-                    dbus_bus.call(Message(
+        # One connection for the whole poll, not one per call (PersistentBus).
+        bus = PersistentBus(connect_timeout=self._CONNECT_TIMEOUT_SECONDS)
+        try:
+            while not hasattr(self, '_stopping'):
+                try:
+                    reply = await bus.call(Message(
                         destination=destination,
                         path=path,
                         interface=interface,
                         member=member,
                         message_type=MessageType.METHOD_CALL
-                    )),
-                    timeout=self._CALL_TIMEOUT_SECONDS,
-                )
+                    ), self._CALL_TIMEOUT_SECONDS)
 
-                if reply is None:
-                    self.logger.error('Error getting settings: no reply')
+                    if reply is None:
+                        self.logger.error('Error getting settings: no reply')
+                        self._record_failure()
+                    elif reply.message_type == MessageType.ERROR:
+                        self.logger.error('Error getting settings: %s', reply.body)
+                        self._record_failure()
+                    else:
+                        sig.emit(json.loads(reply.body[0]) or {})
+                        self._record_success()
+                except asyncio.TimeoutError:
+                    self.logger.warning(
+                        f'D-Bus {member} timed out after {self._CALL_TIMEOUT_SECONDS}s — daemon unresponsive?'
+                    )
                     self._record_failure()
-                elif reply.message_type == MessageType.ERROR:
-                    self.logger.error('Error getting settings: %s', reply.body)
+                except Exception as e:
+                    self.logger.error('Error in dbus_request: %s', e)
                     self._record_failure()
-                else:
-                    sig.emit(json.loads(reply.body[0]) or {})
-                    self._record_success()
-            except asyncio.TimeoutError:
-                self.logger.warning(
-                    f'D-Bus {member} timed out after {self._CALL_TIMEOUT_SECONDS}s — daemon unresponsive?'
-                )
-                self._record_failure()
-            except Exception as e:
-                self.logger.error('Error in dbus_request: %s', e)
-                self._record_failure()
-            finally:
-                if dbus_bus is not None:
-                    try:
-                        dbus_bus.disconnect()
-                    except Exception:
-                        pass
 
-            if freq == 0:
-                return
+                if freq == 0:
+                    return
 
-            sleep(freq)
+                # Not time.sleep: the loop must keep serving the connection.
+                await asyncio.sleep(freq)
+        finally:
+            bus.close()
 
     @staticmethod
     def reload_configs() -> None:

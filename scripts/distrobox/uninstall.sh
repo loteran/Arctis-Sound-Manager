@@ -57,6 +57,11 @@ do_uninstall() {
     done
     systemctl --user daemon-reload
 
+    # The services above are off now. Drop the first-run flag so the next
+    # install (a layered RPM, a native package...) runs asm-setup again on
+    # login and turns them back on (issue #476). Settings stay untouched.
+    rm -f "$HOME/.config/arctis_manager/.setup_done"
+
     log_info "Removing exported binaries..."
     if asm_container_exists; then
         local binaries=(asm-daemon asm-gui asm-cli asm-setup asm-router)
@@ -80,6 +85,13 @@ do_uninstall() {
             log_info "Removed distrobox stub: $stub"
         fi
     done
+
+    # The Game Mode plugin drives the asm-cli removed above (steamos.sh).
+    if [[ -d "$HOME/homebrew/plugins/arctis-sound-manager" ]]; then
+        sudo rm -rf "$HOME/homebrew/plugins/arctis-sound-manager" \
+            && log_info "Removed the Decky plugin" \
+            && { sudo systemctl restart plugin_loader 2>>"$ASM_LOG_FILE" || true; }
+    fi
 
     if [[ $KEEP_CONTAINER -eq 0 ]]; then
         if asm_container_exists; then

@@ -448,3 +448,36 @@ def test_set_setting_preferred_device_accepts_none_to_clear_it(tmp_path):
     assert ok is True
     assert svc.core_engine.general_settings.preferred_device is None
     svc.core_engine.configure_virtual_sinks.assert_called_once()
+
+
+def test_find_preferred_device_follows_the_unit_to_another_port():
+    """A base station moved from port 6-6.1 to 1-2 is still the preferred one
+    when it is the only unit of that model plugged in."""
+    from arctis_sound_manager.core import CoreEngine
+
+    dev = _make_mock_usb_device(0x1038, 0x12e0, bus=1, port_numbers=(2,))
+    cfg = _make_device_config(0x1038, [0x12e0], "Nova Pro Wireless")
+    engine = _make_engine_stub()
+    engine.device_configurations = [cfg]
+    engine._find_all_hid_devices = lambda *a: CoreEngine._find_all_hid_devices(engine, *a)
+
+    with patch("usb.core.find", side_effect=_fake_find({(0x1038, 0x12e0): [dev]})):
+        found_config, found_dev = CoreEngine._find_preferred_device(engine, "1038:12e0@6-6.1")
+
+    assert found_config is cfg and found_dev is dev
+
+
+def test_find_preferred_device_does_not_guess_between_two_identical_units():
+    from arctis_sound_manager.core import CoreEngine
+
+    dev1 = _make_mock_usb_device(0x1038, 0x12e0, bus=1, port_numbers=(2,))
+    dev2 = _make_mock_usb_device(0x1038, 0x12e0, bus=1, port_numbers=(3,))
+    cfg = _make_device_config(0x1038, [0x12e0], "Nova Pro Wireless")
+    engine = _make_engine_stub()
+    engine.device_configurations = [cfg]
+    engine._find_all_hid_devices = lambda *a: CoreEngine._find_all_hid_devices(engine, *a)
+
+    with patch("usb.core.find", side_effect=_fake_find({(0x1038, 0x12e0): [dev1, dev2]})):
+        found_config, found_dev = CoreEngine._find_preferred_device(engine, "1038:12e0@6-6.1")
+
+    assert found_config is None and found_dev is None

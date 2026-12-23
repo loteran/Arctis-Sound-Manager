@@ -1,6 +1,6 @@
 [project]
 name = "arctis-sound-manager"
-version = "1.7.15"
+version = "1.7.23"
 description = "A replacement for SteelSeries GG software, to manage your Arctis device on Linux!"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,7 +26,7 @@ asm-setup = "arctis_sound_manager.scripts.setup:main"
 asm-diag-dinit = "arctis_sound_manager.scripts.diag_dinit:main"
 
 [build-system]
-requires = ["uv_build>=0.9.17,<0.12"]
+requires = ["uv_build>=0.14,<0.15"]
 build-backend = "uv_build"
 
 [dependency-groups]

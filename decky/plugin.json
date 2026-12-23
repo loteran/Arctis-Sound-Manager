@@ -1,0 +1,15 @@
+{
+  "name": "Arctis Sound Manager",
+  "author": "loteran",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "audio",
+      "headset",
+      "steelseries"
+    ],
+    "description": "Control Arctis Sound Manager from Game Mode: channel volumes and mute, Sonar EQ presets, which channel each app plays on, and audio repair. Needs Arctis Sound Manager installed.",
+    "image": "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/docs/images/screenshot_home.png"
+  }
+}

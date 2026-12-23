@@ -19,6 +19,9 @@ class Eng(cl.LoopbacksMixin):
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    # The one-time 1.7.14 repair has run: a muted device is the user's.
+    (tmp_path / "arctis_manager").mkdir()
+    (tmp_path / "arctis_manager" / "legacy-mute-healed").touch()
     monkeypatch.setattr(cl.shutil, "which",
                         lambda n: {"pactl": "/usr/bin/pactl", "systemd-run": "/usr/bin/systemd-run",
                                    "sh": "/bin/sh"}.get(n))
@@ -134,7 +137,7 @@ def test_shutdown_while_rebuild_hush_pending_stays_recoverable(env, monkeypatch)
 
 
 def test_startup_recovery(env):
-    env.state.parent.mkdir(parents=True)
+    env.state.parent.mkdir(parents=True, exist_ok=True)
     env.state.write_text(json.dumps(["x", "y"]))
     Eng()._recover_hushed_outputs()
     sets = [c[0] for c in env.calls if c[0][1] == "set-sink-mute"]
@@ -187,7 +190,7 @@ def test_failed_recovery_is_adopted_and_ends_unmuted(env, monkeypatch):
             sinks[argv[2]] = argv[3] == "1"
         return SimpleNamespace(stdout="", returncode=0)
     monkeypatch.setattr(cl.subprocess, "run", run)
-    env.state.parent.mkdir(parents=True)
+    env.state.parent.mkdir(parents=True, exist_ok=True)
     env.state.write_text(json.dumps(["b"]))
     e = Eng()
     e._recover_hushed_outputs()
@@ -233,3 +236,43 @@ def test_double_shutdown_keeps_recovery_record(env, monkeypatch):
     # even a fresh engine finding our own mute must not shrink the record
     Eng()._hush_outputs_while_rebuilding({"b"})
     assert json.loads(env.state.read_text()) == ["b"]
+
+
+def _legacy(env):
+    marker = env.state.with_name("legacy-mute-healed")
+    marker.unlink()
+    return marker
+
+
+def test_legacy_mute_adopted_once_then_unmuted(env):
+    # 1.7.14 left "a" muted with no record: the first rebuild of a newer
+    # version takes it as its own and unmutes it after the window.
+    marker = _legacy(env)
+    e = Eng()
+    e._hush_outputs_while_rebuilding({"a", "b"})
+    assert e._hushed == {"a", "b"}
+    assert json.loads(env.state.read_text()) == ["a", "b"]
+    assert marker.exists()
+    mutes = [c[0][2:] for c in env.calls if c[0][1] == "set-sink-mute"]
+    assert mutes == [["b", "1"]]  # "a" is already muted: not muted again
+    e._unhush_outputs()
+    unmutes = sorted(c[0][2] for c in env.calls if c[0][1:] and c[0][-1] == "0")
+    assert unmutes == ["a", "b"]
+
+
+def test_legacy_repair_runs_only_once(env):
+    _legacy(env)
+    Eng()._hush_outputs_while_rebuilding({"b"})  # nothing muted: still consumes the repair
+    e = Eng()
+    e._hush_outputs_while_rebuilding({"a"})
+    assert e._hushed == set()
+    assert not [c for c in env.calls if c[0][1] == "set-sink-mute" and c[0][2] == "a"]
+
+
+def test_legacy_repair_waits_for_a_readable_sink(env, monkeypatch):
+    # Sink absent (pactl answers nothing usable): the repair is not spent.
+    marker = _legacy(env)
+    monkeypatch.setattr(cl.subprocess, "run",
+                        lambda argv, **kw: SimpleNamespace(stdout="", returncode=1))
+    Eng()._hush_outputs_while_rebuilding({"a"})
+    assert not marker.exists()

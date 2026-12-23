@@ -38,8 +38,16 @@ fi
 if command -v pipx >/dev/null; then
   echo "Trying pipx install..."
   if pipx install "$WHEEL" >/tmp/pipx.log 2>&1; then
+    # Ask pipx where it put the entry points instead of assuming
+    # ~/.local/bin: in CI containers (HOME=/github/home, run as root) newer
+    # pipx releases may pick another bin dir, and the install then looked
+    # like a failure (Dec 2026, python-pipx 1.21.8 on Arch/CachyOS).
+    PIPX_BIN="$(pipx environment --value PIPX_BIN_DIR 2>/dev/null || true)"
+    [ -n "$PIPX_BIN" ] && export PATH="$PIPX_BIN:$PATH"
     command -v "$CLI_NAME" >/dev/null 2>&1 && success "pipx" "pipx install"
-    echo "pipx installed but CLI not found"
+    echo "pipx installed but CLI not found (PIPX_BIN_DIR=${PIPX_BIN:-?})"
+    cat /tmp/pipx.log
+    pipx list 2>&1 || true
   else
     cat /tmp/pipx.log
   fi

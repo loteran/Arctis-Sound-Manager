@@ -164,7 +164,7 @@ _SHOWN_ELSEWHERE = ('external_output_device', 'hrir_id', 'preferred_device',
 _GENERIC_KEYS = ('generic_device_mode', 'generic_output_device', 'generic_input_device')
 # Technical settings most people never touch: how ASM reaches the headset,
 # and PipeWire's buffer size.
-_ADVANCED_KEYS = ('usb_transport', 'pipewire_quantum')
+_ADVANCED_KEYS = ('usb_transport', 'pipewire_quantum', 'behaviour_watch')
 
 
 def _settings_panel_qss() -> str:
@@ -349,7 +349,12 @@ class DevicePage(QWidget):
         # keeps what belongs to the app.
         self._generic_group = self._add_settings_group(
             self._add_card(content_layout, "settings_group_generic"), _GENERIC_KEYS)
-        self._add_settings_group(self._add_card(content_layout, "settings_group_advanced"), _ADVANCED_KEYS)
+        advanced = self._add_card(content_layout, "settings_group_advanced")
+        self._add_settings_group(advanced, _ADVANCED_KEYS)
+        self._watch_btn = QPushButton(I18n.translate("ui", "behaviour_watch_show"))
+        self._watch_btn.clicked.connect(self._show_watch_findings)
+        self._watch_buttons = (self._watch_btn,)
+        self._add_row(advanced, "", self._watch_btn)
 
         content_layout.addStretch(1)
 
@@ -389,6 +394,26 @@ class DevicePage(QWidget):
         layout.addWidget(row)
         return row
 
+    def _show_watch_findings(self) -> None:
+        """Dialog with what the behaviour watch has noted (local files)."""
+        from PySide6.QtWidgets import QMessageBox
+
+        from arctis_sound_manager.watch import report, store
+        data = report.fetch_daemon()
+        if data is None:
+            findings, on = store.summary(), report._enabled()
+        else:
+            findings, on = data.get("findings") or {}, bool(data.get("enabled"))
+        lines = store.format_summary(findings)
+        lines = [ln for ln in lines if "nothing flagged" not in ln]
+        if not lines:
+            body = I18n.translate("ui", "behaviour_watch_none" if on else "behaviour_watch_off")
+        else:
+            body = "\n".join(lines[:30])
+        if data is None:
+            body += "\n\n" + I18n.translate("ui", "behaviour_watch_unreachable")
+        QMessageBox.information(self, I18n.translate("ui", "behaviour_watch_title"), body)
+
     def _add_settings_group(self, layout: QVBoxLayout, keys, exclude=()) -> QSettingsWidget:
         """One panel of "general" settings, inside a card."""
         widget = QSettingsWidget(None, None, "general", keys=keys, exclude=exclude, compact=True)
@@ -409,7 +434,7 @@ class DevicePage(QWidget):
             card.apply_theme()
         for widget in getattr(self, "_settings_groups", []):
             widget.apply_theme()
-        for btn in getattr(self, "_theme_buttons", ()):
+        for btn in (*getattr(self, "_theme_buttons", ()), *getattr(self, "_watch_buttons", ())):
             btn.setStyleSheet(f"""
                 QPushButton {{
                     background-color: {_theme.c('BG_BUTTON')};
@@ -658,6 +683,15 @@ class DevicePage(QWidget):
             return
 
         method = all_methods[0] if all_methods else InstallMethod.PIP
+        if method is InstallMethod.APT:
+            # PPA that no longer serves this Ubuntu series: `apt upgrade` would
+            # change nothing, so offer the real ways out instead.
+            from arctis_sound_manager.update_checker import ppa_stuck_info
+            _stuck = ppa_stuck_info(allow_network=False)
+            if _stuck is not None:
+                from arctis_sound_manager.gui.install_dialogs import show_ppa_stuck_dialog
+                show_ppa_stuck_dialog(self, _stuck)
+                return
         cmd = package_manager_command(method)
 
         if cmd:

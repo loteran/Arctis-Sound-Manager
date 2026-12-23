@@ -132,3 +132,70 @@ def show_multi_install_warning(parent: QWidget | None, methods: list[InstallMeth
 
     layout.addLayout(btn_row)
     dlg.exec()
+
+
+def show_ppa_stuck_dialog(parent: QWidget | None, info) -> None:
+    """The PPA no longer serves this Ubuntu series: offer the two real ways out
+    (upgrade Ubuntu, or install the .deb from the latest release)."""
+    from PySide6.QtCore import QTimer, QUrl
+    from PySide6.QtGui import QDesktopServices
+
+    tr = lambda key: I18n.translate("ui", key)  # noqa: E731
+    dlg = QDialog(parent)
+    dlg.setWindowTitle(tr("ppa_stuck_title"))
+    dlg.setMinimumWidth(560)
+    dlg.setStyleSheet(
+        f"background-color: {_theme.c('BG_MAIN')}; color: {_theme.c('TEXT_PRIMARY')};"
+    )
+    layout = QVBoxLayout(dlg)
+    layout.setContentsMargins(24, 20, 24, 20)
+    layout.setSpacing(12)
+
+    def _label(text: str, secondary: bool = False) -> QLabel:
+        lbl = QLabel(text)
+        lbl.setWordWrap(True)
+        color = _theme.c("TEXT_SECONDARY" if secondary else "TEXT_PRIMARY")
+        lbl.setStyleSheet(f"color: {color}; font-size: 10pt; background: transparent;")
+        return lbl
+
+    layout.addWidget(_label(tr("ppa_stuck_body").format(series=info.series_label), True))
+    layout.addWidget(_label(tr("ppa_stuck_opt_upgrade")))
+    layout.addWidget(_label(tr("ppa_stuck_opt_deb")))
+
+    cmd_lbl = QLabel(info.deb_command)
+    cmd_lbl.setWordWrap(True)
+    cmd_lbl.setStyleSheet(
+        f"background-color: {_theme.c('BG_CARD')}; color: {_theme.c('TEXT_PRIMARY')}; "
+        f"font-family: monospace; font-size: 9.5pt; padding: 10px; border-radius: 6px; "
+        f"border: 1px solid {_theme.c('BORDER')};"
+    )
+    cmd_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    layout.addWidget(cmd_lbl)
+
+    row = QHBoxLayout()
+    row.addStretch()
+    hover = _theme.c("BG_BUTTON_HOVER")
+
+    copy_btn = QPushButton(tr("ppa_stuck_copy"))
+    copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    copy_btn.setStyleSheet(_btn_ss("transparent", _theme.c("TEXT_PRIMARY"), hover))
+
+    def _copy() -> None:
+        QApplication.clipboard().setText(info.deb_command, QClipboard.Mode.Clipboard)
+        copy_btn.setText(tr("ppa_stuck_copied"))
+        QTimer.singleShot(2000, lambda: copy_btn.setText(tr("ppa_stuck_copy")))
+    copy_btn.clicked.connect(_copy)
+    row.addWidget(copy_btn)
+
+    open_btn = QPushButton(tr("ppa_stuck_open_release"))
+    open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    open_btn.setStyleSheet(_btn_ss(_theme.c("ACCENT"), "#fff", hover))
+    open_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(info.releases_url)))
+    row.addWidget(open_btn)
+
+    close_btn = QPushButton("OK")
+    close_btn.setStyleSheet(_btn_ss("transparent", _theme.c("TEXT_PRIMARY"), hover))
+    close_btn.clicked.connect(dlg.accept)
+    row.addWidget(close_btn)
+    layout.addLayout(row)
+    dlg.exec()

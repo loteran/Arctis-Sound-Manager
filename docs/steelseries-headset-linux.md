@@ -21,8 +21,12 @@ natively — no Wine, no vendor driver — and is built on PipeWire.
 ## What works without it, and what does not
 
 **Works out of the box:** playback and microphone, through the kernel's USB
-audio driver. On recent kernels the `hid-steelseries` driver also reports the
-battery level of some wireless models.
+audio driver. On recent kernels the `hid-steelseries-arctis` driver (Linux 7.3)
+also reports the battery level of some wireless models (Arctis 1 Xbox, Arctis 7
+2018, Arctis 9, Nova 5X and the Nova 7 family) — the battery only, not ChatMix
+or any setting. ASM runs alongside it: with its default hidraw access the driver
+stays bound, and on the models it polls ASM reads its replies instead of asking
+the headset the same question a second time.
 
 **Does not:** anything GG does. The headset's settings are sent over USB HID in
 a protocol of its own, and the Game / Chat split, the equalizer and ChatMix are
@@ -37,12 +41,16 @@ something provides it.
   microphone and Bluetooth EQ presets, the Arctis Pro GameDAC's gain, line
   out and stream mix, the Arctis Pro Wireless' volume limiter and screen
   settings, the Nova Pro Wired's line out and stream mix, the mic volume of the
-  Arctis 7 and Arctis 1 Wireless families, the GameBuds' audio source and touch-gesture remapping (the 4 gestures GG offers), spoken over the headset's own USB protocol. On the Elite, Omni and Nova Pro Wireless, ASM takes the settings
+  Arctis 7 and Arctis 1 Wireless families, the GameBuds' audio source and touch-gesture remapping (the 4 gestures GG offers), the Nova 5's audio source, spoken over the headset's own USB protocol. On the Elite, Omni and Nova Pro Wireless, ASM takes the settings
   the base reports at start, so a change made on the base or in GG is kept.
 - **Events** (Settings page) — what happens on its own, one tile per event: the headset
   connecting or disconnecting, its mic muted, left unused, taken off, and you
   logging in. Each tile says what it does in a few words; click it to change
   where the sound goes, which microphone takes over, the sleep timer and the rest.
+  With the headset off, the sound goes to the device you picked; if it can't
+  be found (an HDMI TV's output is renamed when the TV is off), it goes to the
+  Output channel's device or the best other output instead, never to a stale
+  default — also after ASM or PipeWire restarts with the headset already off.
 - **Health strip and automatic repair** — dots for PipeWire, audio effects,
   USB and the headset; if the sound stops answering, ASM restarts the audio
   effects service (then WirePlumber, never PipeWire) by itself, and the Home
@@ -66,7 +74,10 @@ something provides it.
   [SteelSeries Sonar on Linux](steelseries-sonar-linux.md).
 - **Real 7.1** on the Game, Media and Aux channels: spatial audio through HRIR
   convolution on the headset, the counterpart of Sonar's virtual surround, or
-  surround passed straight through to a 5.1/7.1 receiver.
+  surround passed straight through to a 5.1/7.1 receiver. Switching Aux off or
+  Spatial Audio to Off unloads their chains, and a flat equalizer is a plain
+  pass-through, so an idle setup uses little CPU and RAM (toggling Spatial Audio
+  Off and On restarts the audio engine once, a couple of seconds).
 - **Streamer mode** — a second, independent mix for OBS, like Sonar's Stream
   mode.
 - **Microphone effects** — noise suppression, noise gate, compressor, and the
@@ -75,7 +86,10 @@ something provides it.
   track per channel; see [Clips](clips.md).
 - **Stream Guard** — a Discord screen share carries only the audio you allow,
   not the whole system.
-- **Desktop integration** — tray icon, Plasma 6 widget, and `asm-cli status`.
+- **Desktop integration** — tray icon, Plasma 6 widget, and `asm-cli` for
+  shortcuts and scripts: `status`, `volume`, `preset`, `route`, `repair`.
+- **Steam Deck Game Mode** — a Decky plugin puts volumes, mute, EQ presets,
+  app routing and audio repair in the Quick Access menu.
 
 ## Supported SteelSeries headsets
 

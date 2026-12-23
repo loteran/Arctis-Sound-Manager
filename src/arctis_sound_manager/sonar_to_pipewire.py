@@ -115,6 +115,7 @@ from arctis_sound_manager.sonar_pw_confparse import (  # noqa: F401
     _backup_conf,
     _eq_state_path,
     _load_eq_state,
+    _recover_eq_state_from_conf,
     _micro_state_path,
     _sanitize_nr_subproc,
     _load_micro_state,
@@ -290,6 +291,14 @@ def _hesuvi_conf_has_speakers_drift(content: str, channel: str) -> bool:
             or ("Levels" in segments) != (_passthrough_level_gains(channel) is not None))
 
 
+_HESUVI_OFF_MARKER = "|  Spatial off"
+
+
+def _hesuvi_conf_has_off_drift(content: str, channel: str) -> bool:
+    """True if the conf's convolver presence disagrees with the Spatial toggle (#460)."""
+    return (_HESUVI_OFF_MARKER in content) == _hesuvi_wanted(channel)
+
+
 def _hesuvi_boost_db(channel: str) -> float:
     """Read the channel's saved Volume Boost, clamped to what the limiter's
     "Input gain (dB)" port accepts ([-20, 20], see generate_hesuvi_conf).
@@ -325,6 +334,48 @@ def _aux_enabled() -> bool:
 def spatial_channels() -> tuple[str, ...]:
     """The channels that own an 8-channel HeSuVi chain right now."""
     return _SPATIAL_BASE + (("aux",) if _aux_enabled() else ())
+
+
+def _hesuvi_wanted(channel: str) -> bool:
+    """Whether *channel* needs its HeSuVi convolver loaded at all (#460).
+
+    Spatial Audio explicitly switched OFF means nothing can ever be routed into
+    the HRTF chain, yet an idle convolver still costs ~160 us per cycle (about
+    10 % of a core for the three chains) because filter-chain keeps processing
+    silence. Auto counts as wanted: it engages and disengages by itself, and
+    restarting filter-chain on every engage is what crashed the convolver in
+    #230, so its chain stays loaded.
+    """
+    return bool(_spatial_enabled(channel))
+
+
+def _aux_conf_names() -> tuple[str, ...]:
+    """Every conf of the Aux channel (its EQ, and the HeSuVi/downmix/levels one)."""
+    return ("sonar-aux-eq.conf", _hesuvi_conf_name("aux"))
+
+
+def remove_unused_aux_confs() -> bool:
+    """Delete the Aux channel's confs while Aux is switched off (#460).
+
+    Nothing ever removed them: switching Aux off only dropped the loopback, so
+    the Aux EQ and HeSuVi chains kept running (silence, but a full convolver
+    every cycle) until the user deleted the files by hand. True when a file was
+    removed, i.e. the caller owes filter-chain one restart. Safe mode wins:
+    the confs are deliberately moved aside there.
+    """
+    if _aux_enabled() or _filter_chain_safe_mode or _SAFE_MODE_MARKER.exists():
+        return False
+    removed = False
+    for name in _aux_conf_names():
+        path = _CONF_DIR / name
+        try:
+            if path.exists():
+                path.unlink()
+                _log.info("Aux is off: removed %s (#460)", name)
+                removed = True
+        except OSError as exc:
+            _log.warning("remove_unused_aux_confs: %s: %s", name, exc)
+    return removed
 
 
 # Where the HeSuVi convolver reads its impulse response from. generate_hesuvi_conf
@@ -439,7 +490,8 @@ def _resolve_external_output(target_override: str | None = None) -> tuple[str, i
     try:
         import pulsectl
         from arctis_sound_manager.external_output import pick_external_sink
-        with pulsectl.Pulse("asm-ext-output") as p:
+        from arctis_sound_manager import shared_pulse
+        with shared_pulse.connection() as p:
             # Match node.name OR node.nick: the setting stores a nick (that is
             # the id the D-Bus options list hands out), while callers that
             # already resolved a sink pass a node.name — possibly one made
@@ -703,7 +755,13 @@ def _restart_filter_chain() -> None:
     # Parking the graph before the SIGTERM (issue #100: PipeWire 1.6.7 segfaults
     # when filter-chain is killed mid-cycle) is now sc.restart's job for every
     # "filter-chain" caller (#233), not just this one — see service_control.restart.
-    sc.restart("filter-chain", timeout=15)
+    if not sc.can_manage():
+        _log.info("filter-chain restart skipped: no init manager ASM can drive (#320)")
+        return
+    if not sc.restart("filter-chain", timeout=15):
+        # Could not issue the restart: not evidence of a crash-loop.
+        _log.warning("filter-chain restart command failed — not judging it a crash-loop")
+        return
 
     if not _poll_filter_chain_stable():
         _log.warning(
@@ -712,7 +770,43 @@ def _restart_filter_chain() -> None:
         _enter_filter_chain_safe_mode()
 
 
-def ensure_filter_chain_healthy() -> bool:
+def filter_chain_graph_healthy(graph: list | None) -> bool:
+    """True when *graph* (a ``pw-dump`` payload the caller already holds) shows
+    every ASM filter-chain config on disk loaded as a live node.
+
+    The init system need not be asked about a service whose nodes are in the
+    graph: they only exist while the filter-chain process runs, and a crash
+    loop makes them vanish. Conservative by construction: ``None`` (unreadable
+    graph), no ASM config on disk, or any config whose node is absent or not
+    in the table below all return False, i.e. "cannot tell, ask the init
+    system", which is the behaviour before this check existed."""
+    if not graph:
+        return False
+    from arctis_sound_manager.stream_mix import STREAM_MIX_INPUT_NODE
+    expected: list[str] = []
+    for name in _ASM_CONF_NAMES:
+        if not (_CONF_DIR / name).exists():
+            continue
+        if name.startswith("sonar-") and name.endswith("-eq.conf"):
+            expected.append(f"effect_input.{name[:-len('.conf')]}")
+        elif name == "sink-virtual-surround-7.1-hesuvi.conf":
+            expected.append("effect_input.virtual-surround-7.1-hesuvi")
+        elif name == "sink-virtual-surround-7.1-hesuvi-media.conf":
+            expected.append("effect_input.virtual-surround-7.1-hesuvi-media")
+        elif name == "sonar-stream-mix.conf":
+            expected.append(STREAM_MIX_INPUT_NODE)
+        else:
+            return False
+    if not expected:
+        return False
+    present = {
+        o.get("info", {}).get("props", {}).get("node.name")
+        for o in graph if o.get("type", "").endswith("Node")
+    }
+    return all(n in present for n in expected)
+
+
+def ensure_filter_chain_healthy(graph: list | None = None) -> bool:
     """Detect a crash-looping filter-chain at boot or device-attach time and arm
     the safe-mode fallback if needed (Correctif 1, issue #88; start-then-poll
     behaviour adapted from PR #104 for issue #88's Fedora reports).
@@ -741,6 +835,13 @@ def ensure_filter_chain_healthy() -> bool:
     configs aside and restarts filter-chain without them so audio is flat but
     stable rather than permanently cut.
 
+    *graph*: the ``pw-dump`` payload of the caller's tick, when it has one (the
+    watchdog escalations). If it shows every ASM filter-chain node loaded
+    (:func:`filter_chain_graph_healthy`) the init system is not asked at all:
+    this runs every ~30 s while a link hop stays unlinked for reasons that have
+    nothing to do with the service (rule S1, idle means quiet). Boot/attach
+    callers pass nothing and always query.
+
     Returns True when the filter-chain appears healthy (or there is nothing
     ASM could have broken).  Returns False when safe mode was entered or was
     already active.
@@ -758,6 +859,18 @@ def ensure_filter_chain_healthy() -> bool:
     if not any((_CONF_DIR / name).exists() for name in _ASM_CONF_NAMES):
         return True
 
+    if graph is not None and filter_chain_graph_healthy(graph):
+        return True
+
+    # No init manager ASM can drive (unknown init, OpenRC — #320): a service
+    # that cannot be started is not a service that crashed. Judging it a
+    # crash-loop moved the user's micro EQ configs aside for nothing.
+    if not sc.can_manage():
+        _log.info(
+            "ensure_filter_chain_healthy: init manager %r cannot be driven by ASM — "
+            "not judging filter-chain health (no safe mode)", sc.detect_init())
+        return True
+
     # Primary check: is the service running right now?
     if not sc.is_active("filter-chain"):
         _log.warning(
@@ -765,7 +878,13 @@ def ensure_filter_chain_healthy() -> bool:
             "boot/attach — starting it and checking for stability before "
             "deciding on safe mode"
         )
-        sc.start("filter-chain")
+        if not sc.start("filter-chain"):
+            # The start command itself failed or could not be issued: that says
+            # nothing about a crash-loop, so never infer one from it.
+            _log.warning(
+                "ensure_filter_chain_healthy: could not start filter-chain — "
+                "not a crash-loop, leaving the EQ configs alone")
+            return True
         if _poll_filter_chain_stable():
             return True
         _log.warning(
@@ -884,6 +1003,36 @@ def apply_hrir_choice(hrir_id: str | None) -> None:
     ensure_spatial_eq_links(spatial_channels())
 
 
+def _is_neutral_band(band: EqBand) -> bool:
+    """A band that is an exact identity: a gain-controlled filter at 0 dB (#460).
+
+    Low/high-pass, notch and band-pass types filter at any gain and are never
+    neutral — the same split the rack uses (_RACK_TYPES)."""
+    return band.type in _RACK_TYPES and abs(float(band.gain)) < 0.01
+
+
+def _conf_is_flat_bypass(path: Path) -> bool:
+    """Whether *path* currently holds a biquad-free pass-through conf (#460)."""
+    try:
+        text = path.read_text()
+    except OSError:
+        return False
+    return "label = copy" in text and "label = bq_" not in text
+
+
+def eq_state_is_neutral(channel: str) -> bool:
+    """Whether the saved EQ state of *channel* is an identity transform (#460)."""
+    state = _load_eq_state(channel)
+    if state is None:
+        return False
+    if (state["smart_volume"] or {}).get("enabled"):
+        return False
+    if any(abs(float(state[k])) >= 0.01
+           for k in ("basses_db", "voix_db", "aigus_db", "boost_db")):
+        return False
+    return all(not _is_active(b) or _is_neutral_band(b) for b in state["bands"])
+
+
 # ── Config generator — game / chat ────────────────────────────────────────────
 
 def generate_sonar_eq_conf(
@@ -898,9 +1047,17 @@ def generate_sonar_eq_conf(
     boost_db: float = 0.0,
     smart_volume: dict | None = None,
     target_override: str | None = None,
+    collapse_neutral: bool | None = None,
 ) -> str:
     """
     Build and optionally write a filter-chain .conf for a game/chat/media/output EQ channel.
+
+    *collapse_neutral* (#460): whether enabled bands sitting at 0 dB count as
+    "no bands" for the flat-bypass decision. ``True`` at natural regeneration
+    points (daemon start, stale-config repair); ``False`` never collapses them;
+    ``None`` (the GUI apply path) keeps whatever shape is already on disk — a
+    channel already flat stays flat, a channel with a full rack keeps it, so a
+    band dragged through 0 dB never swaps the graph shape (= never restarts).
 
     Game channel: 8ch 7.1, single filter nodes (PipeWire auto-duplicates per channel),
     no explicit inputs/outputs, targets HeSuVi virtual surround.
@@ -1021,9 +1178,21 @@ def generate_sonar_eq_conf(
     # still takes the cheap _bypass_conf "copy" path below — the one-time
     # transition in/out of that state is the only structural change left.
     active_bands: list[EqBand] = [b for b in bands if _is_active(b)]
+    # #460: an idle chain still costs one biquad per slot per channel, even at
+    # 0 dB. Bands that cannot change the signal (a gain-controlled type at
+    # 0 dB) do not make the channel non-flat. Smart Volume is a compressor,
+    # not an identity, so it always keeps the full chain.
+    if collapse_neutral is None:
+        collapse_neutral = _conf_is_flat_bypass(output_path)
+    smart_on = bool(smart_volume and smart_volume.get("enabled"))
+    if collapse_neutral and not smart_on:
+        shaping_bands = [b for b in active_bands if not _is_neutral_band(b)]
+    else:
+        shaping_bands = active_bands
     macro_values = {"basses": basses_db, "voix": voix_db, "aigus": aigus_db}
     is_flat = (
-        not active_bands
+        not shaping_bands
+        and not smart_on
         and all(abs(v) < 0.01 for v in macro_values.values())
         and abs(boost_db) < 0.01
     )
@@ -1861,13 +2030,32 @@ def _regenerate_eq_conf(
     function replaces, and the log line says so explicitly — "regenerating"
     alone used to give no indication the EQ was actually being discarded.
     """
+    # Read the old conf BEFORE anything overwrites it: with no saved state it
+    # is the only record of the user's curve (an outdated conf with no
+    # sonar_eq_state_<channel>.json used to be kept as-is, or flattened).
+    try:
+        old_content = conf_path.read_text()
+    except OSError:
+        old_content = ""
+
     backup = _backup_conf(conf_path)
     if backup is not None:
         log.info("%s backed up to %s before regenerating (%s)",
                   conf_path.name, backup.name, reason)
 
     state = _load_eq_state(channel)
+    recovered = False
+    if state is None and old_content:
+        state = _recover_eq_state_from_conf(old_content)
+        recovered = state is not None
     if state is not None:
+        if recovered:
+            log.warning(
+                "%s: no saved EQ state — recovering the curve from the conf "
+                "itself (%d bands, macros basses=%+.1f voix=%+.1f aigus=%+.1f)",
+                conf_path.name, len(state["bands"]), state["basses_db"],
+                state["voix_db"], state["aigus_db"],
+            )
         generate_sonar_eq_conf(
             channel, state["bands"],
             state["basses_db"], state["voix_db"], state["aigus_db"],
@@ -1875,7 +2063,13 @@ def _regenerate_eq_conf(
             boost_db=state["boost_db"],
             smart_volume=state["smart_volume"],
             target_override=target,
+            collapse_neutral=True,
         )
+        if recovered:
+            # Persist the recovered curve so later repairs have it too.
+            _save_eq_state(channel, state["bands"], state["basses_db"],
+                           state["voix_db"], state["aigus_db"],
+                           state["boost_db"], state["smart_volume"])
         log.warning(
             "%s regenerated (%s) — rebuilt from the last saved EQ state, "
             "bands/macros/boost preserved",
@@ -2271,6 +2465,28 @@ def check_and_fix_stale_configs() -> tuple[bool, bool]:
                 log.warning("Stale config (%s uses 2ch, should be 8ch), regenerating", name)
                 regen_reason = "2ch, should be 8ch"
 
+            # #460: a full rack whose saved state is an identity transform
+            # (every band at 0 dB, macros/boost 0, Smart Volume off) burns
+            # DSP for nothing while idle. Collapse it to the pass-through
+            # here — a natural regeneration point, never mid-drag. One-way:
+            # once collapsed the conf has no biquads, so this stops matching
+            # (no flip-flop); only a non-neutral Apply grows it back.
+            if (regen_reason is None and not _conf_is_flat_bypass(path)
+                    and eq_state_is_neutral(name.replace("sonar-", "").replace("-eq.conf", ""))):
+                log.info("%s is an identity EQ — loading the pass-through "
+                         "conf instead of idle biquads (#460)", name)
+                regen_reason = "identity EQ (flat bypass)"
+
+            # An outdated conf with NO saved state is the one case that
+            # must be repaired: it was kept "to avoid flattening the EQ",
+            # but a pre-v1.2.24 shape has no ports and silences the channel.
+            # _regenerate_eq_conf recovers the curve from the conf itself.
+            if (regen_reason is None and _conf_is_outdated(content)
+                    and _load_eq_state(name.replace("sonar-", "").replace("-eq.conf", "")) is None):
+                log.warning("%s predates conf version %d and has no saved EQ "
+                            "state — regenerating from its own curve", name, _CONF_VERSION)
+                regen_reason = "outdated conf, no saved state"
+
             # NOTE: _conf_is_outdated() is deliberately NOT a regeneration
             # trigger here — see the "Scope" note on _CONF_VERSION. The regen
             # below now prefers rebuilding from the last saved EQ state
@@ -2404,6 +2620,10 @@ def check_and_fix_stale_configs() -> tuple[bool, bool]:
         # registered there), so the daemon detects the drift here, regenerates,
         # and the caller restarts the filter-chain (see `fixed`).
         _dev = _device_attached()
+        # Aux off: its chains must not be loaded (#460). Folded into `fixed`,
+        # so the restart the caller already does covers it.
+        if remove_unused_aux_confs():
+            fixed = True
         for _hz_channel in spatial_channels():
             immersion_pct, distance_pct = _load_spatial_pct(_hz_channel)
             hesuvi_path = _CONF_DIR / _hesuvi_conf_name(_hz_channel)
@@ -2452,6 +2672,10 @@ def check_and_fix_stale_configs() -> tuple[bool, bool]:
                 _reason = "per-channel gain changed"
             elif _hesuvi_conf_has_speakers_drift(hesuvi_content, _hz_channel):
                 _reason = "speakers mode changed"
+            elif _hesuvi_conf_has_off_drift(hesuvi_content, _hz_channel):
+                # Spatial Audio switched off/on while the daemon was down: the
+                # conf must lose/regain its convolver (#460).
+                _reason = "Spatial Audio off/on changed (#460)"
 
             if _reason is None:
                 continue  # conf is current — no needless regen/restart.
@@ -2684,6 +2908,19 @@ def ensure_sonar_eq_configs() -> bool:
     # (2.0–7.1). Include it so its node is (re)created if missing — its config
     # is otherwise only written when the user opens the Output EQ tab (#111).
     _out_target, _out_channels, _out_position = _resolve_external_output()
+    # A configured sink that is merely absent (TV or monitor switched off at
+    # boot) resolves to ("", 2): the generator keeps the target and layout
+    # already written in that case (generate_sonar_eq_conf), so expect exactly
+    # that. Comparing against the 2-channel fallback flagged a 7.1 conf as
+    # "wrong channel count" on every start with the TV off, rewrote the same
+    # file and restarted the filter-chain for nothing.
+    if not _out_target and _read_external_output_setting():
+        _out_conf = _CONF_DIR / "sonar-output-eq.conf"
+        _kept = _target_already_written(_out_conf) if _out_conf.exists() else ""
+        _kept_layout = _conf_layout(_out_conf) if _kept else None
+        if _kept and _kept_layout is not None:
+            _out_target = _kept
+            _out_channels, _out_position = _kept_layout
     expected["output"] = {
         "channels": _out_channels,
         "position": _out_position,
@@ -2734,15 +2971,16 @@ def ensure_sonar_eq_configs() -> bool:
                     channel, exp["target"],
                 )
                 regen_reason = "wrong target"
-            elif _conf_is_outdated(content) and _load_eq_state(channel) is not None:
-                # An older shape *and* the curve on file to rebuild it from,
-                # so the rebuild costs the user nothing. Without saved state
-                # the conf is left alone — the regen would fall back to a
-                # bypass and flatten their bands, which is worse than an old
-                # shape (the reason check_and_fix_stale_configs() never
-                # version-checks these).
+            elif _conf_is_outdated(content):
+                # An older shape. The curve is rebuilt from the saved state,
+                # or failing that from the conf's own biquad nodes; only an
+                # unparseable conf becomes a flat bypass. Leaving a
+                # pre-v1.2.24 conf alone (no inputs/outputs, mono chain for
+                # 8 channels) is not "keeping the EQ": its output node has no
+                # ports and the channel is silent.
                 log.info("sonar-%s-eq.conf predates conf version %d — regenerating "
-                         "from the saved curve", channel, _CONF_VERSION)
+                         "(saved curve, else recovered from the conf)",
+                         channel, _CONF_VERSION)
                 regen_reason = "outdated conf version"
 
         if regen_reason is not None:
@@ -3260,8 +3498,13 @@ def ensure_physical_output_links(
         # is additive. ensure_loopback_link already reports False when the node
         # is absent (media's stage only exists once it has been generated), so
         # no separate existence check is needed here.
+        # Not for a channel whose HeSuVi is intentionally not loaded (Spatial
+        # off, #460): a missing node there is the expected state, and reporting
+        # it as a failed hop would have the watchdog restart filter-chain
+        # for ever (#233).
         _key = "hesuvi" if _ch == "game" else "hesuvi_media"
-        results[_key] = ensure_loopback_link(_hes_node, _dest, data=data)
+        if _hesuvi_wanted(_ch):
+            results[_key] = ensure_loopback_link(_hes_node, _dest, data=data)
         # The stereo downmix lives in the same conf and reaches the same
         # device. Not reported: idle unless Spatial is off on a stereo device,
         # and absent until the conf has been regenerated with it.
@@ -3678,6 +3921,25 @@ def generate_hesuvi_conf(
     # Per-virtual-speaker gain (Sonar-style), read like Boost from the saved
     # state so callers never pass it. 0 dB everywhere = historical conf.
     channel_gains = _load_channel_gains(channel)
+
+    if not _hesuvi_wanted(channel):
+        # Spatial Audio explicitly off (#460): no convolver, or filter-chain
+        # would keep convolving silence. The stereo downmix and the surround
+        # levels live in this same conf and are what the EQ links into while
+        # Spatial is off, so they stay; only the HRTF module is left out. The
+        # header keeps the Immersion/Distance/Boost/gains segments so the
+        # drift checks read the same fields, plus the marker that tells an
+        # off conf from an on one (_hesuvi_conf_has_off_drift).
+        _boost_seg = f"  |  Boost: {boost_db:.1f} dB" if boost_db > 0.01 else ""
+        text = f"""\
+# Auto-generated by Arctis Sound Manager — DO NOT EDIT
+{_conf_version_header()}
+# HeSuVi 7.1 Virtual Surround  |  Immersion: {immersion_pct}%  |  Distance: {distance_pct}%{_boost_seg}{_hesuvi_gains_segment(channel_gains)}  {_HESUVI_OFF_MARKER}
+context.modules = [
+{_downmix_module(channel, _hes_dest, None)}{_levels_module(channel, _hes_dest, None)}]
+"""
+        _write_conf(output_path, text)
+        return text
 
     # ── Nodes ────────────────────────────────────────────────────────────
     node_lines: list[str] = []

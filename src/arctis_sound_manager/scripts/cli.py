@@ -619,6 +619,69 @@ def remove_desktop_entries() -> int:
     return 0
 
 
+def _remote_command(args) -> int:
+    """asm-cli preset / route / repair / profile. Returns the exit code."""
+    import json
+
+    from arctis_sound_manager import remote_control as rc
+    try:
+        if args.command == 'preset':
+            if args.channel is None:
+                state = rc.presets_state()
+                if args.json:
+                    print(json.dumps(state))
+                else:
+                    print(f"EQ mode: {state['mode']}")
+                    for ch, info in state['channels'].items():
+                        favs = ', '.join(info['favorites']) or '-'
+                        print(f"{ch}: {info['active']}  (favorites: {favs})")
+                return 0
+            if args.name is None:
+                print('asm-cli preset: give the preset name after the channel', file=sys.stderr)
+                return 2
+            rc.apply_preset(args.channel, args.name)
+            print(f"{args.channel}: {args.name}")
+            return 0
+        if args.command == 'route':
+            if args.app is None:
+                streams = rc.list_streams()
+                if args.json:
+                    print(json.dumps(streams))
+                else:
+                    for st in streams:
+                        print(f"{st['app']}: {st['channel'] or 'elsewhere'}"
+                              + (f" (saved: {st['saved']})" if st['saved'] else ''))
+                return 0
+            if args.channel is None:
+                print('asm-cli route: give the channel after the app', file=sys.stderr)
+                return 2
+            moved = rc.route(args.app, args.channel)
+            print(f"{args.app} -> {args.channel} (saved; {moved} stream(s) moved now)")
+            return 0
+        if args.command == 'profile':
+            if args.name is None:
+                state = rc.profiles_state()
+                if args.json:
+                    print(json.dumps(state))
+                else:
+                    print(f"active: {state['active'] or '-'}")
+                    out = state['output']
+                    print(f"output: {out['label'] if out else '-'}")
+                    for n in state['profiles']:
+                        print(f"  {n}")
+                return 0
+            rc.apply_profile(args.name, auto=args.auto)
+            print(f"profile: {args.name}")
+            return 0
+        result = rc.repair_audio()
+        print(json.dumps(result) if not result.get('ok') else 'audio repaired: '
+              + ', '.join(result.get('steps') or []))
+        return 0 if result.get('ok') else 1
+    except rc.RemoteError as exc:
+        print(f'asm-cli {args.command}: {exc}', file=sys.stderr)
+        return 2
+
+
 def main():
     parser = ArgumentParser(description=f'Arctis Sound Manager CLI v {project_version()}')
     subparsers = parser.add_subparsers(dest='command', required=True)
@@ -700,6 +763,42 @@ def main():
     status_parser.add_argument('--json', action='store_true',
                                help='Print machine-readable JSON (for scripts and status bars)')
 
+    # Remote control (Decky plugin, shortcuts, status bars): what the tray
+    # and the mixer do, without the window.
+    preset_parser = subparsers.add_parser(
+        'preset',
+        help='List the Sonar EQ presets (favorites and active one per channel), '
+             'or apply one: asm-cli preset game "Counter-Strike 2"')
+    preset_parser.add_argument('channel', nargs='?',
+                               help='game, chat, media, aux, micro or output')
+    preset_parser.add_argument('name', nargs='?', help='the preset to apply')
+    preset_parser.add_argument('--json', action='store_true',
+                               help='Print machine-readable JSON')
+
+    route_parser = subparsers.add_parser(
+        'route',
+        help='List the apps playing and their channel, or send one to a channel '
+             '(saved, as dragging it in the mixer): asm-cli route Firefox media')
+    route_parser.add_argument('app', nargs='?', help='application name, as listed')
+    route_parser.add_argument('channel', nargs='?', help='game, chat, media or aux')
+    route_parser.add_argument('--json', action='store_true',
+                              help='Print machine-readable JSON')
+
+    profile_parser = subparsers.add_parser(
+        'profile',
+        help='List your profiles and the active output, or apply one: asm-cli profile Speakers')
+    profile_parser.add_argument('name', nargs='?', help='the profile to apply')
+    profile_parser.add_argument('--auto', action='store_true',
+                                help='Apply it as an output change does (no output devices, '
+                                     'DAC or visible cards)')
+    profile_parser.add_argument('--json', action='store_true',
+                                help='Print machine-readable JSON')
+
+    subparsers.add_parser(
+        'repair',
+        help='Restart the audio effects and WirePlumber (never PipeWire), '
+             'like the Repair button')
+
     # USB reset / reenumerate (#238) — manual escalation when ChatMix stays
     # dead after a resume the automatic resume-time reset did not fix.
     usb_parser = subparsers.add_parser('usb', help='USB reset / re-enumeration tools')
@@ -719,7 +818,26 @@ def main():
     diagnose_parser.add_argument('--output', '-o', type=Path, default=None,
                                  help='Write the dump to this path instead of stdout.')
 
+    watch_parser = subparsers.add_parser(
+        'watch',
+        help='Behaviour watch (off by default): ASM checks its own background activity '
+             'and notes anything unexpected in a local file')
+    watch_sub = watch_parser.add_subparsers(dest='watch_action', required=True)
+    watch_sub.add_parser('on', help='Turn the behaviour watch on')
+    watch_sub.add_parser('off', help='Turn the behaviour watch off')
+    watch_sub.add_parser('status', help='Show what the watch has noted')
+    watch_live = watch_sub.add_parser('live', help='Follow new findings as they appear')
+    watch_live.add_argument('--duration', type=float, default=0.0, metavar='S',
+                            help='Stop after S seconds (default: until Ctrl+C)')
+
     args = parser.parse_args()
+
+    from arctis_sound_manager.watch.counters import note_user_action
+    note_user_action(f'cli:{args.command}')
+
+    if args.command == 'watch':
+        from arctis_sound_manager.watch import cli as watch_cli
+        sys.exit(watch_cli.run(args.watch_action, getattr(args, 'duration', 0.0)))
 
     if args.command == 'volume':
         from arctis_sound_manager import channel_control
@@ -746,6 +864,9 @@ def main():
         # something. The JSON is still printed: a bar module wants to show
         # "daemon stopped", not an empty block.
         sys.exit(0 if result['daemon'] else 1)
+
+    if args.command in ('preset', 'route', 'repair', 'profile'):
+        sys.exit(_remote_command(args))
 
     if args.command == 'usb':
         from arctis_sound_manager.cli_tools import (

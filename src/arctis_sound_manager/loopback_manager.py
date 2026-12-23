@@ -34,6 +34,8 @@ import threading
 import time
 from dataclasses import dataclass
 
+from arctis_sound_manager.watch.counters import note_asm_action
+
 _log = logging.getLogger(__name__)
 
 
@@ -100,6 +102,15 @@ def _resolve_pipewire_socket() -> str | None:
         return None
     except Exception:
         return None
+
+
+def _invalidate_graph_snapshot() -> None:
+    """Drop the shared pw-dump snapshot: a loopback node is coming or going."""
+    try:
+        from arctis_sound_manager.pw_utils import invalidate_pw_snapshot
+        invalidate_pw_snapshot()
+    except Exception:  # noqa: BLE001 - never let bookkeeping break a spawn
+        pass
 
 
 def _pw_loopback_env() -> dict[str, str] | None:
@@ -655,7 +666,9 @@ class LoopbackManager:
             # daemon's environment is stale or container-relative (issue #90).
             # _pw_loopback_env() returns None when no socket is found, and
             # Popen(env=None) inherits the parent env unchanged — safe fallback.
+            note_asm_action("loopback:start")
             proc = subprocess.Popen(argv, env=_pw_loopback_env(), close_fds=False)
+            _invalidate_graph_snapshot()
             self._handles[spec.channel] = proc
             # Remember spec AFTER a successful Popen so a failed launch
             # (OSError) doesn't leave a stale entry that the watchdog would
@@ -812,7 +825,9 @@ class LoopbackManager:
                     argv = _build_pw_loopback_argv(spec)
                     # Same socket-pinning as in start() — ensures the revived
                     # process connects to the correct PipeWire socket (issue #90).
+                    note_asm_action("loopback:revive")
                     new_proc = subprocess.Popen(argv, env=_pw_loopback_env(), close_fds=False)
+                    _invalidate_graph_snapshot()
                     self._handles[channel] = new_proc
                     restarted.append(channel)
                     _log.info(
@@ -871,6 +886,7 @@ class LoopbackManager:
             _log.debug("Loopback %r had already exited (rc=%s)", channel, proc.returncode)
             return
         _log.info("Stopping loopback %r (pid=%d)", channel, proc.pid)
+        _invalidate_graph_snapshot()
         try:
             proc.terminate()
             try:

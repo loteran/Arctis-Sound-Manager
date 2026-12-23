@@ -486,12 +486,71 @@ print_summary() {
             "$(systemctl --user is-active "${svc}.service" 2>/dev/null || echo inactive)"
     done
     echo ""
+    if [[ -d "$_DECKY_HOME/plugins/$_DECKY_PLUGIN" ]]; then
+        echo "Game Mode: Quick Access menu (...) -> Decky -> Arctis Sound Manager"
+    else
+        echo "Game Mode: install Decky Loader (https://decky.xyz), then re-run this script for the plugin."
+    fi
     echo "Note: udev rules reset on SteamOS upgrades — re-run this script after each update."
     echo ""
     echo "How to test:"
     echo "  journalctl --user -u arctis-manager.service -f"
     echo "  distrobox enter $_CONTAINER -- asm-gui"
     echo "============================================================"
+}
+
+# ---------------------------------------------------------------------------
+# Decky plugin: ASM in Game Mode's Quick Access menu, when Decky is installed
+# ---------------------------------------------------------------------------
+# Game Mode has no tray and no ASM window; the plugin is the only way to reach
+# ASM there. Installed (or updated) on every run when Decky Loader is present,
+# at the version of the ASM just installed in the container: the plugin is a
+# remote control for that asm-cli and must not drift from it. Never fatal.
+_DECKY_HOME="$HOME/homebrew"
+_DECKY_PLUGIN="arctis-sound-manager"
+_DECKY_ZIP="arctis-sound-manager-decky.zip"
+_RELEASES="https://github.com/loteran/Arctis-Sound-Manager/releases"
+
+install_decky_plugin() {
+    log_step "Game Mode plugin (Decky)..."
+    if [[ ! -x "$_DECKY_HOME/services/PluginLoader" ]]; then
+        log_info "Decky Loader is not installed: skipping the Game Mode plugin."
+        log_info "To control ASM from Game Mode, install Decky Loader (https://decky.xyz)"
+        log_info "and run this script again."
+        return 0
+    fi
+    local ver tmp
+    ver=$(distrobox enter "$_CONTAINER" -- pacman -Q arctis-sound-manager 2>/dev/null \
+        | awk '{print $2}' | sed 's/-[0-9]*$//') || true
+    tmp=$(mktemp -d)
+    if ! { [[ -n $ver ]] && curl -fsSL -o "$tmp/$_DECKY_ZIP" "$_RELEASES/download/v$ver/$_DECKY_ZIP"; }; then
+        ver=""  # this release has no plugin asset: take the latest one
+    fi
+    if [[ -z $ver ]] && ! curl -fsSL -o "$tmp/$_DECKY_ZIP" "$_RELEASES/latest/download/$_DECKY_ZIP"; then
+        log_warn "Could not download the Decky plugin. Install it from Decky instead:"
+        log_warn "  Decky -> Settings -> Developer -> Install plugin from URL:"
+        log_warn "  $_RELEASES/latest/download/$_DECKY_ZIP"
+        rm -rf "$tmp"
+        return 0
+    fi
+    # python3 ships with SteamOS; unzip does not always.
+    if ! python3 -m zipfile -e "$tmp/$_DECKY_ZIP" "$tmp/x" 2>>"$_LOG" \
+       || [[ ! -f "$tmp/x/$_DECKY_PLUGIN/plugin.json" ]]; then
+        log_warn "The downloaded Decky plugin is unreadable — skipped (see $_LOG)."
+        rm -rf "$tmp"
+        return 0
+    fi
+    # Decky owns plugins/ as root once it has run.
+    if sudo rm -rf "$_DECKY_HOME/plugins/$_DECKY_PLUGIN" \
+       && sudo mkdir -p "$_DECKY_HOME/plugins" \
+       && sudo cp -r "$tmp/x/$_DECKY_PLUGIN" "$_DECKY_HOME/plugins/"; then
+        sudo systemctl restart plugin_loader 2>>"$_LOG" \
+            || log_warn "Restart Decky (or the Deck) to load the plugin."
+        log_ok "Decky plugin ${ver:-latest} installed: Quick Access menu (...) -> Decky -> Arctis Sound Manager"
+    else
+        log_warn "Could not copy the Decky plugin into $_DECKY_HOME/plugins (see $_LOG)."
+    fi
+    rm -rf "$tmp"
 }
 
 # ---------------------------------------------------------------------------
@@ -537,6 +596,7 @@ verify_pipewire
 
 [[ $SKIP_SERVICES -eq 0 ]] && enable_services || log_info "Skipping service activation (--no-services)"
 [[ "${ASM_RESTART_PIPEWIRE:-1}" == "1" ]] && reload_pipewire
+install_decky_plugin
 
 print_summary
 log_info "=== ASM Distrobox install (SteamOS) finished ==="

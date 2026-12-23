@@ -18,10 +18,10 @@ from arctis_sound_manager.settings import GeneralSettings
 
 
 class WatchdogMixin:
-    async def _safe_audio_health_tick(self, ok: bool) -> None:
+    async def _safe_audio_health_tick(self, ok: bool, graph: list | None = None) -> None:
         """Run the audio-health tracking; never let it break the watchdog."""
         try:
-            await self._audio_health_tick(ok)
+            await self._audio_health_tick(ok, graph)
         except Exception:
             self.logger.debug("_audio_health_tick(%s) failed", ok, exc_info=True)
 
@@ -185,7 +185,7 @@ class WatchdogMixin:
         _idle_disarmed_logged = False
 
         from arctis_sound_manager.bt_reconnect import BluetoothReconnector
-        from arctis_sound_manager.pw_utils import pw_node_exists
+        from arctis_sound_manager.pw_utils import pw_dump_or_none, pw_node_exists
         from arctis_sound_manager.sonar_to_pipewire import _load_channel_outputs
         _bt_reconnect = BluetoothReconnector()
 
@@ -205,9 +205,19 @@ class WatchdogMixin:
                 # earbuds does not sit on the headset until the user notices
                 # and reconnects by hand.
                 try:
-                    _bt_reconnect.tick(
-                        _load_channel_outputs(),
-                        lambda n: pw_node_exists(n), now)
+                    # One dump per tick however many Bluetooth outputs are
+                    # saved (it used to be one per node), and none at all when
+                    # there are none.
+                    _bt_snap: list = []
+
+                    def _bt_node_exists(n: str) -> bool:
+                        if not _bt_snap:
+                            _bt_snap.append(pw_dump_or_none())
+                        # Unreadable graph: say "present", never "gone", so a
+                        # failed dump cannot trigger a reconnect attempt.
+                        return True if _bt_snap[0] is None else pw_node_exists(n, _bt_snap[0])
+
+                    _bt_reconnect.tick(_load_channel_outputs(), _bt_node_exists, now)
                 except Exception:  # noqa: BLE001 — never let this stop the watchdog
                     self.logger.debug("bluetooth reconnect tick failed", exc_info=True)
 
@@ -346,6 +356,19 @@ class WatchdogMixin:
                         # so the user's app→sink pins were dropped with the old
                         # one. This path never restored them.
                         _overrides_needed = True
+                        # Every loopback dying at once is PipeWire restarting
+                        # under the daemon (a package upgrade, a repair). With
+                        # the headset off, WirePlumber has meanwhile put the
+                        # default wherever it likes: send it back to the
+                        # disconnect device, as at daemon start.
+                        try:
+                            if (len(restarted) == len(self.loopback_manager.specs())
+                                    and self.is_device_online() is False):
+                                self._offline_redirect_at_start = True
+                                self._schedule_offline_redirect()
+                        except Exception as exc:  # noqa: BLE001
+                            self.logger.debug("offline redirect after a PipeWire restart "
+                                              "skipped: %r", exc)
                     # Log once per cooldown period for any channel we are skipping.
                     for ch in cooled_channels:
                         if not _cooldown_logged.get(ch, False):
@@ -361,6 +384,20 @@ class WatchdogMixin:
                         "_loopback_watchdog: unexpected error in restart_dead: %r", exc
                     )
                     continue
+
+                # Opt-in channel (Aux) switched on but with no loopback: the
+                # setting was changed while the headset was away, or the sink
+                # was never built. Start it rather than waiting for a rebuild.
+                try:
+                    _created = await asyncio.get_running_loop().run_in_executor(
+                        None, self.ensure_optional_loopbacks)
+                    if _created:
+                        _overrides_needed = True
+                except AttributeError:
+                    pass  # stripped-down engines in tests
+                except Exception as exc:
+                    self.logger.error(
+                        "_loopback_watchdog: optional loopback pass failed: %r", exc)
 
                 # Volume-restore pass: re-assert saved virtual-sink levels for any
                 # channel that was just (re)created, once its sink is back in the
@@ -399,7 +436,7 @@ class WatchdogMixin:
                         )
                         await WatchdogMixin._safe_audio_health_tick(self, False)
                         continue
-                    await WatchdogMixin._safe_audio_health_tick(self, True)
+                    await WatchdogMixin._safe_audio_health_tick(self, True, link_data)
                     for channel, spec in self.loopback_manager.specs().items():
                         if channel in cooled_channels:
                             # In anti-flap cooldown — do not intervene this tick.
@@ -625,8 +662,19 @@ class WatchdogMixin:
 
                 from arctis_sound_manager.sonar_to_pipewire import (
                     ensure_spatial_eq_links, spatial_channels)
-                await _enforce_hop("spatial EQ", ensure_spatial_eq_links, spatial_channels(),
-                                   skip_targets=_physical_skip_targets)
+                # The spatial chain (effect_output.sonar-<ch>-eq → HeSuVi) only
+                # exists in Sonar EQ mode (and not in filter-chain safe mode,
+                # which _read_eq_mode_is_sonar accounts for). In simple mode —
+                # the usual state of generic/no-headset mode — there is nothing
+                # to link, and treating that as a failure escalated to
+                # ensure_filter_chain_healthy() and logged "hop still unlinked"
+                # every 30 s forever.
+                if WatchdogMixin._spatial_chain_expected():
+                    await _enforce_hop("spatial EQ", ensure_spatial_eq_links,
+                                       spatial_channels(),
+                                       skip_targets=_physical_skip_targets)
+                else:
+                    _hop_fail_ticks.pop("spatial EQ", None)
 
                 # ── Physical output link-enforcement (headset power-cycle) ───
                 # effect_output.sonar-chat-eq and effect_output.virtual-
@@ -976,11 +1024,25 @@ class WatchdogMixin:
                 "ticks — calling ensure_filter_chain_healthy()", hop, count,
             )
             from arctis_sound_manager.sonar_to_pipewire import ensure_filter_chain_healthy
-            await loop.run_in_executor(None, ensure_filter_chain_healthy)
+            # The graph just read: with every filter-chain node in it, the
+            # service is not asked about (an unlinked hop is not a crash loop).
+            await loop.run_in_executor(None, ensure_filter_chain_healthy, fresh)
         except Exception as exc:
             self.logger.error(
                 "_loopback_watchdog: error enforcing %s hop: %r", hop, exc
             )
+
+    @staticmethod
+    def _spatial_chain_expected() -> bool:
+        """Whether the Sonar spatial chain should exist (Sonar EQ mode, not safe mode).
+
+        Errs towards True: if the mode cannot be read, keep enforcing.
+        """
+        try:
+            from arctis_sound_manager.core import CoreEngine
+            return bool(CoreEngine._read_eq_mode_is_sonar())
+        except Exception:  # noqa: BLE001
+            return True
 
     @staticmethod
     def _streamer_mode_on() -> bool:

@@ -93,7 +93,11 @@ def test_no_configured_device_falls_back_instead_of_doing_nothing():
 
 
 def test_the_configured_device_still_wins():
-    engine = _engine([_Sink("alsa_output.hdmi-tv", priority=100)],
+    """Over a higher-priority output, as long as it is in the graph. One that
+    matches nothing now falls back rather than doing nothing (see
+    test_redirect_target.py)."""
+    engine = _engine([_Sink("alsa_output.hdmi-tv", priority=100),
+                      _Sink("alsa_output.speakers", priority=1)],
                      configured_device="alsa_output.speakers")
 
     engine.redirect_audio_on_disconnect()

@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -27,9 +28,11 @@ from arctis_sound_manager.external_output import (OUTPUT_EQ_SINK,
                                                   passthrough_sink_name)
 from arctis_sound_manager.pw_utils import (app_override_key, get_native_streams,
                                            is_asm_internal_stream, move_native_stream,
-                                           resolve_device_name, sink_candidates)
+                                           release_freed_heap, resolve_device_name,
+                                           sink_candidates)
 
 from arctis_sound_manager.log_setup import configure_logging
+from arctis_sound_manager.watch.counters import note_event
 configure_logging(default=logging.INFO, fmt="[%(levelname)s] %(message)s")
 log = logging.getLogger("video_router")
 
@@ -74,30 +77,69 @@ def _is_asm_channel(sink_name: str) -> bool:
 # default sink). Cached briefly so the router doesn't hit D-Bus every tick;
 # any failure (daemon down, no reply, malformed payload) resolves to UNKNOWN,
 # and callers must treat UNKNOWN as "do not touch routing" (R3 fail-safe).
+#
+# The session-bus connection is kept open for the life of the process and
+# reused across ticks, instead of connecting and disconnecting on every query
+# (~11 times a minute). Each connect/disconnect is visible on the session bus
+# to every other client and costs a new socket and auth round-trip; it is the
+# same defect family as #469 (PulseAudio connections opened every few seconds).
+# dbus_next's aio bus is bound to the event loop it was created on, so the
+# router also keeps one private long-lived loop (never installed as the
+# thread's current loop). The bus is dropped, to be re-created lazily on the
+# next query, whenever it is found disconnected or a call fails or times out.
 _POWER_DBUS_TIMEOUT = 2.0   # seconds
 _POWER_CACHE_TTL    = 3.0   # seconds
 _power_cache: tuple[float, HeadsetPower] = (0.0, HeadsetPower.UNKNOWN)
 
+_power_lock = threading.Lock()
+_power_loop: "asyncio.AbstractEventLoop | None" = None
+_power_bus = None
+
+
+def _drop_power_bus() -> None:
+    """Forget the shared bus, disconnecting it best-effort."""
+    global _power_bus
+    bus, _power_bus = _power_bus, None
+    if bus is not None:
+        try:
+            bus.disconnect()
+        except Exception:  # noqa: BLE001 — already broken, nothing to save
+            pass
+
+
+def close_headset_power_bus() -> None:
+    """Disconnect the shared bus and close its private loop (router shutdown)."""
+    global _power_loop
+    with _power_lock:
+        _drop_power_bus()
+        loop, _power_loop = _power_loop, None
+        if loop is not None:
+            try:
+                loop.close()
+            except Exception:  # noqa: BLE001
+                pass
+
 
 async def _fetch_headset_power_async() -> HeadsetPower:
+    global _power_bus
     from dbus_next.aio.message_bus import MessageBus
     from dbus_next.constants import MessageType
     from dbus_next.message import Message
 
-    bus = await MessageBus().connect()
-    try:
-        reply = await bus.call(Message(
-            destination=DBUS_BUS_NAME,
-            path=DBUS_STATUS_OBJECT_PATH,
-            interface=DBUS_STATUS_INTERFACE_NAME,
-            member='GetStatus',
-            message_type=MessageType.METHOD_CALL,
-        ))
-        if reply is None or reply.message_type == MessageType.ERROR:
-            return HeadsetPower.UNKNOWN
-        return extract_power_status(json.loads(reply.body[0]) or {})
-    finally:
-        bus.disconnect()
+    if _power_bus is None or not getattr(_power_bus, "connected", False):
+        _drop_power_bus()
+        _power_bus = await MessageBus().connect()
+    reply = await _power_bus.call(Message(
+        destination=DBUS_BUS_NAME,
+        path=DBUS_STATUS_OBJECT_PATH,
+        interface=DBUS_STATUS_INTERFACE_NAME,
+        member='GetStatus',
+        message_type=MessageType.METHOD_CALL,
+    ))
+    if reply is None or reply.message_type == MessageType.ERROR:
+        # The daemon answered (or not) over a healthy connection: keep it.
+        return HeadsetPower.UNKNOWN
+    return extract_power_status(json.loads(reply.body[0]) or {})
 
 
 def get_headset_power(force: bool = False) -> HeadsetPower:
@@ -106,19 +148,26 @@ def get_headset_power(force: bool = False) -> HeadsetPower:
     Synchronous wrapper around the async dbus_next call, since the router's
     main loop is a plain blocking pulsectl loop, not asyncio. Guarded by an
     overall timeout so an unreachable daemon (D-Bus muet) cannot stall the
-    router — it just resolves to UNKNOWN for that tick (R3 fail-safe).
+    router — it just resolves to UNKNOWN for that tick (R3 fail-safe). Runs on
+    a private long-lived loop over one persistent bus connection.
     """
-    global _power_cache
+    global _power_cache, _power_loop
     now = time.monotonic()
     cached_at, cached_value = _power_cache
     if not force and (now - cached_at) < _POWER_CACHE_TTL:
         return cached_value
 
-    try:
-        power = asyncio.run(asyncio.wait_for(_fetch_headset_power_async(), timeout=_POWER_DBUS_TIMEOUT))
-    except Exception as e:
-        log.debug("Could not query headset power status: %s", e)
-        power = HeadsetPower.UNKNOWN
+    with _power_lock:
+        try:
+            if _power_loop is None or _power_loop.is_closed():
+                _power_loop = asyncio.new_event_loop()
+            power = _power_loop.run_until_complete(
+                asyncio.wait_for(_fetch_headset_power_async(),
+                                 timeout=_POWER_DBUS_TIMEOUT))
+        except Exception as e:
+            log.debug("Could not query headset power status: %s", e)
+            _drop_power_bus()
+            power = HeadsetPower.UNKNOWN
 
     _power_cache = (now, power)
     return power
@@ -240,6 +289,14 @@ _pa_placed: dict[str, int] = {}
 # needs (#353).
 _last_channel: dict[str, str] = {}
 
+# The sink-input indices present at the previous tick. A stream that was not
+# there yet has never been placed by anyone: Wine games (Warframe and its
+# launcher) close their stream and open a new one seconds after starting, and
+# the new one lands wherever WirePlumber or Wine puts it. Read against the
+# app's tracked placement it looked exactly like the user moving it, so the
+# accidental channel was saved over the user's choice at every launch (#458).
+_pa_seen_streams: set[int] = set()
+
 # Same for native PipeWire streams (sink node name), same keying.
 _native_placed: dict[str, str] = {}
 
@@ -321,6 +378,19 @@ def _confirm_manual_move(
         # Same candidate as the previous tick(s) — not a new move, just
         # check whether it has now been stable long enough to persist.
         if now - pending[1] >= _STABILITY_DELAY:
+            if _is_physical_arctis(save_name):
+                # Back onto the headset from a pin elsewhere (see below): the
+                # pin is what the user just undid. Forget it rather than pin
+                # the raw device — the normal pass then puts the app on a
+                # channel, as for any app with no saved choice.
+                log.info("Manual move detected: '%s' back to the headset "
+                         "(dropping override)", app)
+                overrides.pop(key, None)
+                if app != key:
+                    overrides.pop(app, None)
+                save_overrides(overrides)
+                _pending_moves.pop(key, None)
+                return True
             log.info("Manual move detected: '%s' -> %s (saving override)", app, save_name)
             overrides[key] = save_name
             save_overrides(overrides)
@@ -329,9 +399,15 @@ def _confirm_manual_move(
         return False
 
     # A genuinely new move (no pending candidate, or a different target).
-    if _is_physical_arctis(save_name):
+    if _is_physical_arctis(save_name) and not _pinned_off_headset(
+            _lookup_override(overrides, key, app)):
         # WirePlumber restoring its target.object preference — not a user
         # move, do not save and drop any stale pending candidate.
+        # Not when the saved choice points away from the headset (speakers,
+        # HDMI): nothing of ours puts a stream from there onto the raw
+        # headset, so it is the user moving it back from the desktop's sound
+        # settings. Ignoring it let the old pin win: the app was sent back to
+        # the speakers a second later, for ever (#444).
         log.debug("Ignoring WirePlumber move of '%s' -> %s", app, save_name)
         _pending_moves.pop(key, None)
         return True
@@ -344,6 +420,13 @@ def _confirm_manual_move(
     log.debug("Manual move candidate: '%s' -> %s (awaiting stability)", app, save_name)
     _pending_moves[key] = (save_name, now)
     return False
+
+
+def _pinned_off_headset(target: str | None) -> bool:
+    """True when a saved override sends the app somewhere other than the
+    headset: neither one of ASM's channels nor the headset's own sink."""
+    return bool(target) and not _is_asm_channel(target) \
+        and not _is_physical_arctis(target)
 
 
 def _resolve_pin(target: str | None, sinks) -> str | None:
@@ -554,6 +637,31 @@ def live_channel_sinks(present_sinks: set[str]) -> set[str]:
                 target, [(n, "") for n in present_sinks]):
             live.add(sink)
     return live
+
+
+def _headset_off_target(sinks, default_sink):
+    """Where a stream leaving a dead channel goes while the headset is off.
+
+    With "redirect on disconnect" on: the sink the daemon redirects to
+    (redirect_target — the chosen device, the node it last resolved to, the
+    Output channel's device, the best other output). Otherwise, or when that
+    resolves to nothing: the default sink, as before. Never persisted (R5).
+    """
+    try:
+        from arctis_sound_manager.redirect_target import (read_redirect_settings,
+                                                          resolve_for_settings)
+        settings = read_redirect_settings()
+        if settings.get("redirect_audio_on_disconnect") is not True:
+            return default_sink
+        target = resolve_for_settings(settings, sinks)
+    except Exception as exc:  # noqa: BLE001 — fall back to the old behaviour
+        log.debug("headset-off target: %r", exc)
+        return default_sink
+    if target.sink:
+        found = next((s for s in sinks if s.name == target.sink), None)
+        if found is not None:
+            return found
+    return default_sink
 
 
 def _is_physical_arctis(sink_name: str) -> bool:
@@ -829,7 +937,10 @@ def _route_capture_streams(pulse: pulsectl.Pulse,
 def _subscribe(pulse: pulsectl.Pulse) -> None:
     """Subscribe to sink and sink-input events; stop the loop on any event."""
     pulse.event_mask_set('sink', 'sink_input')
-    pulse.event_callback_set(lambda _e: pulse.event_listen_stop())
+    def _on_event(_e):
+        note_event("pulse-event")
+        pulse.event_listen_stop()
+    pulse.event_callback_set(_on_event)
 
 
 _PID_FILE = Path.home() / ".config" / "arctis_manager" / "video_router.pid"
@@ -849,12 +960,36 @@ def _release_singleton() -> None:
     singleton.release(_PID_FILE)
 
 
+def _start_game_preset_runner() -> None:
+    """Automatic Sonar preset per game: here, not in the tray, so it also
+    works where there is no tray — the Steam Deck's Game Mode (#325)."""
+    try:
+        from arctis_sound_manager.game_preset_runner import start_thread
+        start_thread()
+    except Exception as e:  # noqa: BLE001 — routing must not depend on it
+        log.warning("Automatic game preset unavailable: %s", e)
+
+
+def _start_output_profile_runner() -> None:
+    """A profile per output device (off unless the user turns it on)."""
+    try:
+        from arctis_sound_manager.output_profiles import start_thread
+        start_thread()
+    except Exception as e:  # noqa: BLE001 — routing must not depend on it
+        log.warning("Automatic profile per output unavailable: %s", e)
+
+
 def main():
     if not _acquire_singleton():
         sys.exit(0)
+    from arctis_sound_manager import watch
+    watch.start("router")
+    _start_game_preset_runner()
+    _start_output_profile_runner()
     try:
         _main_loop()
     finally:
+        close_headset_power_bus()
         _release_singleton()
 
 
@@ -924,11 +1059,20 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         # useful and only undoes the user's channel placement (regression:
         # a stream parked on Arctis_Media got bounced to Arctis_Game just
         # because that happened to be the system default).
-        default_is_arctis = (
-            any(k in default_sink_name for k in ARCTIS_VIRTUAL_SINKS)
-            or _is_physical_arctis(default_sink_name)
+        #
+        # With "redirect on disconnect" on, the streams go to the device the
+        # user chose for that (resolved as the daemon resolves it — see
+        # _headset_off_target), not to whatever the default happens to be:
+        # after a restart the default can be a sink nobody chose (a S/PDIF
+        # jack with nothing plugged in), and following it silenced a browser
+        # the user expected on the TV.
+        dest = _headset_off_target(sinks, default_sink)
+        dest_name = dest.name if dest is not None else ""
+        dest_is_arctis = (
+            any(k in dest_name for k in ARCTIS_VIRTUAL_SINKS)
+            or _is_physical_arctis(dest_name)
         )
-        if default_sink and not default_is_arctis:
+        if dest is not None and not dest_is_arctis:
             idx_to_name = {s.index: s.name for s in sinks}
             name_to_idx = {s.name: s.index for s in sinks}
             for si in pulse.sink_input_list():
@@ -942,9 +1086,9 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                 on_arctis = any(
                     k in idx_to_name.get(si.sink, "") for k in ARCTIS_VIRTUAL_SINKS
                 )
-                if on_arctis and si.sink != default_sink.index:
-                    log.info("Headset off: déplacement '%s' -> %s", app, default_sink_name)
-                    pulse.sink_input_move(si.index, default_sink.index)
+                if on_arctis and si.sink != dest.index:
+                    log.info("Headset off: déplacement '%s' -> %s", app, dest_name)
+                    pulse.sink_input_move(si.index, dest.index)
         _pa_placed.clear()
         _native_placed.clear()
         _native_targeted.clear()
@@ -964,6 +1108,9 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         )
         save_overrides(overrides)
     sink_inputs = pulse.sink_input_list()
+    seen_last_tick = set(_pa_seen_streams)
+    _pa_seen_streams.clear()
+    _pa_seen_streams.update(si.index for si in sink_inputs)
     pt_enabled = load_output_passthrough()
     pt_device = passthrough_sink_name(sinks) if pt_enabled else None
     sink_map = {s.name: s.index for s in sinks}
@@ -985,22 +1132,24 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         return not (sink_name in ARCTIS_VIRTUAL_SINKS
                     or _is_physical_arctis(sink_name))
 
-    if (headset_power == HeadsetPower.OFF and default_sink
-            and _reachable(default_sink_name)):
+    dest = (_headset_off_target(sinks, default_sink)
+            if headset_power == HeadsetPower.OFF else None)
+    if dest is not None and _reachable(dest.name):
         # Some channels are alive and some are not. Clear out only the dead
         # ones, and leave everything on a live channel exactly where it is.
-        # Nothing to clear them onto when the default sink is itself the
-        # silent headset, which is the state this machine is usually in.
+        # Nothing to clear them onto when the destination (the redirect
+        # device, else the default sink) is itself the silent headset, which
+        # is the state this machine is usually in.
         for si in sink_inputs:
             current = sink_idx_to_name.get(si.sink, "")
             if not si.proplist.get("application.name") or not current:
                 continue
             if current in live_sinks or _reachable(current):
                 continue
-            if si.sink != default_sink.index:
+            if si.sink != dest.index:
                 log.info("Headset off: '%s' -> %s (its channel leads nowhere)",
-                         si.proplist.get("application.name"), default_sink_name)
-                pulse.sink_input_move(si.index, default_sink.index)
+                         si.proplist.get("application.name"), dest.name)
+                pulse.sink_input_move(si.index, dest.index)
 
     # ── PulseAudio streams ────────────────────────────────────────────────
     pa_now = time.monotonic()
@@ -1040,8 +1189,11 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         if seen_on in _CHANNEL_SINKS.values():
             _last_channel[key] = seen_on
 
-        # Detect manual move: app was placed by router but is now elsewhere
-        if key in _pa_placed and si.sink != _pa_placed[key]:
+        # Detect manual move: app was placed by router but is now elsewhere.
+        # Only a stream that already existed can have been moved: a new one
+        # (game reopening its audio) just gets the app's saved channel (#458).
+        if (key in _pa_placed and si.sink != _pa_placed[key]
+                and si.index in seen_last_tick):
             current_name = _sink_name(sinks, si.sink)
             if current_name:
                 # Never save an internal filter-chain node as an override
@@ -1171,6 +1323,8 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         return
     _last_native_check = now
     native_streams = get_native_streams()
+    # The full pw-dump behind that list is garbage now; give its pages back.
+    release_freed_heap()
     # Forget streams that are gone, so a recycled node id starts clean.
     live_ids = {s["id"] for s in native_streams}
     for gone in [i for i in _native_targeted if i not in live_ids]:
@@ -1343,6 +1497,7 @@ def _main_loop():
             _subscribe(pulse)
             _last_native_check = 0.0
             _pa_placed.clear()
+            _pa_seen_streams.clear()
             _native_placed.clear()
             _native_targeted.clear()
             _move_times.clear()

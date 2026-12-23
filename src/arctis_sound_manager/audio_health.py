@@ -22,6 +22,8 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Callable
 
+from arctis_sound_manager.watch.counters import note_asm_action
+
 logger = logging.getLogger(__name__)
 
 STALL_THRESHOLD = 3          # consecutive failed pw-dump ticks => stalled
@@ -134,6 +136,7 @@ class AudioHealth:
     # -- actions --------------------------------------------------------
     def run_step(self, what: str, auto: bool = True) -> bool:
         """Execute one repair step (blocking; call off the event loop)."""
+        note_asm_action(f"repair:{what}")
         with self._lock:
             self._busy = True
         ok = False

@@ -61,13 +61,84 @@ def _default_of(config):
     return getattr(config, 'default_value', None)
 
 
+def same_model_unit(preferred_id: str, connected_ids) -> str | None:
+    """The connected unit a port-bound preferred_device still means, or None.
+
+    A preferred id is ``vendor:product@bus-ports``: moving the unit to another
+    USB port (or a hub) changes the suffix and the preference matched nothing,
+    although the very same headset was plugged in. With exactly one unit of
+    that model connected, it is the one; with two, the port is what tells them
+    apart and nothing is guessed.
+    """
+    if not isinstance(preferred_id, str) or not preferred_id:
+        return None
+    model = preferred_id.split('@', 1)[0]
+    same = {i for i in connected_ids if isinstance(i, str) and i.split('@', 1)[0] == model}
+    return next(iter(same)) if len(same) == 1 else None
+
+
+def preferred_device_finding(general_settings, connected_device_ids) -> Finding | None:
+    """The finding for a preferred headset that is not plugged in right now."""
+    preferred = getattr(general_settings, 'preferred_device', None)
+    if not (isinstance(preferred, str) and preferred) or preferred in connected_device_ids \
+            or same_model_unit(preferred, connected_device_ids) is not None:
+        return None
+    return Finding(
+        'preferred_device', 'not connected', 'kept',
+        f"preferred_device={preferred!r} is not among the connected devices "
+        f"{sorted(connected_device_ids)!r}; kept in case it is plugged in later")
+
+
+def live_findings(general_settings, connected_device_ids, sink_ids) -> list[Finding]:
+    """The findings that describe the system as it is now rather than a fix
+    already made: an absent preferred headset, an absent disconnect device.
+    They stop being true on their own (a device plugged in, a TV switched on),
+    so the caller re-evaluates them instead of showing the start-up answer for
+    the whole session. Always the "kept" findings of check()."""
+    found = [preferred_device_finding(general_settings, connected_device_ids),
+             disconnect_device_finding(general_settings, sink_ids)]
+    return [f for f in found if f is not None]
+
+
+def disconnect_device_finding(general_settings, sink_ids) -> Finding | None:
+    """The finding for a disconnect device that matches no output right now.
+
+    Reported so the user can see why the headset-off sound went elsewhere, but
+    kept: the device may just be unplugged or the TV switched off. Transient by
+    nature: at boot an HDMI output often appears a few seconds after the
+    daemon starts, so the caller re-evaluates it rather than showing the
+    start-up answer for the whole session.
+    """
+    device = getattr(general_settings, 'redirect_audio_on_disconnect_device', None)
+    if not (isinstance(device, str) and device
+            and getattr(general_settings, 'redirect_audio_on_disconnect', False) is True):
+        return None
+    from arctis_sound_manager.pw_utils import resolve_device_name
+    remembered = getattr(general_settings, 'redirect_audio_on_disconnect_node', None)
+    remembered_for = getattr(general_settings, 'redirect_audio_on_disconnect_node_for', None)
+    found = resolve_device_name(device, sink_ids)
+    if not found and isinstance(remembered, str) and remembered and remembered_for == device:
+        found = resolve_device_name(remembered, sink_ids)
+    if found:
+        return None
+    return Finding(
+        'redirect_audio_on_disconnect_device', 'matches no output', 'kept',
+        f"redirect_audio_on_disconnect_device={device!r} matches no output right "
+        "now; kept (it may be unplugged or switched off). Until it is back, the "
+        "headset-off sound goes to the Output channel's device or the best other "
+        "output — pick the device again in Settings if it was renamed")
+
+
 def check(general_settings, *, headset_names: set[str], connected_device_ids: set[str],
-          available_sinks: set[str]) -> list[Finding]:
+          available_sinks: set[str],
+          sink_ids: list[tuple[str, str]] | None = None) -> list[Finding]:
     """Return the inconsistencies found in *general_settings* (no mutation).
 
     *available_sinks* is accepted for the caller's convenience and future
-    rules; no current rule needs it, because a sink that is merely absent
-    right now (headset off) is a legitimate value to keep.
+    rules. *sink_ids* — ``(node.name, node.nick)`` of the sinks in the graph —
+    lets the disconnect device be checked: one that matches nothing is only
+    reported, never cleared, because an unplugged device is a legitimate value
+    to keep.
     """
     from arctis_sound_manager.settings import GeneralSettings
     findings: list[Finding] = []
@@ -82,13 +153,18 @@ def check(general_settings, *, headset_names: set[str], connected_device_ids: se
                 "redirecting away from the headset to the headset does nothing — cleared",
                 new_value=''))
 
+    # (a2) a disconnect device that matches no output right now (see
+    # disconnect_device_finding).
+    if (sink_ids is not None
+            and not any(f.key == 'redirect_audio_on_disconnect_device' for f in findings)):
+        missing = disconnect_device_finding(general_settings, sink_ids)
+        if missing is not None:
+            findings.append(missing)
+
     # (b) preferred headset not connected: legitimate (may be plugged later)
-    preferred = getattr(general_settings, 'preferred_device', None)
-    if isinstance(preferred, str) and preferred and preferred not in connected_device_ids:
-        findings.append(Finding(
-            'preferred_device', 'not connected', 'kept',
-            f"preferred_device={preferred!r} is not among the connected devices "
-            f"{sorted(connected_device_ids)!r}; kept in case it is plugged in later"))
+    missing = preferred_device_finding(general_settings, connected_device_ids)
+    if missing is not None:
+        findings.append(missing)
 
     # (c) numbers outside the range their declaration allows
     idle = getattr(general_settings, 'headset_idle_off_minutes', 0)

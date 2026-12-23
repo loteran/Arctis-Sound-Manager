@@ -34,7 +34,7 @@ from arctis_sound_manager.init_system import detect_init
 
 logger = logging.getLogger(__name__)
 
-Init = Literal["systemd", "dinit", "unknown"]
+Init = Literal["systemd", "dinit", "openrc", "unknown"]
 
 # Logical name -> real service name per init system.
 # A value of ``None`` means "this init system has no such service" (e.g. the
@@ -87,6 +87,17 @@ def manager_available() -> bool:
     return False
 
 
+def can_manage() -> bool:
+    """True when ASM can actually issue start/stop/restart on this system.
+
+    False on an unknown init and on OpenRC (#320: no service definitions are
+    shipped). A supported init whose binary is missing is caught by the
+    start/restart return values instead. Health logic must not read "could not start filter-chain" as
+    "filter-chain crashed" when this is False.
+    """
+    return detect_init() in ("systemd", "dinit")
+
+
 # Absolute-path cache so subprocess can take the posix_spawn (vfork) path
 # instead of fork()+exec. The daemon (core.py) restarts the PipeWire stack
 # through this module while libusb device I/O runs in a sibling thread; a
@@ -104,7 +115,17 @@ def _abs_exe(name: str) -> str:
     return _ABS_EXE_CACHE[name]
 
 
+def _invalidate_graph_snapshot() -> None:
+    """Starting/stopping/restarting a service changes the PipeWire graph."""
+    try:
+        from arctis_sound_manager.pw_utils import invalidate_pw_snapshot
+        invalidate_pw_snapshot()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _run(cmd: list[str], timeout: float | None, capture: bool) -> bool:
+    _invalidate_graph_snapshot()
     try:
         kwargs: dict = {"close_fds": False}
         if capture:
@@ -168,15 +189,22 @@ def run_raw(cmd: list[str], timeout: float | None = 10.0) -> subprocess.Complete
         return None
 
 
-def _action(verb: str, services: tuple[str, ...], timeout: float | None, capture: bool) -> bool:
+def _action(verb: str, services: tuple[str, ...], timeout: float | None, capture: bool,
+            no_block: bool = False) -> bool:
     """Run ``verb`` (start/stop/restart) on one or more logical services.
 
     systemd accepts multiple units in a single ``systemctl --user`` call; dinit
     takes one service per ``dinitctl`` invocation, so we loop. Returns True only
     if every underlying command succeeded.
+
+    *no_block* queues the job and returns at once (``--no-block`` /
+    ``--no-wait``): True then means the request was accepted, not that the
+    services have reached their new state.
     """
+    from arctis_sound_manager.watch.counters import note_asm_action
+    note_asm_action(f"service:{verb}")
     init = detect_init()
-    if init == "unknown" or not manager_available():
+    if init in ("unknown", "openrc") or not manager_available():
         logger.warning("service_control: no usable init manager — skipping %s %s",
                        verb, " ".join(services))
         return False
@@ -186,12 +214,14 @@ def _action(verb: str, services: tuple[str, ...], timeout: float | None, capture
         return True  # nothing applicable on this init (e.g. arctis-gui on dinit)
 
     if init == "systemd":
-        return _run(["systemctl", "--user", verb, *real], timeout, capture)
+        flags = ["--no-block"] if no_block else []
+        return _run(["systemctl", "--user", verb, *flags, *real], timeout, capture)
 
     # dinit: one service per call
+    flags = ["--no-wait"] if no_block else []
     ok = True
     for svc in real:
-        ok = _run(["dinitctl", verb, svc], timeout, capture) and ok
+        ok = _run(["dinitctl", verb, *flags, svc], timeout, capture) and ok
     return ok
 
 
@@ -339,15 +369,17 @@ def start(*services: str, timeout: float | None = None, capture: bool = False) -
     return _action("start", services, timeout, capture)
 
 
-def stop(*services: str, timeout: float | None = None, capture: bool = False) -> bool:
-    """Stop services."""
-    return _action("stop", services, timeout, capture)
+def stop(*services: str, timeout: float | None = None, capture: bool = False,
+         no_block: bool = False) -> bool:
+    """Stop services. *no_block*: queue the stop and return without waiting
+    for it (see :func:`_action`)."""
+    return _action("stop", services, timeout, capture, no_block)
 
 
 def enable(service: str, now: bool = False) -> bool:
     """Enable a service at boot/login. ``now=True`` also starts it (systemd)."""
     init = detect_init()
-    if init == "unknown" or not manager_available():
+    if init in ("unknown", "openrc") or not manager_available():
         logger.warning("service_control: no usable init manager — skipping enable %s", service)
         return False
     real = _resolve(service, init)
@@ -366,7 +398,7 @@ def enable(service: str, now: bool = False) -> bool:
 def disable(service: str) -> bool:
     """Disable a service so it no longer starts at boot/login."""
     init = detect_init()
-    if init == "unknown" or not manager_available():
+    if init in ("unknown", "openrc") or not manager_available():
         return False
     real = _resolve(service, init)
     if not real:
@@ -460,7 +492,7 @@ def restart_detached(*services: str, delay: float = 1.0) -> None:
     the restart kills the GUI's own audio clients mid-call). Fire-and-forget.
     """
     init = detect_init()
-    if init == "unknown" or not manager_available():
+    if init in ("unknown", "openrc") or not manager_available():
         logger.warning("service_control: no usable init manager — skipping detached restart")
         return
     real = [r for r in (_resolve(s, init) for s in services) if r]
@@ -471,6 +503,7 @@ def restart_detached(*services: str, delay: float = 1.0) -> None:
     else:
         chain = " && ".join(f"dinitctl restart {svc}" for svc in real)
         inner = f"sleep {delay} && {chain}"
+    _invalidate_graph_snapshot()
     try:
         subprocess.Popen(["sh", "-c", inner],
                          start_new_session=True,

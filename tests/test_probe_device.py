@@ -87,7 +87,11 @@ def test_every_profile_field_points_inside_a_64_byte_frame_or_its_feature_size()
 
 def test_nova5_probe_decodes_bands_and_settings_at_their_wire_offsets():
     """A real Nova 5 reply (#331): bands are 6 bytes on the wire, not the
-    spec's 11-byte engine form, so mic volume sits at 61, not 111."""
+    spec's 11-byte engine form, so mic volume sits at 61, not 111.
+
+    Its gain bytes are 0x00, which in this family's encoding (offset_binary,
+    20 + 2 x dB) is -10 dB on every band. Decoded as signed tenths it showed
+    as +0.0 dB."""
     from ruamel.yaml import YAML
 
     from arctis_sound_manager.cli_tools import probe_field_values
@@ -95,14 +99,42 @@ def test_nova5_probe_decodes_bands_and_settings_at_their_wire_offsets():
     profile = YAML(typ="safe").load(DEVICES / "nova_5.yaml")
     query = next(q for q in profile["device"]["probe_queries"]
                  if q["name"] == "audio_settings")
-    entry = {"sent": "20", "fields": query["fields"], "frames": [
+    entry = {"sent": "20", "fields": query["fields"],
+             "gain_encoding": _config("nova_5.yaml").hardware_eq_options["gain_encoding"],
+             "frames": [
         "20 1f 00 01 00 82 05 3e 00 01 00 82 05 7d 00 01 00 82 05 fa 00 01 00 82 05"
         " f4 01 01 00 82 05 e8 03 01 00 82 05 d0 07 01 00 82 05 a0 0f 01 00 82 05"
         " 40 1f 01 00 82 05 80 3e 01 00 82 05 0f 00 00"]}
     values = probe_field_values(entry)
-    assert values["eq_band_1"] == "31 Hz, type 1, +0.0 dB, Q 1.41"
-    assert values["eq_band_10"] == "16000 Hz, type 1, +0.0 dB, Q 1.41"
+    assert values["eq_band_1"] == "31 Hz, type 1, -10.0 dB, Q 1.41"
+    assert values["eq_band_10"] == "16000 Hz, type 1, -10.0 dB, Q 1.41"
     assert (values["mic_volume"], values["sidetone"], values["volume_limiter"]) == (15, 0, 0)
+
+
+def test_nova5_probe_reads_gain_as_twenty_plus_twice_the_decibels():
+    """A Nova 5 band's gain byte is 20 + 2 x dB, 0-40 for -10..+10 dB, in the
+    0x20 reply as when written (0x33): 0x14 is 0 dB, 0x1a +3 dB."""
+    from arctis_sound_manager.cli_tools import probe_field_values
+
+    entry = {"sent": "20", "gain_encoding": "offset_binary",
+             "fields": {"eq_band_1": [1, 6], "eq_band_2": [7, 6]},
+             "frames": ["20 1f 00 01 14 82 05 3e 00 01 1a 82 05"]}
+    assert probe_field_values(entry) == {
+        "eq_band_1": "31 Hz, type 1, +0.0 dB, Q 1.41",
+        "eq_band_2": "62 Hz, type 1, +3.0 dB, Q 1.41"}
+
+
+@pytest.mark.parametrize("profile, encoding", [("nova_5.yaml", "offset_binary"),
+                                               ("nova_pro_omni.yaml", None)])
+def test_probe_tells_the_decoder_the_familys_gain_encoding(profile, encoding):
+    engine = _engine(_config(profile))
+    engine.send_command.return_value = True
+    engine.get_feature_report.return_value = None
+
+    result = asyncio.run(CoreEngine.probe_device(engine, window=0))
+
+    assert result["replies"]
+    assert {r.get("gain_encoding") for r in result["replies"]} == {encoding}
 
 
 def test_probe_pauses_the_status_poll_and_drops_its_pending_replies():

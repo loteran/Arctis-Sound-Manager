@@ -5,6 +5,98 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.23] - 21 December 2026
+
+### Fixed
+- **The Steam Deck panel no longer opens empty after a reboot.** On SteamOS, ASM runs in a distrobox container that is stopped after every reboot. The panel's first three requests each started it at once, and distrobox's container start cannot be run in parallel (distrobox issue 2271): the requests failed or waited 20 s for nothing. Requests now go one at a time until the container is up. Diagnosed by @Canni22 (#467).
+- **A headset that reconnects cuts the sound once, not twice.** The periodic device scan could start during the one-second wait before a reconnected headset is initialised, then redo the whole setup right after the first one finished. Seen in a user's bug report (#479).
+
+### Changed
+- **Source packages use the pax tar format PyPI is moving to.** The build backend is now uv_build 0.14; the installed files are unchanged.
+
+## [1.7.22] - 19 December 2026
+
+### Added
+- **The SteamOS installer adds the Game Mode plugin.** With Decky Loader installed, installing or updating ASM also installs the Decky plugin, at the same version as ASM. Without Decky, it says how to get it. Uninstalling ASM removes it.
+
+### Fixed
+- **Logging out or shutting down no longer hangs for about 15 seconds.** On SIGTERM the tray waited for the daemon to stop, while systemd held the daemon's stop back until the tray was gone, so the tray sat there until it was killed 10 s later. It now queues the stop and exits at once. The daemon's shutdown also stops retrying the redirect to an output the session has already removed. Reported and diagnosed by @TwinCypher (#478).
+- **The interface no longer opens a new D-Bus connection for every status poll.** The status, settings, health and tray pollers each keep one connection, instead of some thirty a minute at rest. Found by the behaviour oracle and confirmed in a user's bug report (#479).
+- **The behaviour check says who opened a connection.** Bug reports name the pulse client or the function behind connections that pile up, not just a total.
+
+### Changed
+- **The Steam Deck plugin is easier to find.** The README and the documentation site now point to it from the top, with how to use it in Big Picture mode on a desktop. Steam Deck owners who can test it are welcome on #467.
+
+## [1.7.21] - 18 December 2026
+
+### Added
+- **The Decky plugin logs why an action failed.** When `asm-cli` fails, its error goes to Decky's plugin log, once per distinct error, so an empty or broken panel leaves something to report. Suggested by @Canni22 (#467).
+- **3 new Sonar presets from SteelSeries GG 126.0.0.**
+
+### Fixed
+- **The Fedora Silverblue / Kinoite installer works again.** Its container was pinned to Fedora 41, which ASM's COPR no longer builds for, so every install stopped at enabling the repository. The container now uses the host's own Fedora release, or the newest one the COPR builds for. The distrobox uninstaller also clears the first-run flag, so moving to a native package turns the services back on at the next login. Diagnosed by @Boosh1 (#476).
+- **No more filter-chain restart at every start when the Output device is off.** With a TV or monitor switched off at boot, ASM took the surround Output config for a wrong channel count, rewrote the same file and restarted the audio chain each time.
+- **The behaviour check no longer reports ASM's reaction to a TV or display turning on as activity at rest.** A hardware output appearing or disappearing is now recorded as an outside event.
+
+## [1.7.20] - 16 December 2026
+
+### Added
+- **Arctis Nova 5: choose the audio source**, the 2.4 GHz dongle alone or Bluetooth too, and see which one the headset's QuickSwitch button picked. On the dongle, Bluetooth media stops; on Bluetooth, it plays alongside the dongle and the dongle's microphone goes silent. During a Bluetooth call the microphone always goes to Bluetooth. ASM never switches the source back on its own. Contributed by @BrBrRoman (#465, #472).
+- **Behaviour check (off by default).** `asm-cli watch on` makes ASM count what it starts and opens while you use it, and flag anything unusual: a program launched in a loop, connections that pile up, a log that floods. `asm-cli watch status` and bug reports show the result.
+- **Ubuntu releases the PPA no longer serves are detected.** When your Ubuntu version has reached end of life and the PPA stopped publishing for it, the update check says so and offers to upgrade Ubuntu or install the `.deb` from the release page, instead of silently staying on an old ASM.
+- **On Linux 7.3+, ASM shares the kernel driver's status polls** on the Arctis 1 Xbox, Arctis 7 (2018/2019) and Arctis 9 instead of sending the same request alongside it.
+
+### Changed
+- **ASM is quieter at rest.** It keeps one live copy of the PipeWire graph instead of running `pw-dump` dozens of times a minute, only asks systemd about the audio services when the graph shows a problem, keeps its D-Bus and PulseAudio connections open instead of opening a new one every few seconds, and only reads PipeWire's xrun counters while something plays. At rest it no longer starts any short-lived process (#469).
+- **OpenRC is recognised.** ASM still cannot start or stop services there, but it no longer mistakes that for a crash (#320).
+
+### Fixed
+- **Media (or another channel) silent after upgrading from a version older than 1.2.24.** An equalizer config written by those versions was kept forever when no saved curve existed, and it loads with no output in current PipeWire. ASM now rebuilds it in the current format from the curve it contains (a backup is kept), or as a flat EQ if the curve cannot be read.
+- **The output pickers no longer open and close a PulseAudio connection every 5 seconds**, which flooded Discord and other clients with events. Diagnosed by @Boosh1 (#469).
+- **Under OpenRC, ASM no longer turns the micro EQ off for nothing.** It could not start filter-chain, took that for a crash loop and entered safe mode (#320).
+- **No-headset mode applies a new output or input device at once**, instead of after a daemon restart.
+- **Aux switched on while the headset is away now appears** when the headset comes back.
+- **No more "spatial EQ hop still unlinked" every 30 seconds** in simple EQ mode or no-headset mode.
+- **"Show findings" (behaviour check) reaches the daemon.** It always said the daemon did not answer, and bug reports sent from the window lacked the daemon's counters. Bursts (several links cut at once when the headset goes idle) and the xrun check while an app plays are no longer reported as activity at rest, and findings older than 24 hours are no longer shown.
+
+## [1.7.19] - 15 December 2026
+
+### Added
+- **Automatic ducking.** While someone speaks in the Chat channel, Game, Media and Aux are lowered by 6, 12 or 20 dB, then brought back smoothly when the voice stops. Off by default: turn it on under ChatMix on the Home page ("Lower the others when Chat speaks"). The ChatMix balance you set is kept underneath.
+- **A profile per audio output.** A profile can be tied to an output (the headset, speakers, an HDMI TV): when the sound moves to that output, ASM applies the profile by itself, a few seconds after the switch. Set it from a profile chip's right-click menu; off by default. Output routing is never changed by it, and a running game's preset is kept.
+- **The ChatMix balance without opening the window.** Hovering the tray icon now shows it next to the battery (e.g. "ChatMix: Game 100% · Chat 60%"), and the KDE Plasma widget shows it too.
+- **Each channel card shows when the channel is muted**, and one click on the indicator unmutes it. A muted channel was easy to miss and looked like a broken headset.
+- **New `asm-cli` commands:** `asm-cli preset` applies a Sonar preset to a channel, `asm-cli route` moves an application to a channel, `asm-cli repair` rebuilds the audio chain, and `asm-cli profile` lists or applies profiles. They are made for scripts, status bars and the Steam Deck.
+- **A Decky Loader plugin for Steam Deck Game Mode** (experimental, attached to the release as a zip): channel volumes and mute, Sonar presets, app routing and Repair from the Quick Access menu. It has not been tested on a Deck yet; testers are welcome (#467).
+
+### Fixed
+- **Automatic presets per game now work in Steam Deck Game Mode.** They were applied by the tray, which does not run in Game Mode. The media router now applies them, so they work with or without the window, and the tray just shows the notification (#325).
+- **Settings notes clear themselves once they no longer apply**, and a base station plugged into another USB port is followed instead of being reported as missing.
+
+## [1.7.18] - 15 December 2026
+
+### Fixed
+- **A game that reopens its audio stays on the channel you chose.** Some Wine/Proton games (Warframe and its launcher) close their audio stream and open a new one a few seconds after starting. The new stream appeared wherever WirePlumber last put it, and ASM took that for you moving the game, so it saved that channel over your choice at every launch. A newly opened stream now simply gets the app's saved channel (#458).
+
+## [1.7.17] - 14 December 2026
+
+### Changed
+- **Much less CPU and memory while nothing plays.** Turning Spatial Audio off or switching Aux off now unloads their audio chains instead of leaving them running, and an equalizer that changes nothing (every band at 0 dB, Smart Volume off) loads a plain pass-through. Switching Spatial Off/On or moving a flat EQ away from flat restarts the audio engine once, a gap of a couple of seconds; Auto never does. On a Nova Pro Wireless, PipeWire's filter-chain went from 208 to 49 MB (#460).
+- **ASM's own processes idle lighter.** The daemon reads PipeWire's state about half as often and no longer re-parses unchanged settings twice a second; the OLED screen is only redrawn when its picture changes; the media router and stream guard hand back memory after each scan; the tray stops refreshing pages nobody is looking at. Measured on the same machine: daemon 3.6 % → 0.65 % CPU and 116 → 72 MB, media router 1.3 % → 0.3 % (#460).
+- **The main window is built the first time you open it** instead of at startup when Clips is off, which saves about 120 MB until then. The first open takes a moment, with a wait cursor; later opens are instant. With Clips on, nothing changes: its shortcut and capture still work with the window closed.
+- **`asm-cli tools probe` on the Arctis Nova 5 shows the right EQ gains and more.** Gains were decoded with another family's encoding, so a 0 dB band showed +2 dB. The probe now also reads the dongle and headset firmware, the wireless mode and the microphone source. Contributed by @BrBrRoman (#463, #464).
+
+### Fixed
+- **Moving an app back to the headset from your desktop's sound settings now sticks.** If the app had once been sent to the speakers or the TV, ASM kept that old choice and sent it back there a second later, so only a blip reached the headset. Moving it onto the headset now forgets the old choice, and the app lands on its channel as usual (#444).
+- **Bug reports include the saved app routing and the media router's log**, which are what explain an app that will not stay where you put it (#444).
+
+## [1.7.16] - 9 December 2026
+
+### Fixed
+- **The headset is unmuted again after the upgrade from 1.7.14.** Stopped by the package upgrade, a 1.7.14 daemon could leave the headset output muted for good, and WirePlumber restored that mute on every start, across restarts and reboots. The first audio rebuild of this version lifts that leftover mute once, then leaves any later mute of yours alone (#452).
+- **The sound follows you when the headset turns off, even if the device you picked was renamed.** An HDMI TV's output changes name when the TV is off, and the redirect then did nothing, leaving the sound on a stale default. ASM now also tries the device it last found, then the Output channel's device, then the best other output — including after ASM or PipeWire restarts with the headset already off.
+- **Dropdowns no longer close on their own when no headset is connected.** The Events tiles were shown and hidden again every second, which closed any open list (Spatial Audio HRIR, fallback device). Found and fixed by @IgnisAstra (#453).
+
 ## [1.7.15] - 6 December 2026
 
 ### Added

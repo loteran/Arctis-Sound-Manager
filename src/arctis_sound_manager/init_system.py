@@ -12,20 +12,31 @@ _XDG_GUI_AUTOSTART = XDG_AUTOSTART_DIR / "arctis-gui-autostart.desktop"
 
 
 @functools.lru_cache(maxsize=None)
-def detect_init() -> Literal["systemd", "dinit", "unknown"]:
-    """Detect the running init system by reading /proc/1/comm."""
+def detect_init() -> Literal["systemd", "dinit", "openrc", "unknown"]:
+    """Detect the running init system by reading /proc/1/comm.
+
+    ``"openrc"`` only identifies the init (#320): ASM ships no OpenRC service
+    definitions, so it cannot start or restart services there. Callers treat
+    it like ``"unknown"`` for service control (see ``service_control.can_manage``).
+    """
+    openrc_pid1 = False
     try:
         comm = Path("/proc/1/comm").read_text().strip()
         if comm == "dinit":
             return "dinit"
         if comm == "systemd":
             return "systemd"
+        openrc_pid1 = comm == "openrc-init"
     except OSError:
-        pass
+        openrc_pid1 = False
     if shutil.which("dinitctl") and not shutil.which("systemctl"):
         return "dinit"
     if shutil.which("systemctl"):
         return "systemd"
+    # OpenRC: openrc-init as pid 1, or classic OpenRC under sysvinit/busybox
+    # ("init"), recognised by its runtime directory or its tools.
+    if openrc_pid1 or Path("/run/openrc").is_dir() or shutil.which("rc-service"):
+        return "openrc"
     return "unknown"
 
 

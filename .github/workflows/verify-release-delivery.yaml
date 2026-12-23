@@ -65,6 +65,9 @@ jobs:
           fi
           rc=${PIPESTATUS[0]}
           set -e
+          # Only a real pass may close the issue below: exit 2 is let through
+          # as a warning, but it proves nothing was delivered.
+          [ "$rc" = "0" ] && echo "delivered=true" >> "$GITHUB_OUTPUT"
 
           # Exit 2 means the check could not reach a verdict — an API timed out
           # or 5xx'd after retries — not that a channel is missing. Filing "the
@@ -106,4 +109,25 @@ jobs:
               --title "$TITLE" --body "$BODY" --label packaging || \
             gh issue create --repo "${{ github.repository }}" \
               --title "$TITLE" --body "$BODY"
+          fi
+
+      # The issue above is raised by a failing run, but nothing ever closed it:
+      # once a slow channel caught up (Launchpad's publisher sat on v1.7.16 for
+      # over a day, #456) it stayed open until someone noticed. A strict run
+      # that passes is the proof it is delivered everywhere, so it closes the
+      # issue itself. Lenient post-release runs tolerate Pending and prove
+      # nothing, so they leave it alone.
+      - name: Close the issue once every channel is delivered
+        if: success() && github.event_name != 'workflow_run' && steps.verify.outputs.delivered == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          TITLE="Release v${VERSION} did not reach every distro channel"
+          EXISTING=$(gh issue list --repo "${{ github.repository }}" \
+            --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" --repo "${{ github.repository }}" \
+              --comment "Daily audit: v${VERSION} is now delivered on every channel. Closing."
           fi

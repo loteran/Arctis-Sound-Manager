@@ -1084,6 +1084,20 @@ def _build_checks() -> list[DepCheck]:
             },
         ),
         DepCheck(
+            # Measures the Chat channel for automatic ducking (ducking.py),
+            # which is off unless the user turns it on: without it Game and
+            # Media simply never dip. Ships with pw-loopback's CLI tools.
+            name="pw-record (pipewire CLI)",
+            severity=Severity.OPTIONAL,
+            feature="automatic ducking (lower the others when Chat speaks)",
+            detect=lambda: _which("pw-record"),
+            install_commands={
+                "fedora": ["dnf", "install", "-y", "pipewire"],
+                "debian": ["apt-get", "install", "-y", "pipewire-bin"],
+                "arch":   ["pacman", "-S", "--noconfirm", "pipewire"],
+            },
+        ),
+        DepCheck(
             # Only feeds the xrun self-diagnostics (#183): without it ASM cannot
             # notice the surround chain dropping frames and stays quiet, which
             # is the same as before the feature existed. Everything else keeps

@@ -1,0 +1,56 @@
+name: Behaviour oracle
+
+# Runs the behaviour oracle's bench (oracle/, see oracle/CATALOG.md): ASM in a
+# disposable PipeWire session, judged on what it does at rest. A violation not
+# listed in oracle/known.yaml fails the run. Until this existed the bench only
+# ran when someone remembered to start it, and a GUI loop opening a D-Bus
+# connection per poll went unseen for days (#479).
+
+on:
+  push:
+    branches:
+      - develop
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: oracle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: Bench (at rest, at rest + GUI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Ubuntu 24.04 blocks unprivileged user namespaces through AppArmor;
+      # the bench needs them (oracle/preflight.sh). The runner is disposable.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Run the bench in an Arch container
+        run: |
+          mkdir -p "$RUNNER_TEMP/oracle"
+          docker run --rm --privileged \
+            -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/oracle:/out" \
+            archlinux:latest sh /repo/oracle/ci.sh /repo /out
+
+      - name: Summary
+        if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/oracle/*.log; do
+            [ -f "$f" ] || continue
+            echo "### $(basename "$f" .log)"
+            echo '```'
+            sed -n '/untracked violation/,$p' "$f" | head -80
+            echo '```'
+          done >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oracle-report
+          path: ${{ runner.temp }}/oracle

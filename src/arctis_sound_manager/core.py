@@ -32,17 +32,19 @@ from arctis_sound_manager.constants import (PULSE_AUX_NODE_NAME,
                                             STEELSERIES_VENDOR_ID)
 from arctis_sound_manager.hidraw_transport import (USB_TRANSPORT_STATE_FILE, HidrawTransport,
                                                    find_hidraw_nodes)
-from arctis_sound_manager.loopback_manager import (LoopbackManager, make_specs,
+from arctis_sound_manager.loopback_manager import (LoopbackManager, make_specs, OPTIONAL_CHANNELS,
                                                    current_pipewire_socket_signature)
 from arctis_sound_manager.channel_volumes import load_channel_volumes
 from arctis_sound_manager.pactl import ONLY_PHYSICAL, PulseAudioManager
 from arctis_sound_manager.settings import DeviceSettings, GeneralSettings
 from arctis_sound_manager.usb_devices_monitor import USBDevicesMonitor
+from arctis_sound_manager.watch.counters import note_event
 from arctis_sound_manager.charging_case import ChargingCaseMonitor
 from arctis_sound_manager.usb_reenumerate import (reset_via_usbfs,
                                                   sysfs_device_dir, usbfs_holders,
                                                   refresh_libusb_context, sysfs_has_device)
 from arctis_sound_manager.utils import ObservableDict
+from arctis_sound_manager import kernel_status_poll
 from arctis_sound_manager.oled_manager import OledManager
 from arctis_sound_manager.audio_actions import AudioActionTimeout, get_queue
 
@@ -448,6 +450,10 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         # Contradictions found by settings_sanity at device setup (#444);
         # read by the bug reporter.
         self._settings_findings: list[str] = []
+        # Findings about the system as it is now (a device absent), kept apart:
+        # the health tick re-checks them and drops each one once it is no
+        # longer true (settings_sanity.live_findings).
+        self._settings_live_findings: list[str] = []
         self._settings_sanity_key: str | None = None
 
         self.logger = logging.getLogger('CoreEngine')
@@ -488,6 +494,10 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         # `reply_to`), oldest first: the device answers in order, so the next
         # frame read answers the head of this queue (#305).
         self._untagged_requests_pending: deque[int] = deque()
+        # When the last reply to status.request was read — ASM's own or one
+        # the kernel driver asked for (kernel_status_poll).
+        self._last_status_reply_monotonic = float('-inf')
+        self._kernel_poll_shared: bool | None = None
         # True while `asm-cli tools probe` runs: its window keeps every frame,
         # so a status poll landing inside it was recorded as the probe's reply
         # (#363: rf_status filed under read_onboard_profile_0).
@@ -538,6 +548,13 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         # Pending "redirect on disconnect" after the headset reported offline;
         # see on_device_status_changed (#349).
         self._offline_redirect_timer: threading.Timer | None = None
+        # The first offline redirect of this run is unconditional: with the
+        # headset already off at start, the default is wherever WirePlumber
+        # or a previous quit left it. Cleared by the first one, or as soon as
+        # the headset is seen on; re-armed when PipeWire restarts under us.
+        self._offline_redirect_at_start = True
+        # Last disconnect device warned about as matching no output.
+        self._unresolved_disconnect_device: str | None = None
 
         # Guards for the resume-time USB reset escalation (#238). Reset by
         # prepare_for_sleep() so at most one attempt happens per suspend cycle;
@@ -793,6 +810,39 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         except Exception as exc:
             self.logger.error("recreate_loopbacks_game_media: unexpected error: %r", exc)
 
+    def ensure_optional_loopbacks(self) -> list[str]:
+        """Start the opt-in loopbacks (Aux) that are switched on but not running.
+
+        The Aux sink used to exist only if ``setup_loopbacks()`` ran after the
+        setting was on. Turning it on while the headset was away (or any path
+        that left a device registered without a rebuild) therefore left the
+        setting on and no ``Arctis_Aux`` sink, until the next full device
+        configure. Idempotent and cheap: a dict lookup when nothing is missing.
+        Returns the channels it started.
+        """
+        if not device_state.is_device_set():
+            return []
+        if not bool(getattr(getattr(self, 'general_settings', None), 'aux_enabled', False)):
+            return []
+        known = self.loopback_manager.specs()
+        specs = make_specs(
+            sonar=self._read_eq_mode_is_sonar(),
+            physical_game=device_state.get_physical_out_game(),
+            physical_chat=device_state.get_physical_out_chat(),
+            device_name=device_state.get_channel_label(),
+            aux=True,
+        )
+        missing = [s for s in specs
+                   if s.channel in OPTIONAL_CHANNELS and s.channel not in known]
+        for spec in missing:
+            self.logger.info("ensure_optional_loopbacks: %s is enabled but missing — "
+                             "creating it", spec.capture_name)
+            self.loopback_manager.start(spec)
+        if missing:
+            self._link_loopbacks(missing)
+            self._queue_volume_restore(s.channel for s in missing)
+        return [s.channel for s in missing]
+
     def recreate_loopback_single(self, channel: str) -> None:
         """Recreate the loopback for a single channel, leaving all others intact.
 
@@ -872,6 +922,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
     def stop(self):
         self.logger.info("Stopping CoreEngine...")
         self._stopping = True
+        # One look for the redirect target on the way out, no retries (#478).
+        self.pa_audio_manager.shutting_down = True
         self.usb_devices_monitor.stop()
         self.charging_case.stop()
         self._hush_outputs_for_shutdown()
@@ -1053,6 +1105,11 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 answers = None
                 if self.device_config.status.untagged_requests and self._untagged_requests_pending:
                     answers = self._untagged_requests_pending.popleft()
+                elif (self.device_config.status.request in self.device_config.status.untagged_requests
+                      and interface_id == self.kernel_status_interface()):
+                    # Nothing asked from here: the kernel driver did (Arctis 9).
+                    answers = self.device_config.status.request
+                main_request = self.device_config.status.request
 
                 for mapping in self.device_config.status.response_mapping:
                     if mapping.reply_to is not None and mapping.reply_to != answers:
@@ -1063,6 +1120,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                     read_hex_str = ''.join(f'{byte:02x}' for byte in read_input)
 
                     if read_hex_str.startswith(starts_with):
+                        if mapping.reply_to == main_request or mapping.starts_with == main_request:
+                            self._last_status_reply_monotonic = time.monotonic()
                         device_status = mapping.get_status_values(read_input)
                         if self.device_status is None:
                             self.device_status = self.new_device_status()
@@ -1294,14 +1353,21 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         a USB wake event. Called from loop() via run_in_executor. (issue #76)
         """
         try:
-            if not self._device_ready:
-                self.configure_virtual_sinks()
+            # A detection already running (udev saw the device, or one is
+            # waiting out init_sleep_length_ms with _device_ready still False)
+            # is doing this work. Queuing behind its lock re-ran the whole
+            # detection right after it finished: the stale-handle release,
+            # loopbacks and init twice, a second audio cut on every replug
+            # (#479).
+            if not self._device_ready and not self._detect_lock.locked():
+                self.configure_virtual_sinks(only_if_not_ready=True)
         except Exception as e:
             self.logger.warning("Periodic device re-scan failed: %r", e)
         finally:
             self._rescan_in_flight = False
 
     def on_device_connected(self, vendor_id: int, product_id: int, product_name: str = '') -> None:
+        note_event('device-connected')
         for device_config in self.device_configurations:
             # An audio-only PID (the Pro Wireless base's ALSA card, #365) is
             # not selected by the scan, but its arrival is still a reason to
@@ -1361,6 +1427,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         )
     
     def on_device_disconnected(self, vendor_id: int, product_id: int, product_name: str = '') -> None:
+        note_event('device-disconnected')
         # vendor_id and product_id are not available. Check if the current device is still plugged in.
 
         if self.usb_device is None or self.device_config is None:
@@ -1582,22 +1649,32 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             import pulsectl
             from arctis_sound_manager.pw_utils import migrate_unstable_sink_ids
             with pulsectl.Pulse('asm-sink-id-migration') as pulse:
-                changes = migrate_unstable_sink_ids(values, pulse.sink_list())
-            if not changes:
-                return
-            on_disk = GeneralSettings.read_from_file()
-            for key, node_name in changes.items():
-                self.logger.info("Saved output %s=%r pinned to %s (shared nick)",
-                                 key, values[key], node_name)
-                setattr(settings, key, node_name)
-                setattr(on_disk, key, node_name)
-            on_disk.write_to_file()
+                sinks = pulse.sink_list()
+            changes = migrate_unstable_sink_ids(values, sinks)
+            if changes:
+                on_disk = GeneralSettings.read_from_file()
+                for key, node_name in changes.items():
+                    self.logger.info("Saved output %s=%r pinned to %s (shared nick)",
+                                     key, values[key], node_name)
+                    setattr(settings, key, node_name)
+                    setattr(on_disk, key, node_name)
+                on_disk.write_to_file()
+            # While its sink is here, note the node.name the disconnect device
+            # resolves to: its nick may not match it tomorrow (an HDMI nick
+            # follows the TV being on when the node was created).
+            self.remember_disconnect_node(sinks)
         except Exception as exc:  # noqa: BLE001 — the old value still resolves as before
             self.logger.debug("output id migration skipped: %r", exc)
 
-    def configure_virtual_sinks(self) -> None:
+    def configure_virtual_sinks(self, only_if_not_ready: bool = False) -> None:
         self._migrate_unstable_output_ids()
         self._detect_lock.acquire()
+        if only_if_not_ready and self._device_ready:
+            # A retry that lost the race to a detection which acquired the
+            # device while this one waited for the lock: nothing left to do,
+            # and going on would release the handle it just claimed (#479).
+            self._detect_lock.release()
+            return
         self._device_configured_event.clear()
         deferred = False
         try:
@@ -2175,6 +2252,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         if self.device_config and self.device_config.online_status and key == self.device_config.online_status.status_variable:
             if self.is_device_online():
                 self._cancel_offline_redirect()
+                self._offline_redirect_at_start = False
                 # Relink the last hop first if the idle cut had released it
                 # (#445): redirecting the default and moving streams onto
                 # channels whose output was cut is what hung PipeWire.
@@ -2871,12 +2949,23 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         the ordinary first-match scan in that case rather than leaving the
         daemon without a headset.
         """
+        found: dict[str, tuple] = {}
         for device_config in self.device_configurations:
             if getattr(device_config, 'generic', False):
                 continue
             for dev in self._find_all_hid_devices(device_config.vendor_id, device_config.product_ids):
-                if _device_identity(dev) == preferred_id:
+                ident = _device_identity(dev)
+                if ident == preferred_id:
                     return device_config, dev
+                found.setdefault(ident, (device_config, dev))
+        # Same headset on another USB port: the id's port suffix changed, the
+        # unit did not. Only when that model is plugged in once.
+        from arctis_sound_manager.settings_sanity import same_model_unit
+        moved = same_model_unit(preferred_id, found)
+        if moved is not None:
+            self.logger.info("Preferred device %r found on another USB port (%s)",
+                             preferred_id, moved)
+            return found[moved]
         return None, None
 
     def _run_settings_sanity(self, device_config, *sink_names) -> None:
@@ -2918,14 +3007,37 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 headset_names=headset_names,
                 connected_device_ids=connected_ids,
                 available_sinks=available_sinks,
+                sink_ids=[(getattr(s, 'name', '') or '',
+                           (getattr(s, 'proplist', None) or {}).get('node.nick', '') or '')
+                          for s in sinks if isinstance(getattr(s, 'name', None), str)],
             )
             if settings_sanity.apply(self.general_settings, findings):
                 self.general_settings.write_to_file()
-            self._settings_findings = [f.message for f in findings]
+            self._settings_findings = [f.message for f in findings if f.action != 'kept']
+            self._settings_findings_seen_at = None
+            self._settings_live_findings = [f.message for f in findings if f.action == 'kept']
             for f in findings:
                 self.logger.warning("settings sanity: %s", f.message)
         except Exception as exc:
             self.logger.warning("settings sanity check failed: %r", exc)
+
+    def _settings_live_inputs(self) -> tuple[set[str], list[tuple[str, str]]]:
+        """What settings_sanity.live_findings needs: the connected Arctis ids
+        and the ``(node.name, node.nick)`` of the sinks, read now."""
+        from arctis_sound_manager.pw_utils import sink_candidates
+        connected_ids: set[str] = set()
+        for cfg in self.device_configurations:
+            if getattr(cfg, 'generic', False):
+                continue
+            for dev in self._find_all_hid_devices(cfg.vendor_id, cfg.product_ids):
+                connected_ids.add(_device_identity(dev))
+        try:
+            sinks = self.pa_audio_manager.sink_list_wrapper()
+        except Exception as exc:
+            self.logger.debug("settings sanity: could not list sinks: %r", exc)
+            sinks = []
+        return connected_ids, sink_candidates(
+            [s for s in sinks if isinstance(getattr(s, 'name', None), str)])
 
     def list_connected_devices(self) -> list[dict[str, str]]:
         """Every Arctis unit plugged in right now, for the preferred_device picker.
@@ -3397,15 +3509,42 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
 
         return None, None
 
-    def request_device_status(self):
+    def kernel_status_interface(self) -> int | None:
+        """The interface hid-steelseries-arctis polls this headset's status
+        on, when ASM can read those replies: hidraw transport (the libusb path
+        detaches the driver) and an interface ASM listens on."""
+        usb_device, config = self.usb_device, self.device_config
+        if usb_device is None or config is None or _active_hidraw(self) is None:
+            return None
+        interface = kernel_status_poll.kernel_polling_interface(
+            getattr(usb_device, 'idProduct', None))
+        if interface is None or interface not in (config.listen_interface_indexes or []):
+            return None
+        return interface
+
+    def _kernel_polls_status_now(self) -> bool:
+        """True while the kernel driver's polls keep the status fresh."""
+        shared = self.kernel_status_interface() is not None
+        last = getattr(self, '_last_status_reply_monotonic', float('-inf'))
+        fresh = time.monotonic() - last < kernel_status_poll.FALLBACK_S
+        if shared != getattr(self, '_kernel_poll_shared', None):
+            self._kernel_poll_shared = shared
+            if shared:
+                self.logger.info("hid-steelseries-arctis polls this headset's status: "
+                                 "ASM reads its replies instead of asking too")
+        return shared and fresh
+
+    def request_device_status(self, main: bool = True):
         if not self.usb_device or not self.device_config or not self.device_config.status:
             return
         
         endpoint = self.get_command_endpoint_address()
-        # Every reply to the previous poll has landed long ago; anything still
-        # queued was lost, and keeping it would shift every reply from now on.
-        self._untagged_requests_pending.clear()
-        self.send_command([self.device_config.status.request], endpoint)
+        if main:
+            # Every reply to the previous poll has landed long ago; anything
+            # still queued was lost, and keeping it would shift every reply
+            # from now on.
+            self._untagged_requests_pending.clear()
+            self.send_command([self.device_config.status.request], endpoint)
         # Whatever the main request does not answer. Each extra query is one
         # more reply on the listen loop, mapped by its own `starts_with`.
         # Failing one must not cost the others, nor the poll's success: the
@@ -3452,7 +3591,10 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                     elif now - last_request >= interval:
                         last_request = now
                         try:
-                            self.request_device_status()
+                            # The kernel driver already asks every 3 s: only
+                            # the extra requests are still ASM's to send.
+                            self.request_device_status(
+                                main=not self._kernel_polls_status_now())
                             self._note_status_poll_ok()
                         except usb.core.USBError as e:
                             self._note_status_poll_error(e)

@@ -11,7 +11,10 @@ from the idle cut. Split out of core.py; the methods are unchanged.
 import threading
 import time
 from arctis_sound_manager.audio_actions import AudioActionTimeout, get_queue
-from arctis_sound_manager.constants import PULSE_AUX_NODE_NAME, PULSE_CHAT_NODE_NAME, PULSE_GAME_NODE_NAME, PULSE_MEDIA_NODE_NAME, STEELSERIES_VENDOR_ID
+from arctis_sound_manager.constants import PULSE_CHAT_NODE_NAME, PULSE_GAME_NODE_NAME, PULSE_MEDIA_NODE_NAME, STEELSERIES_VENDOR_ID
+from arctis_sound_manager.redirect_target import (ARCTIS_OWNED_SINK_NAMES,
+                                                  fallback_output_sink,
+                                                  resolve_for_settings)
 
 
 # How long the headset must stay offline before "redirect on disconnect"
@@ -51,22 +54,11 @@ class RedirectMixin:
 
         self.pa_audio_manager.redirect_audio(target)
 
-    # Exact sink names that mean "audio is going through the Arctis headset":
-    # the virtual channel sinks and the full Sonar EQ pipeline (the raw
-    # SteelSeries ALSA node is caught by vendor id below). If the current
-    # default is one of them we fall back to the user-configured disconnect
-    # device. Exact, not substring: "Arctis_Game" is also inside
-    # "…SteelSeries_Arctis_GameBuds_X…" (#269).
-    _ARCTIS_OWNED_SINK_NAMES = (
-        PULSE_GAME_NODE_NAME, PULSE_CHAT_NODE_NAME, PULSE_MEDIA_NODE_NAME,
-        PULSE_AUX_NODE_NAME,
-        'effect_input.sonar-game-eq',
-        'effect_input.sonar-chat-eq',
-        'effect_input.sonar-media-eq',
-        'effect_input.sonar-output-eq',
-        'effect_input.virtual-surround-7.1-hesuvi',
-        'effect_input.virtual-surround-7.1-hesuvi-media',
-    )
+    # Exact sink names that mean "audio is going through the Arctis headset".
+    # If the current default is one of them we fall back to the
+    # user-configured disconnect device. Defined in redirect_target, shared
+    # with the tray and the router.
+    _ARCTIS_OWNED_SINK_NAMES = ARCTIS_OWNED_SINK_NAMES
 
     def _schedule_offline_redirect(self) -> None:
         """Redirect away from the headset once it has stayed offline a while.
@@ -94,7 +86,14 @@ class RedirectMixin:
             def recheck_and_redirect():
                 if self.is_device_online():
                     return
-                self.redirect_audio_on_disconnect()
+                # The first offline redirect after the daemon started (or
+                # after PipeWire restarted under it) is not a disconnect: the
+                # headset was already off, and the default is wherever
+                # WirePlumber or a previous quit left it — not necessarily
+                # anything the user chose. See redirect_audio_on_disconnect.
+                at_start = getattr(self, '_offline_redirect_at_start', False) is True
+                self._offline_redirect_at_start = False
+                self.redirect_audio_on_disconnect(at_start=at_start)
 
             try:
                 get_queue().run(recheck_and_redirect, timeout=90.0)
@@ -112,31 +111,122 @@ class RedirectMixin:
         if timer is not None:
             timer.cancel()
 
-    def redirect_audio_on_disconnect(self):
-        if not self.general_settings.redirect_audio_on_disconnect:
-            return
-        redirect_device = self.general_settings.redirect_audio_on_disconnect_device
-        if not redirect_device:
-            # The toggle is a separate setting from the device it redirects to,
-            # and that device defaults to unset. Returning here was silent: the
-            # user switched the feature on, nothing ever happened, and no log
-            # line said why — which reads as "the feature is broken"
-            # (discussion #48). Fall back to the best non-Arctis sink instead,
-            # since "send my audio somewhere else when the headset goes" is
-            # unambiguous even when the somewhere was never picked.
-            redirect_device = self._fallback_disconnect_sink()
-            if not redirect_device:
+    def _disconnect_target(self) -> str | None:
+        """The sink (node.name) the headset-off sound goes to, or None.
+
+        Resolved like every saved output, with the node.name it last resolved
+        to as a second chance, then the Output channel's device, then the best
+        other output (redirect_target.resolve_redirect_target). A saved device
+        that matches nothing — "HDMI 0" once the TV's node came up named after
+        the TV — used to make the redirect a silent no-op.
+        """
+        settings = self.general_settings
+        device = getattr(settings, 'redirect_audio_on_disconnect_device', None)
+        device = device if isinstance(device, str) else ''
+        try:
+            sinks = list(self.pa_audio_manager.sink_list_wrapper() or [])
+        except Exception as exc:
+            self.logger.warning("could not list sinks for the disconnect redirect: %r", exc)
+            sinks = []
+        target = resolve_for_settings(settings, sinks)
+
+        if target.source == 'device' and device:
+            self._remember_disconnect_node(device, target.sink)
+        if device and not target.is_users_choice:
+            if not target.sink:
+                # Nothing at all to send it to: hand the saved name to
+                # redirect_audio, whose retries wait for a sink still
+                # appearing (and which logs if none does).
+                return device
+            # Say it once per device value, not on every disconnect.
+            if getattr(self, '_unresolved_disconnect_device', None) != device:
+                self._unresolved_disconnect_device = device
+                self.logger.warning(
+                    "redirect on disconnect: the device '%s' matches no output right "
+                    "now (unplugged, or renamed since it was picked) — sending the "
+                    "sound to %s (%s) instead. The setting is kept.",
+                    device, target.sink,
+                    "the Output channel's device" if target.source == 'output'
+                    else "best other output")
+            return target.sink
+        if not device:
+            if not target.sink:
                 self.logger.warning(
                     "redirect on disconnect is enabled but no device is "
                     "configured, and no other output is available — audio "
                     "stays where it is. Pick a device in Settings."
                 )
-                return
+                return None
             self.logger.info(
                 "redirect on disconnect is enabled with no device configured "
                 "— falling back to '%s'. Pick one in Settings to choose.",
-                redirect_device,
+                target.sink,
             )
+        else:
+            self._unresolved_disconnect_device = None
+        return target.sink
+
+    def _remember_disconnect_node(self, device: str, node_name: str | None) -> None:
+        """Keep the node.name *device* resolved to, for when its nick goes stale.
+
+        Read-modify-write of the file, as the GUI writes it too; skipped when
+        the file already names another device (the user just changed it).
+        """
+        if not device or not node_name:
+            return
+        settings = self.general_settings
+        if (getattr(settings, 'redirect_audio_on_disconnect_node', None) == node_name
+                and getattr(settings, 'redirect_audio_on_disconnect_node_for', None) == device):
+            return
+        try:
+            setattr(settings, 'redirect_audio_on_disconnect_node', node_name)
+            setattr(settings, 'redirect_audio_on_disconnect_node_for', device)
+            from arctis_sound_manager.settings import GeneralSettings
+            on_disk = GeneralSettings.read_from_file()
+            if on_disk.redirect_audio_on_disconnect_device != device:
+                return
+            on_disk.redirect_audio_on_disconnect_node = node_name
+            on_disk.redirect_audio_on_disconnect_node_for = device
+            on_disk.write_to_file()
+        except Exception as exc:  # noqa: BLE001 — a memo, never worth failing a redirect
+            self.logger.debug("could not remember the disconnect device's node: %r", exc)
+
+    def remember_disconnect_node(self, sinks=None) -> None:
+        """Remember the node.name the saved disconnect device resolves to now.
+
+        Called at daemon start and when the device is picked, so the memo
+        exists before the nick it was picked by can go stale.
+        """
+        settings = getattr(self, 'general_settings', None)
+        device = getattr(settings, 'redirect_audio_on_disconnect_device', None)
+        if not isinstance(device, str) or not device:
+            return
+        try:
+            if sinks is None:
+                sinks = self.pa_audio_manager.sink_list_wrapper()
+            from arctis_sound_manager.pw_utils import resolve_device_name, sink_candidates
+            node = resolve_device_name(device, sink_candidates(list(sinks or [])))
+        except Exception as exc:  # noqa: BLE001
+            self.logger.debug("remember_disconnect_node skipped: %r", exc)
+            return
+        if node:
+            self._remember_disconnect_node(device, node)
+
+    def redirect_audio_on_disconnect(self, at_start: bool = False):
+        """Send the sound to the disconnect device once the headset is gone.
+
+        Only from the headset's own sinks: an output the user picked by hand
+        while the headset was off is left alone. Except *at_start* — the first
+        redirect after the daemon (or PipeWire) started with the headset
+        already off: the default then is whatever WirePlumber fell back to or
+        a quit restored, which is how a S/PDIF jack with nothing plugged in
+        became "the" output while the TV the user chose stayed silent.
+        """
+        if not self.general_settings.redirect_audio_on_disconnect:
+            return
+        redirect_device = self._disconnect_target()
+        if not redirect_device:
+            return
 
         current_default_device = self.pa_audio_manager.get_default_device()
         if current_default_device is None:
@@ -151,7 +241,11 @@ class RedirectMixin:
         )
         is_arctis_owned = current_name in self._ARCTIS_OWNED_SINK_NAMES
 
-        if is_steelseries_alsa or is_arctis_owned:
+        if is_steelseries_alsa or is_arctis_owned or at_start:
+            if at_start and not (is_steelseries_alsa or is_arctis_owned):
+                self.logger.info(
+                    "headset already off at start: moving the default from %s to the "
+                    "disconnect device %s", current_name, redirect_device)
             self.pa_audio_manager.redirect_audio(redirect_device)
             self._disconnect_redirected_to = redirect_device
 
@@ -176,7 +270,7 @@ class RedirectMixin:
         current = self.pa_audio_manager.get_default_device()
         if previous and current is not None and previous in (
                 current.name, current.proplist.get('node.nick', '')):
-            target = settings.redirect_audio_on_disconnect_device or self._fallback_disconnect_sink()
+            target = self._disconnect_target()
             if target and target != previous:
                 self.logger.info("Disconnect device changed while the headset is away — "
                                  "moving the sound to %s", target)
@@ -186,39 +280,14 @@ class RedirectMixin:
         self.redirect_audio_on_disconnect()
 
     def _fallback_disconnect_sink(self) -> str | None:
-        """Best sink to fall back to when no redirect device was configured.
-
-        Anything that is not one of ASM's own channels and not the headset
-        itself — redirecting to those would either be a no-op or send the
-        audio straight back where it cannot be heard. Ordered by PulseAudio's
-        own idea of priority so the answer matches what the desktop would
-        have picked on its own.
-        """
+        """Best sink to fall back to when no redirect device resolves
+        (redirect_target.fallback_output_sink)."""
         try:
             sinks = self.pa_audio_manager.sink_list_wrapper()
         except Exception as exc:
             self.logger.warning("could not list sinks for the disconnect fallback: %r", exc)
             return None
-
-        candidates = []
-        for sink in sinks:
-            name = getattr(sink, 'name', '') or ''
-            if not name:
-                continue
-            if name in self._ARCTIS_OWNED_SINK_NAMES:
-                continue
-            props = getattr(sink, 'proplist', {}) or {}
-            try:
-                vendor = int(props.get('device.vendor.id', '0') or '0', 16)
-            except (TypeError, ValueError):
-                vendor = 0
-            if name.startswith('alsa_output') and vendor == STEELSERIES_VENDOR_ID:
-                continue
-            candidates.append((int(props.get('device.priority', 0) or 0), name))
-
-        if not candidates:
-            return None
-        return max(candidates)[1]
+        return fallback_output_sink(sinks)
 
     def reconcile_audio_routing_for_power_state(self) -> None:
         """Re-assert audio routing to match the headset's current power state.

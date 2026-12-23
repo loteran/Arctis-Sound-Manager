@@ -14,6 +14,7 @@
 [![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/tbG4D5AnVz)
 [![ASM Presets](https://img.shields.io/badge/EQ%20Presets-Community%20site-FB4A00)](https://loteran.github.io/asm-presets/)
 [![ASM Themes](https://img.shields.io/badge/Themes-Community%20site-8B5CF6)](https://loteran.github.io/asm-presets/#themes)
+[![Steam Deck](https://img.shields.io/badge/Steam%20Deck-Decky%20plugin-1A9FFF?logo=steamdeck&logoColor=white)](#steam-deck-control-from-game-mode-decky)
 
 > [!NOTE]
 > ## 🔬 Help map your headset
@@ -24,26 +25,6 @@
 > ```
 >
 > Then attach `~/asm-probe.json` to **[#331](https://github.com/loteran/Arctis-Sound-Manager/issues/331)** with your headset's name. One file per model is enough to add what its specification defines.
-
-> [!WARNING]
-> ## ⚠️ WARNING — Pacman repository users
-> (Arch, CachyOS, EndeavourOS, Manjaro): **the repository signing key changed again on 2026-10-12.** The key announced in [#239](https://github.com/loteran/Arctis-Sound-Manager/issues/239) was lost in a CI mistake, and v1.6.0 briefly went out signed with the older retired key ([#322](https://github.com/loteran/Arctis-Sound-Manager/issues/322)). The repository now has a dedicated key, pinned in the release workflow so this cannot silently happen again:
->
-> ```
-> 76AA 4ED4 A738 B4FF 07E1  70A2 49F4 994D 1453 1BD4
-> ```
->
-> If `sudo pacman -Syu` fails with an `unknown trust` signature error, trust the new key with either:
-> - `curl -fsSL https://loteran.github.io/Arctis-Sound-Manager/install.sh | bash -s -- --force`
-> - or by hand:
->   ```bash
->   curl -fsSL https://github.com/loteran/Arctis-Sound-Manager/releases/download/pacman-repo/arctis-sound-manager.key -o /tmp/asm.key
->   sudo pacman-key --add /tmp/asm.key
->   sudo pacman-key --lsign-key 76AA4ED4A738B4FF07E170A249F4994D14531BD4
->   sudo pacman -Syu
->   ```
->
-> Not affected: AUR, COPR, PPA, PyPI users.
 
 The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Arctis headset on Linux** — device settings, 4-channel audio mixer (Game / Chat / Media / Output), automatic media routing, and a full **Sonar EQ** system powered by PipeWire filter-chain. New here? [What works on Linux out of the box, and what ASM adds](https://loteran.github.io/Arctis-Sound-Manager/steelseries-headset-linux.html).
 
@@ -59,6 +40,7 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 
 > 🎚️ **[ASM Presets](https://loteran.github.io/asm-presets/)** — browse and share community EQ presets!
 > 🎨 **[ASM Themes](https://loteran.github.io/asm-presets/)** — browse and share color themes, previewed on a miniature of the app!
+> 🎮 **[Steam Deck plugin (Decky)](#steam-deck-control-from-game-mode-decky)** — control ASM from Game Mode's Quick Access menu: channel volumes and mute, EQ presets, app routing and audio repair, no desktop needed!
 > 💬 **[Join the Discord](https://discord.gg/tbG4D5AnVz)** — chat, share presets and get help from the community!
 > 📝 **[Share your experience in Discussions](https://github.com/loteran/Arctis-Sound-Manager/discussions)** — feedback helps improve compatibility for everyone!
 
@@ -90,6 +72,8 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
     - [Community site — ASM Presets](#community-site--asm-presets)
   - [Controlling channels from a key](#controlling-channels-from-a-key)
   - [Headset status in scripts and status bars](#headset-status-in-scripts-and-status-bars)
+  - [EQ presets, app routing and repair from the command line](#eq-presets-app-routing-and-repair-from-the-command-line)
+  - [Steam Deck: control from Game Mode (Decky)](#steam-deck-control-from-game-mode-decky)
   - [Virtual surround 7.1](#virtual-surround-71)
   - [Themes](#themes)
     - [Custom themes](#custom-themes)
@@ -103,6 +87,7 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
   - [Reporting a bug](#reporting-a-bug)
     - [In-app reporter (recommended)](#in-app-reporter-recommended)
     - [CLI equivalents](#cli-equivalents)
+    - [Behaviour watch (for bug hunting)](#behaviour-watch-for-bug-hunting)
     - [Tips for a good report](#tips-for-a-good-report)
   - [Development](#development)
   - [Project structure](#project-structure)
@@ -115,92 +100,165 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 
 ### 🎚️ Audio mixer
 
-- **Channel mixer** — Game, Chat and Media virtual sinks, an optional Aux channel, and an Output channel for an external device (HDMI, speakers, another sound card)
-- **Mic card** — the volume of what your apps record, which microphone feeds it, and which apps are recording
-- **Master card** — the headset's own output; on a base station or GameDAC, a gauge shows where its volume wheel sits
-- **Software ChatMix bar** — balances Chat against the channels you include, follows the headset's ChatMix dial, and fades like Sonar
-- **Apps as icons** — every card shows the apps playing through it; drag an icon onto another card, or click it, to move the app. Choices persist across restarts
-- **Per-card output and EQ preset** — each card shows the device it plays on and lets you change it, plus a picker for that channel's favourite EQ presets
-- **Show only the cards you use** — hide any card from the *Channels* menu; the channel keeps working. Profiles remember which cards are shown
-- **Automatic media routing** — browsers and video players (Firefox, VLC, mpv…) are automatically routed to the Media sink
-- **Smart stream adoption** — apps running when ASM starts are pulled into `Arctis_Media` instead of staying on a non-Arctis sink
-- **Bring audio to headset** — one click in the tray menu moves any app that got stuck on the wrong output (HDMI, S/PDIF, another sound card) back to your headset
-- **True multichannel output** — 5.1 / 7.1 goes to a receiver or TV as is, and is folded cleanly into stereo for a stereo device
-- **On-screen overlays** — turning the ChatMix dial or a base station's volume wheel shows a bar over fullscreen games (KDE, wlroots, X11, GNOME)
-- **Streamer mode** — a second, independent mix of Game, Chat, Media, Aux and your processed Mic, each with its own *Stream* volume and mute on its card, delivered as a "Stream Mix" source for OBS (like Sonar's Stream mode in GG). It is taken before your headphone volumes and EQ, so viewers hear the clean game; your headset mix and ChatMix are untouched
-- **Keyboard control** — `asm-cli volume game +5`, `chat mute`, `media 40`, or several at once (`game +5 chat -5`); bind it to any key in your desktop's own shortcut settings, including the unused function keys a macropad dial sends ([details](#controlling-channels-from-a-key))
-- **Native PipeWire support** — detects apps that bypass PulseAudio (mpv, Haruna…)
+#### Channels
+
+- **Game, Chat and Media** — three virtual sinks, like Sonar, plus an optional **Aux** channel.
+- **Output channel** — a fifth card for an external device: HDMI, speakers, another sound card.
+- **Mic card** — the volume of what your apps record, which microphone feeds it, and which apps are recording.
+- **Master card** — the headset's own output. On a base station or GameDAC, a gauge shows where its volume wheel sits.
+- **Show only the cards you use** — hide any card from the *Channels* menu; the channel keeps working.
+- **Per-card output and EQ preset** — each card shows the device it plays on, and a picker for that channel's favourite presets.
+
+#### ChatMix and ducking
+
+- **Software ChatMix bar** — balances Chat against the channels you include, follows the headset's ChatMix dial, and fades like Sonar.
+- **Automatic ducking** _(off by default)_ — while someone speaks on Chat, Game, Media and Aux go down (light, medium or strong), then come back.
+- **On-screen overlays** — turning the ChatMix dial or a base station's wheel shows a bar, even over fullscreen games (KDE, wlroots, X11, GNOME).
+
+#### Apps and routing
+
+- **Apps as icons** — every card shows the apps playing through it. Drag an icon onto another card, or click it, to move the app; the choice is remembered.
+- **Automatic media routing** — browsers and video players (Firefox, VLC, mpv…) go to Media on their own.
+- **Smart stream adoption** — apps already playing when ASM starts are pulled into Media instead of staying elsewhere.
+- **Bring audio to headset** — one click in the tray menu moves every app stuck on the wrong output back to your headset.
+- **Native PipeWire apps** — apps that bypass PulseAudio (mpv, Haruna…) are detected too.
+
+#### Streaming and control
+
+- **Streamer mode** — a second, independent mix of Game, Chat, Media, Aux and your processed mic, delivered as a *Stream Mix* source for OBS. Viewers hear the clean game; your own mix is untouched.
+- **True multichannel output** — 5.1 / 7.1 goes to a receiver or TV as is, and is folded cleanly into stereo for a stereo device.
+- **Keyboard control** — `asm-cli volume game +5`, `chat mute`, `media 40`… bind it to any key or macropad dial in your desktop's shortcut settings ([details](#controlling-channels-from-a-key)).
 
 ### 🎛️ EQ & audio processing
 
-- **Sonar EQ** — full SteelSeries Sonar-style parametric EQ (Game / Chat / Micro channels):
-  - Interactive EQ curve, up to 10 bands per channel
-  - 353 Game presets, 9 Chat, 14 Mic — searchable, 9 favorite slots; a Mic preset also sets the mic processing
-  - **Automatic preset per game** — applies the matching Game preset when a game starts (Steam, Lutris, Heroic or by executable name), like GG's QuickSet; a preset picked by hand is remembered for that game (a notification says so; the tray menu puts it back to Automatic)
-  - Macro sliders: Bass / Voice / Treble (±12 dB)
-  - **Spatial Audio** on Game, Media and Aux — HeSuVi virtual 7.1 fed with the game's real surround channels, Immersion (0–12 dB) and Distance (reverb) sliders, Sonar-style virtual speakers around the head whose level you set with a click, and an "Only for surround sources" option that leaves stereo audio alone
-  - **Volume Boost** — up to +12 dB gain at the end of the filter chain
-  - **Smart Volume** — Sonar's loudness targets (Quiet / Balanced / Loud)
-  - All changes applied live via PipeWire biquad nodes
-- **Custom 10-band EQ** — per-band gain (31 Hz – 16 kHz), save/load presets
-- **Hardware equaliser** — on eleven models (the Nova Elite and Nova Pro Omni still in testing) ASM drives the headset's own EQ instead of a software chain, so the curve survives on the device
-- **Microphone processing** — ClearCast (rnnoise) or **DeepFilterNet**, noise gate, compressor, and a mic the chain can switch between your headset and a desk microphone on its own
-- **Audio Profiles** — save and restore your complete configuration in one click (EQ mode, presets, macro values, Spatial Audio, volumes, visible cards); instant switching from the Home page or system tray
+#### Sonar EQ (Game, Chat and Mic)
+
+- **Parametric EQ** — interactive curve, up to 10 bands per channel, applied live.
+- **Presets** — 353 Game, 9 Chat and 14 Mic presets, searchable, with 9 favourite slots. A Mic preset also sets the mic processing.
+- **Automatic preset per game** — the matching preset is applied when a game starts (Steam, Lutris, Heroic or by executable), like GG's QuickSet. A preset you pick by hand is remembered for that game. Works in the Steam Deck's Game Mode too.
+- **Macro sliders** — Bass, Voice and Treble (±12 dB).
+- **Volume Boost** — up to +12 dB at the end of the chain.
+- **Smart Volume** — Sonar's loudness targets: Quiet, Balanced, Loud.
+
+#### Spatial Audio (Game, Media and Aux)
+
+- **Virtual 7.1** — HeSuVi surround fed with the game's real surround channels.
+- **Immersion and Distance** — 0–12 dB of immersion and a reverb slider.
+- **Virtual speakers** — Sonar-style speakers around the head; click one to set its level.
+- **Only for surround sources** — an option that leaves stereo audio alone.
+
+#### More processing
+
+- **Custom 10-band EQ** — fixed bands from 31 Hz to 16 kHz, with your own presets.
+- **Hardware equaliser** — on eleven models ASM drives the headset's own EQ, so the curve stays on the device (Nova Elite and Nova Pro Omni still in testing).
+- **Microphone processing** — ClearCast (rnnoise) or **DeepFilterNet**, noise gate, compressor, and automatic switching between your headset mic and a desk mic.
+- **Audio profiles** — save and restore your whole setup in one click: EQ, presets, Spatial Audio, volumes, visible cards. Switch from the Home page, the tray, `asm-cli profile <name>`, or automatically when the output changes (headset → TV).
 
 ### 🎬 Clips
 
-- **Rolling 30-second capture** — the last thirty seconds of your screen are held in memory and only written to disk when you press Save, so the moment worth keeping is already recorded by the time you decide it was
-- **One audio track per Sonar channel** — game, chat, media and microphone stay separate in the file, so a clip can be re-mixed afterwards instead of being stuck with what you happened to be hearing
-- **Editor with a live mixer** — every track plays at once with its own level and mute; scrubbable timeline with a draggable selection, and trim and levels are saved per clip
-- **Global shortcut** — save without switching windows; the binding belongs to your desktop, and ASM shows the one it actually gave out
-- **Automatic arming** — the buffer arms when a game starts playing audio and is released when the game is gone
-- **Choose the folder** — clips land in your video folder under `ASM Clips`, wherever your system puts it; change it from the Clips page
-- **Opt-in** — ships switched off, and installs the packages it needs from the switch that turns it on
+_Opt-in: off by default, and it installs what it needs when you turn it on._
+
+- **Rolling 30-second capture** — the last thirty seconds of your screen stay in memory and are written to disk only when you press Save.
+- **One audio track per channel** — game, chat, media and microphone stay separate, so a clip can be re-mixed afterwards.
+- **Editor with a live mixer** — every track plays at once with its own level and mute; trim and levels are saved per clip.
+- **Global shortcut** — save without leaving your game.
+- **Automatic arming** — the buffer arms when a game starts playing audio, and is released when the game is gone.
+- **Your folder** — clips go to `ASM Clips` in your video folder; change it from the Clips page.
 
 ### 🛡️ Stream Guard
 
-- **Screen shares carry only what you allow** — Discord's Linux client has no source picker and links every playback stream into its capture, so the whole system's audio goes out to the call. Stream Guard cuts the channels you have not allowed, as PipeWire announces them ([details](#how-the-mixer-works))
+- **Screen shares carry only what you allow** — Discord's Linux client captures every playback stream, so the whole system's audio goes out to the call. Stream Guard cuts the channels you have not allowed ([details](#how-the-mixer-works)).
 
 ### 🎧 Device control
 
-- **ANC / Transparent mode** — reflects the physical button state in real time
-- **Device status** — battery (and the base station's spare battery), mic mute, sidetone, and more
-- **Headset settings on the Headset page** — sidetone, mic volume, volume limiter, sleep timer, ANC and the rest of what your model supports, one card per group, next to the live status
-- **Several headsets** — choose which Arctis ASM drives from the Headset page
-- **Events** — a grid of tiles on the Settings page shows what happens automatically when the headset connects or disconnects, its mic is muted, it sits unused, you take it off or you log in; click a tile to see every outcome and change it (move the sound, switch the microphone, sleep timer, wear detection, autostart, Sonar preset downloads)
-- **Health strip and automatic repair** — dots on the Home page show PipeWire, Audio effects, USB and Headset at a glance; if the sound stops answering, ASM restarts the audio effects service (then WirePlumber, never PipeWire itself) on its own — at most twice an hour, switch off with `auto_repair_audio` — and the Home banner "Sound is not responding" has a manual **Repair** button
-- **Settings check at startup** — inconsistent settings (e.g. a fallback output set to the headset itself) are cleared and noted on the Home page, in the log and in bug reports; audio actions run one at a time so connecting, battery swaps and output changes can't hang the sound server
-- **Let the headset sleep (experimental)** — in the Events card's "not used" tile, release the audio after N minutes without sound so the headset's own auto-off can engage
-- **Tray → Maintenance** — "Report a problem now" captures what is playing and the recent routing log while the problem happens; "Help map your headset…" is a guided probe whose result you can paste into GitHub issue #331
-- **Base station settings** _(Nova Elite, Nova Pro Omni)_ — line out (speaker or stream, with the stream mix volumes), on-ear mic sidetone, screensaver and its timeout, home screen view and options, the microphone and Bluetooth EQ presets; at start ASM takes what the base reports (Nova Pro Wireless too), so a change made on the base or in GG is kept, not reset
-- **Arctis Pro GameDAC settings** _(in testing)_ — sidetone (four levels, as in GG), DAC gain, line out with the game / chat / aux / mic stream mix, and the screen brightness
-- **Arctis Nova Pro Wired settings** _(in testing)_ — line out with the main / aux / mic stream mix, and the GameDAC screen's dim timer, next to gain, mic volume and sidetone
-- **Microphone volume on the Arctis 7 and Arctis 1 Wireless families** _(in testing)_
-- **Headset access: hidraw (default) or libusb** — with hidraw the kernel keeps the headset's interfaces and the system keeps seeing the battery; ASM falls back to libusb on its own if hidraw cannot open, and libusb stays available in Settings; udev rules written before 1.7.0 lack the hidraw lines, and the setup dialog offers to rewrite them (`asm-cli udev write-rules --force --reload` does the same)
-- **Arctis GameBuds audio source** _(in testing)_ — play from the 2.4 GHz dongle or from Bluetooth
-- **Arctis GameBuds button remapping** _(in testing)_ — a Buttons card on the Headset page assigns an action (play/pause, volume, track, voice assistant, noise control, mic mute, Quick Switch or nothing) to the 1- and 2-tap gesture of each earbud (the 4 SteelSeries GG offers), for the 2.4 GHz dongle and Bluetooth at once
-- **Arctis Pro Wireless settings** _(in testing)_ — volume limiter, muted-mic LED, screensaver and screen delay, Bluetooth at power-up and game mute during calls, next to sidetone, auto-off and screen brightness
-- **DAC OLED display** _(Nova Pro Wireless / X, Nova Elite, Nova Pro Omni, Arctis Pro GameDAC, Arctis Pro Wireless base)_:
-  - Toggle original vs custom display mode
-  - Brightness, screen timeout, scroll speed
-  - Choose and reorder elements: Time, Battery, Profile, EQ Preset, Now playing, Spare battery, ANC mode, Weather
-  - The EQ line follows the channel you are listening to ("Media: Bass Boost")
-  - Screen off while the session is locked or idle, back on when you return or turn a wheel
-  - Per-element font size (7–30 pt) · Built-in weather with °C / °F selector
+#### Status and settings
+
+- **Device status** — battery (and the base station's spare battery), mic mute, sidetone, and more.
+- **ANC / Transparent mode** — follows the physical button in real time.
+- **Headset page** — sidetone, mic volume, volume limiter, sleep timer, ANC and everything else your model supports, one card per group, next to the live status.
+- **Several headsets** — choose which Arctis ASM drives.
+
+#### Automatic behaviour
+
+- **Events** — tiles on the Settings page show what happens when the headset connects or disconnects, its mic is muted, it sits unused, you take it off or you log in. Click a tile to change it.
+- **Sound follows the headset** — with the headset off, the sound goes to the device you picked, or the best other output, never to a stale default.
+- **Let the headset sleep** _(experimental)_ — release the audio after N minutes without sound, so the headset's own auto-off can engage.
+
+#### Health and repair
+
+- **Health strip** — dots on the Home page show PipeWire, audio effects, USB and headset at a glance.
+- **Automatic repair** — if the sound stops answering, ASM restarts the audio effects service (then WirePlumber, never PipeWire itself), at most twice an hour. A **Repair** button does it by hand.
+- **Settings check at startup** — inconsistent settings are cleared and reported on the Home page.
+- **Report a problem now** — in the tray's *Maintenance* menu, captures what is playing and the recent routing log while the problem happens.
+
+#### Model-specific settings
+
+| Model | What ASM adds |
+|---|---|
+| Nova Elite, Nova Pro Omni | Base station: line out (speaker or stream, with stream mix volumes), mic sidetone, screensaver, home screen, mic and Bluetooth EQ presets |
+| Nova Pro Wireless, Nova Elite, Nova Pro Omni | Settings changed on the base or in GG are read back at start, not reset |
+| Arctis Pro GameDAC _(in testing)_ | Sidetone (four levels), DAC gain, line out with stream mix, screen brightness |
+| Arctis Nova Pro Wired _(in testing)_ | Line out with stream mix, screen dim timer, gain, mic volume, sidetone |
+| Arctis Pro Wireless _(in testing)_ | Volume limiter, muted-mic LED, screensaver, Bluetooth at power-up, game mute during calls |
+| Arctis 7 and Arctis 1 Wireless families _(in testing)_ | Microphone volume |
+| Arctis GameBuds _(in testing)_ | Audio source (2.4 GHz dongle or Bluetooth), button remapping for 1- and 2-tap gestures |
+| Arctis Nova 5 _(in testing)_ | Audio source: the 2.4 GHz dongle alone, or Bluetooth too (Bluetooth media then plays alongside the dongle and the dongle's microphone goes silent), and which one the QuickSwitch button picked |
+
+#### DAC OLED display
+
+_Nova Pro Wireless / X, Nova Elite, Nova Pro Omni, Arctis Pro GameDAC, Arctis Pro Wireless base._
+
+- **Original or custom screen** — brightness, timeout, scroll speed, per-element font size (7–30 pt).
+- **Your elements, your order** — time, battery, profile, EQ preset, now playing, spare battery, ANC mode, weather (°C / °F).
+- **Follows what you hear** — the EQ line shows the channel you are listening to ("Media: Bass Boost").
+- **Sleeps with the session** — off while the session is locked or idle, back on when you return.
+
+<details>
+<summary><strong>Headset access: hidraw or libusb</strong></summary>
+
+ASM talks to the headset through **hidraw** by default: the kernel keeps the headset's interfaces, and the system keeps seeing the battery. If hidraw cannot open, ASM falls back to **libusb** on its own; libusb also stays available in Settings.
+
+udev rules written before 1.7.0 lack the hidraw lines; the setup dialog offers to rewrite them (`asm-cli udev write-rules --force --reload` does the same).
+
+On Linux 7.3+, the kernel's `hid-steelseries-arctis` driver already polls the Arctis 1 Xbox, Arctis 7 (2018/2019) and Arctis 9 battery every 3 s. With hidraw, ASM reads those replies instead of sending the same request again.
+</details>
 
 ### ⚙️ App & system
 
-- **Runs without a SteelSeries headset** — the channels, the Sonar EQ, spatial audio, the router and Clips work on any output device; only battery, ANC, sidetone, ChatMix and the OLED need an Arctis. Off by default, and a connected Arctis always wins
-- **Self-healing deps** — at startup ASM checks every system component (LADSPA plugins, HRIR, PipeWire, wpctl, udev rules…); a one-click dialog installs anything missing with a single `pkexec` prompt
-- **Check for updates** — in-app button forces an immediate GitHub check; installs via terminal (pacman / dnf / apt) or in-app wheel (pipx)
-- **One-click bug reports** — auto-uploads a full diagnostic (including the kernel's USB and sound messages from this boot and the previous one) as a GitHub gist and opens a pre-filled issue
-- **Built-in diagnostics** — `asm-daemon --verify-setup`, `asm-cli diagnose -o file.txt`, and `asm-cli tools probe`, which asks the headset for its state with read-only queries and saves the raw replies
-- **Status for scripts and bars** — `asm-cli status --json` gives battery, power, mic and channel levels to Waybar, Polybar or any script ([details](#headset-status-in-scripts-and-status-bars))
-- **Plasma 6 widget** — headset power and battery, spare battery, noise cancelling and mic state, one click to open ASM
-- **Themes** — 6 built-in color themes plus a custom theme editor with live preview; share your own on the [community site](https://loteran.github.io/asm-presets/) or import one in a click ([details](#themes))
-- **Community translations** — new languages from [Crowdin](https://crowdin.com/project/arctis-sound-manager) download automatically on startup, no release needed
-- **Help page** — built-in manual in English, French and Spanish
-- **`ARCTIS_LOG_LEVEL` env var** — `debug` / `info` / `warning`, honored by daemon, GUI and router
+#### Everyday use
+
+- **Works without a SteelSeries headset** — channels, Sonar EQ, Spatial Audio, routing and Clips work on any output device. Off by default; a connected Arctis always wins.
+- **Plasma 6 widget** — power, battery, spare battery, ANC, mic state and ChatMix balance; the tray tooltip shows battery and ChatMix too.
+- **Themes** — 6 built-in themes and a custom theme editor with live preview; share yours on the [community site](https://loteran.github.io/asm-presets/) ([details](#themes)).
+- **Translations** — new languages from [Crowdin](https://crowdin.com/project/arctis-sound-manager) arrive on their own, no release needed.
+- **Help page** — a built-in manual in English, French and Spanish.
+
+#### Steam Deck and command line
+
+- **Steam Deck Game Mode** — a Decky plugin brings volumes, mute, EQ presets, routing and repair to the Quick Access menu ([details](#steam-deck-control-from-game-mode-decky)).
+- **Command line** — `asm-cli preset`, `asm-cli route`, `asm-cli repair` ([details](#eq-presets-app-routing-and-repair-from-the-command-line)).
+- **Status for scripts and bars** — `asm-cli status --json` feeds Waybar, Polybar or any script ([details](#headset-status-in-scripts-and-status-bars)).
+
+#### Maintenance
+
+- **Self-healing dependencies** — at startup ASM checks every system component (LADSPA plugins, HRIR, PipeWire, udev rules…) and installs what is missing with one `pkexec` prompt.
+- **Updates** — an in-app button checks GitHub right away.
+- **One-click bug reports** — a full diagnostic is uploaded as a gist and a pre-filled issue opens.
+- **Diagnostics** — `asm-daemon --verify-setup`, `asm-cli diagnose -o file.txt`, and `asm-cli tools probe` (read-only queries to the headset; its result helps map your model in [#331](https://github.com/loteran/Arctis-Sound-Manager/issues/331)).
+- **Log level** — `ARCTIS_LOG_LEVEL=debug|info|warning`, honoured by the daemon, the GUI and the router.
+- **Behaviour watch** _(off by default)_ — ASM checks its own background activity (anything started while idle, growing memory or file handles, log floods) and notes it in a local file. See [Behaviour watch](#behaviour-watch-for-bug-hunting).
+
+<details>
+<summary><strong>Light on your system</strong></summary>
+
+- Switching Aux off or Spatial Audio to Off unloads their chains, and an EQ that changes nothing is a plain pass-through.
+- Toggling Spatial Audio Off ↔ On, or leaving a flat EQ, restarts the audio engine once (a couple of seconds); Auto never does.
+- ASM's periodic checks reuse one long-lived PulseAudio connection per process, so other audio clients (Discord) no longer see ASM connect and disconnect every few seconds.
+- The media router keeps one D-Bus connection to the daemon instead of reconnecting every few seconds.
+- The daemon and the router follow the PipeWire graph through one long-lived `pw-dump --monitor` instead of re-reading it every few seconds.
+- The daemon only asks systemd/dinit about the filter-chain when that graph shows a problem.
+- Audio actions run one at a time, so connecting, battery swaps and output changes can't hang the sound server.
+</details>
 
 ---
 
@@ -225,24 +283,24 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 <!-- STATS:DEVICES:START -->
 | Device | Working | Users | Product ID(s) |
 |---|---|---|---|
-| Arctis 1 / 7X / 7P Wireless | ✅ | 8 | $\color{royalblue}{\textbf{12b3}}$, 12b6, $\color{royalblue}{\textbf{12d5}}$, $\color{royalblue}{\textbf{12d7}}$ |
+| Arctis 1 / 7X / 7P Wireless | ✅ | 10 | $\color{royalblue}{\textbf{12b3}}$, $\color{royalblue}{\textbf{12b6}}$, $\color{royalblue}{\textbf{12d5}}$, $\color{royalblue}{\textbf{12d7}}$ |
 | Arctis 5 (2018) | ✅ |  | $\color{royalblue}{\textbf{12aa}}$ |
-| Arctis 7 / 7 2019 / Pro GameDAC | ✅ | 53 | $\color{royalblue}{\textbf{1260}}$, $\color{royalblue}{\textbf{12ad}}$, $\color{royalblue}{\textbf{1280}}$ |
+| Arctis 7 / 7 2019 / Pro GameDAC | ✅ | 59 | $\color{royalblue}{\textbf{1260}}$, $\color{royalblue}{\textbf{12ad}}$, $\color{royalblue}{\textbf{1280}}$ |
 | Arctis Pro 2019 (wired, audio only) | ✅ |  | $\color{royalblue}{\textbf{1252}}$ |
-| Arctis 7+ / PS5 / Xbox / Destiny | ✅ | 64 | $\color{royalblue}{\textbf{220e}}$, $\color{royalblue}{\textbf{2212}}$, $\color{royalblue}{\textbf{2216}}$, 2236 |
-| Arctis 9 Wireless | ✅ | 28 | $\color{royalblue}{\textbf{12c2}}$ |
-| Arctis Pro Wireless | ✅ | 74 | $\color{royalblue}{\textbf{1290}}$, $\color{royalblue}{\textbf{1294}}$ |
-| Arctis Nova Pro Wireless / X | ✅ | 639 | $\color{royalblue}{\textbf{12e0}}$, $\color{royalblue}{\textbf{12e5}}$, $\color{royalblue}{\textbf{225d}}$ |
-| Arctis Nova Pro Wired / Xbox Wired | ✅ | 71 | $\color{royalblue}{\textbf{12cb}}$, $\color{royalblue}{\textbf{12cd}}$ |
-| Arctis Nova Pro Omni | ✅ | 100 | $\color{royalblue}{\textbf{2290}}$ |
-| Arctis Nova 3 | ✅ | 19 | $\color{royalblue}{\textbf{12ec}}$ |
-| Arctis Nova 3P / 3X Wireless | ✅ | 63 | $\color{royalblue}{\textbf{2269}}$, $\color{royalblue}{\textbf{226d}}$ |
-| Arctis Nova 5 / 5X | ✅ | 166 | $\color{royalblue}{\textbf{2232}}$, $\color{royalblue}{\textbf{2253}}$, $\color{royalblue}{\textbf{2255}}$, $\color{royalblue}{\textbf{2264}}$ |
-| Arctis Nova 7 Gen 1 | ✅ | 81 | $\color{royalblue}{\textbf{2202}}$, $\color{royalblue}{\textbf{2206}}$, $\color{royalblue}{\textbf{223a}}$, $\color{royalblue}{\textbf{227a}}$, $\color{royalblue}{\textbf{22a4}}$ |
-| Arctis Nova 7 Gen 2 | ✅ | 300 | $\color{royalblue}{\textbf{22a1}}$, $\color{royalblue}{\textbf{227e}}$, $\color{royalblue}{\textbf{2258}}$, $\color{royalblue}{\textbf{229e}}$, $\color{royalblue}{\textbf{22a9}}$, $\color{royalblue}{\textbf{22a5}}$, $\color{royalblue}{\textbf{22ab}}$ |
-| Arctis Nova 7P | ✅ | 24 | $\color{royalblue}{\textbf{220a}}$, $\color{royalblue}{\textbf{22a7}}$ |
-| Arctis Nova Elite | ✅ | 61 | $\color{royalblue}{\textbf{2244}}$, 2249, $\color{royalblue}{\textbf{2270}}$ |
-| Arctis GameBuds / GameBuds X | ✅ | 47 | $\color{royalblue}{\textbf{230a}}$, $\color{royalblue}{\textbf{2317}}$ |
+| Arctis 7+ / PS5 / Xbox / Destiny | ✅ | 67 | $\color{royalblue}{\textbf{220e}}$, $\color{royalblue}{\textbf{2212}}$, $\color{royalblue}{\textbf{2216}}$, 2236 |
+| Arctis 9 Wireless | ✅ | 34 | $\color{royalblue}{\textbf{12c2}}$ |
+| Arctis Pro Wireless | ✅ | 78 | $\color{royalblue}{\textbf{1290}}$, $\color{royalblue}{\textbf{1294}}$ |
+| Arctis Nova Pro Wireless / X | ✅ | 687 | $\color{royalblue}{\textbf{12e0}}$, $\color{royalblue}{\textbf{12e5}}$, $\color{royalblue}{\textbf{225d}}$ |
+| Arctis Nova Pro Wired / Xbox Wired | ✅ | 80 | $\color{royalblue}{\textbf{12cb}}$, $\color{royalblue}{\textbf{12cd}}$ |
+| Arctis Nova Pro Omni | ✅ | 115 | $\color{royalblue}{\textbf{2290}}$ |
+| Arctis Nova 3 | ✅ | 21 | $\color{royalblue}{\textbf{12ec}}$ |
+| Arctis Nova 3P / 3X Wireless | ✅ | 76 | $\color{royalblue}{\textbf{2269}}$, $\color{royalblue}{\textbf{226d}}$ |
+| Arctis Nova 5 / 5X | ✅ | 194 | $\color{royalblue}{\textbf{2232}}$, $\color{royalblue}{\textbf{2253}}$, $\color{royalblue}{\textbf{2255}}$, $\color{royalblue}{\textbf{2264}}$ |
+| Arctis Nova 7 Gen 1 | ✅ | 85 | $\color{royalblue}{\textbf{2202}}$, $\color{royalblue}{\textbf{2206}}$, $\color{royalblue}{\textbf{223a}}$, $\color{royalblue}{\textbf{227a}}$, $\color{royalblue}{\textbf{22a4}}$ |
+| Arctis Nova 7 Gen 2 | ✅ | 337 | $\color{royalblue}{\textbf{22a1}}$, $\color{royalblue}{\textbf{227e}}$, $\color{royalblue}{\textbf{2258}}$, $\color{royalblue}{\textbf{229e}}$, $\color{royalblue}{\textbf{22a9}}$, $\color{royalblue}{\textbf{22a5}}$, $\color{royalblue}{\textbf{22ab}}$ |
+| Arctis Nova 7P | ✅ | 25 | $\color{royalblue}{\textbf{220a}}$, $\color{royalblue}{\textbf{22a7}}$ |
+| Arctis Nova Elite | ✅ | 73 | $\color{royalblue}{\textbf{2244}}$, 2249, $\color{royalblue}{\textbf{2270}}$ |
+| Arctis GameBuds / GameBuds X | ✅ | 50 | $\color{royalblue}{\textbf{230a}}$, $\color{royalblue}{\textbf{2317}}$ |
 <!-- STATS:DEVICES:END -->
 
 > ✅ Confirmed by at least one opted-in user
@@ -314,9 +372,6 @@ It detects your distribution, installs the matching native package (pacman repos
 
 Or install manually for your distribution below. All native packages (AUR / COPR / PPA) pull in every dependency automatically. After installing, run `asm-setup` once — it configures udev rules, systemd services, PipeWire and downloads the HRIR file.
 
-> [!IMPORTANT]
-> **Arch users — use the signed pacman repository, not the AUR, for now.** The AUR package is behind the latest release: our release automation stopped being able to push to it (issue #229), and the fix has to reach the AUR through that same automation. The **signed pacman repository below is independent of the AUR and always carries the latest release** — it's the recommended way to install and update ASM on Arch until the AUR catches up.
-
 <details open>
 <summary><strong>Arch Linux / CachyOS / Manjaro (signed repository — recommended)</strong></summary>
 
@@ -365,9 +420,6 @@ already provides them (CachyOS does), its own versions keep priority.
 <details>
 <summary><strong>Arch Linux / CachyOS / Manjaro (AUR)</strong></summary>
 
-> [!NOTE]
-> The AUR package is currently **behind the latest release** (see the note above): the release automation could no longer push to it, which is fixed but has yet to land there. If `yay` or `paru` fails with `fatal: No current branch`, remove the cached clone (`rm -rf ~/.cache/yay/arctis-sound-manager`) and use the signed pacman repository meanwhile.
-
 ```bash
 paru -S arctis-sound-manager
 asm-setup
@@ -393,7 +445,11 @@ sudo apt update && sudo apt install arctis-sound-manager
 asm-setup
 ```
 
-> The PPA builds for Ubuntu 24.04 (Noble) and 26.04 (Resolute). Once Ubuntu retires a series, Launchpad stops accepting uploads for it but keeps serving the last package published before then — so **25.10 (Questing) is stuck on 1.2.8**, and `apt` will not say so. On any other series, and on Debian, install the `.deb` from the [latest release](https://github.com/loteran/Arctis-Sound-Manager/releases/latest) instead:
+> The PPA builds for Ubuntu 24.04 (Noble) and 26.04 (Resolute), and both always get the latest release.
+>
+> **Ubuntu 25.10 (Questing) users: the PPA is stuck on 1.2.8 for you, and `apt` will not say so.** Ubuntu ended support for 25.10 in July 2026, and Launchpad refuses new uploads for a retired series. Either:
+> - **upgrade to Ubuntu 26.04** (your system stopped getting security updates anyway) — the PPA then updates ASM normally;
+> - or install the `.deb` from the [latest release](https://github.com/loteran/Arctis-Sound-Manager/releases/latest), as on any other series and on Debian:
 >
 > ```bash
 > sudo add-apt-repository -r ppa:loteran/arctis-sound-manager   # if you added it
@@ -457,7 +513,7 @@ Inside a Distrobox, ASM's daemon is supposed to talk to your **host** PipeWire t
 <details>
 <summary><strong>NixOS (flakes or classic)</strong></summary>
 
-ASM ships a first-class NixOS module (`nix/module.nix`) that wires up udev rules, systemd user services, PipeWire filter-chain, and all LADSPA plugins automatically. The module replaces `asm-setup`, so you normally don't need to run it — but since v1.1.68 it is safe to do so (the crash on the missing `update-desktop-database` tool has been removed), which is useful for the HRIR repair described below.
+ASM ships a first-class NixOS module (`nix/module.nix`) that wires up udev rules, systemd user services, PipeWire filter-chain, and all LADSPA plugins automatically. The module replaces `asm-setup`, so you normally don't need to run it — but running it is safe, which is useful for the HRIR repair described below.
 
 **Flake-based config** — add to your `flake.nix`:
 
@@ -624,33 +680,6 @@ asm-cli desktop write   # writes ~/.config/autostart/arctis-sound-manager.deskto
 ---
 
 ## Upgrading
-
-> ⚠️ **Upgrading to 1.2.1 on Arch — remove, then reinstall**
->
-> Up to 1.2.0, the Arch package shipped its own copies of `dbus-next` and `pulsectl` inside
-> `site-packages`. From 1.2.1 they are proper dependencies (`python-dbus-next`,
-> `python-pulsectl`), so pacman refuses to install those packages over the files the old version
-> still owns, and the upgrade aborts:
->
-> ```
-> error: failed to commit transaction (conflicting files)
-> python-dbus-next: /usr/lib/python3.14/site-packages/dbus_next/... exists in filesystem
-> ```
->
-> Remove the old package first — it takes its bundled copies with it — then install:
->
-> ```bash
-> paru -R arctis-sound-manager
-> paru -S arctis-sound-manager
-> ```
->
-> Your audio profiles in `~/.config/arctis_manager/profiles/` are preserved, and `asm-setup` runs
-> again on install. Fresh installs are unaffected, and later upgrades work normally.
->
-> **Do not** reach for `pacman --overwrite` here: it leaves the files owned by *both* packages, and
-> the ASM upgrade then deletes them on its way out — gutting `python-dbus-next` and
-> `python-pulsectl`. If you already did, repair them with
-> `sudo pacman -S python-dbus-next python-pulsectl`.
 
 <details>
 <summary><strong>Arch / CachyOS / Manjaro</strong></summary>
@@ -824,6 +853,51 @@ Example Waybar module showing the battery, hidden when the headset is off:
 }
 ```
 
+## EQ presets, app routing and repair from the command line
+
+What the tray and the mixer do, without the window — for shortcuts, scripts
+and the Steam Deck plugin below:
+
+```bash
+asm-cli preset                       # active preset and favorites of each channel
+asm-cli preset game "Counter-Strike 2"   # apply a Sonar preset (Sonar mode only)
+asm-cli route                        # the apps playing and their channel
+asm-cli route Firefox media          # send an app to a channel, saved like a drag in the mixer
+asm-cli repair                       # restart the audio effects and WirePlumber (never PipeWire)
+asm-cli profile                      # your profiles and the output playing now
+asm-cli profile Speakers             # apply a profile
+```
+
+`preset` and `route` take `--json`. An app saved with `route` keeps its
+channel next time it plays, even if it is not playing now.
+
+## Steam Deck: control from Game Mode (Decky)
+
+In Game Mode there is no tray and no ASM window. The **Decky plugin** puts ASM
+in the Quick Access menu (the `…` button): headset state and battery, volume
+and mute of each channel, the Sonar preset of each channel from your
+favorites, the channel each playing app goes to, and **Repair audio**.
+
+It needs [Decky Loader](https://decky.xyz) and ASM itself installed (from
+Desktop Mode). **On SteamOS the ASM installer adds the plugin by itself** when
+Decky Loader is already there, and updates it each time you run it again to
+update ASM. Installed Decky after ASM? Run the installer once more. Or add it by
+hand: Decky → Settings → Developer → *Install plugin from URL*:
+
+```
+https://github.com/loteran/Arctis-Sound-Manager/releases/latest/download/arctis-sound-manager-decky.zip
+```
+
+The plugin is only a remote control for the installed `asm-cli`: it updates
+with each ASM release and never holds audio logic of its own.
+
+It also works on a desktop PC in Steam's Big Picture mode: install Decky
+Loader, start Big Picture and press **Ctrl+2** to open the Quick Access menu.
+
+**Steam Deck owners wanted:** the plugin is tested on a desktop, not yet on a
+Deck. If you try it, please report in
+[#467](https://github.com/loteran/Arctis-Sound-Manager/issues/467), working or not.
+
 ---
 
 ## Virtual surround 7.1
@@ -923,7 +997,7 @@ To request a new language, open a [GitHub issue](https://github.com/loteran/Arct
 ## Community stats
 
 <!-- STATS:META:START -->
-_Based on **1880** unique users (**82662** anonymous data points) — last updated 2026-12-07_
+_Based on **2077** unique users (**89213** anonymous data points) — last updated 2026-12-23_
 <!-- STATS:META:END -->
 
 > Anonymous usage data shared voluntarily by opted-in users.
@@ -935,36 +1009,36 @@ _Based on **1880** unique users (**82662** anonymous data points) — last updat
 <!-- STATS:TESTED_DISTROS:START -->
 | Distribution | Install method | Users |
 |---|---|---|
-| CachyOS | 🎯 AUR | 👥 758 |
-| Arch Linux | 🎯 AUR | 👥 389 |
-| Linux Mint 22.3 | 🎯 PPA | 👥 95 |
-| Nobara Linux 44 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 74 |
-| Ubuntu 26.04.1 LTS | 🎯 PPA | 👥 73 |
-| Fedora Linux 44 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 71 |
-| Pop!_OS 24.04 LTS | 🎯 PPA | 👥 40 |
-| Fedora Linux 45 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 39 |
-| Omarchy | 🎯 AUR | 👥 35 |
-| EndeavourOS | 🎯 AUR | 👥 35 |
-| Nobara Linux 44 | 🎯 COPR | 👥 25 |
-| Nobara | 🎯 COPR | 👥 25 |
+| CachyOS | 🎯 AUR | 👥 834 |
+| Arch Linux | 🎯 AUR | 👥 435 |
+| Linux Mint 22.3 | 🎯 PPA | 👥 98 |
+| Ubuntu 26.04.1 LTS | 🎯 PPA | 👥 85 |
+| Nobara Linux 44 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 71 |
+| Fedora Linux 44 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 68 |
+| Fedora Linux 45 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 54 |
+| Nobara | 🎯 COPR | 👥 48 |
+| Pop!_OS 24.04 LTS | 🎯 PPA | 👥 41 |
+| Omarchy | 🎯 AUR | 👥 41 |
+| EndeavourOS | 🎯 AUR | 👥 37 |
 | Fedora Linux 44 (Workstation Edition) | 🎯 COPR | 👥 24 |
-| Ubuntu 26.04 LTS | 🎯 PPA | 👥 18 |
+| Ubuntu 26.04 LTS | 🎯 PPA | 👥 17 |
 | Garuda Linux | 🎯 AUR | 👥 17 |
+| Fedora Linux 45 (Workstation Edition) | 🎯 COPR | 👥 17 |
+| Nobara Linux 44 | 🎯 COPR | 👥 15 |
 | Nobara Linux 43 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 14 |
 | Manjaro Linux | 🎯 AUR | 👥 13 |
-| Fedora Linux 45 (Workstation Edition) | 🎯 COPR | 👥 11 |
-| Ubuntu 24.04.4 LTS | 🎯 PPA | 👥 9 |
+| Ubuntu 26.10 | 🎯 PPA | 👥 11 |
 | Debian GNU/Linux 13 (trixie) | 🎯 PPA | 👥 9 |
 | Bazzite | 📦 Source | 👥 9 |
-| Ubuntu 26.10 | 🎯 PPA | 👥 8 |
+| Ubuntu 24.04.5 LTS | 🎯 PPA | 👥 8 |
+| Ubuntu 24.04.4 LTS | 🎯 PPA | 👥 8 |
 | NixOS 26.11 (Zokor) | 📦 Source | 👥 8 |
 | Zorin OS 18.1 | 🎯 PPA | 👥 7 |
-| Ubuntu 24.04.5 LTS | 🎯 PPA | 👥 6 |
 | NixOS 26.05 (Yarara) | 📦 Source | 👥 6 |
+| Linux Mint 27 | 🎯 PPA | 👥 6 |
 | Fedora Linux 44 (Forty Four) | 🎯 COPR | 👥 6 |
+| PikaOS 4 | 📦 Source | 👥 5 |
 | SteamOS | 📦 Source | 👥 4 |
-| PikaOS 4 | 📦 Source | 👥 4 |
-| Artix Linux | 🎯 AUR | 👥 4 |
 <!-- STATS:TESTED_DISTROS:END -->
 </details>
 
@@ -974,43 +1048,43 @@ _Based on **1880** unique users (**82662** anonymous data points) — last updat
 <!-- STATS:HEADSETS:START -->
 | Headset | Installs |
 |---|---|
-| Arctis Nova Pro Wireless | 639 |
-| Arctis Nova 7 (Gen 2) | 300 |
-| Arctis Nova 5 Wireless | 166 |
-| Arctis Nova Pro Omni | 100 |
-| Arctis Nova 7 (Gen 1) | 81 |
-| Arctis Pro Wireless | 74 |
-| Arctis Nova Pro Wired | 71 |
-| Arctis 7+ | 64 |
-| Arctis Nova 3 Wireless | 63 |
-| Arctis Nova Elite | 61 |
-| Arctis GameBuds | 47 |
-| Arctis 7/Pro Gaming | 41 |
-| Arctis Nova 7P (Gen 2) | 32 |
-| Arctis 9 Wireless | 28 |
-| Arctis Nova 3 | 19 |
-| Arctis Pro GameDAC | 12 |
-| Arctis 1/7X/7P Wireless | 8 |
+| Arctis Nova Pro Wireless | 687 |
+| Arctis Nova 7 (Gen 2) | 337 |
+| Arctis Nova 5 Wireless | 194 |
+| Arctis Nova Pro Omni | 115 |
+| Arctis Nova 7 (Gen 1) | 85 |
+| Arctis Nova Pro Wired | 80 |
+| Arctis Pro Wireless | 78 |
+| Arctis Nova 3 Wireless | 76 |
+| Arctis Nova Elite | 73 |
+| Arctis 7+ | 67 |
+| Arctis GameBuds | 50 |
+| Arctis 7/Pro Gaming | 46 |
+| Arctis 9 Wireless | 34 |
+| Arctis Nova 7P (Gen 2) | 34 |
+| Arctis Nova 3 | 21 |
+| Arctis Pro GameDAC | 13 |
+| Arctis 1/7X/7P Wireless | 10 |
 <!-- STATS:HEADSETS:END -->
 
 <!-- STATS:DISTROS:START -->
 | Distribution | Installs |
 |---|---|
-| CachyOS | 758 |
-| Arch Linux | 389 |
-| Linux Mint 22.3 | 95 |
-| Nobara Linux 44 (KDE Plasma Desktop Edition) | 74 |
-| Ubuntu 26.04.1 LTS | 73 |
-| Fedora Linux 44 (KDE Plasma Desktop Edition) | 71 |
-| Pop!_OS 24.04 LTS | 40 |
-| Fedora Linux 45 (KDE Plasma Desktop Edition) | 39 |
-| Omarchy | 35 |
-| EndeavourOS | 35 |
-| Nobara Linux 44 | 25 |
-| Nobara | 25 |
+| CachyOS | 834 |
+| Arch Linux | 435 |
+| Linux Mint 22.3 | 98 |
+| Ubuntu 26.04.1 LTS | 85 |
+| Nobara Linux 44 (KDE Plasma Desktop Edition) | 71 |
+| Fedora Linux 44 (KDE Plasma Desktop Edition) | 68 |
+| Fedora Linux 45 (KDE Plasma Desktop Edition) | 54 |
+| Nobara | 48 |
+| Pop!_OS 24.04 LTS | 41 |
+| Omarchy | 41 |
+| EndeavourOS | 37 |
 | Fedora Linux 44 (Workstation Edition) | 24 |
-| Ubuntu 26.04 LTS | 18 |
+| Ubuntu 26.04 LTS | 17 |
 | Garuda Linux | 17 |
+| Fedora Linux 45 (Workstation Edition) | 17 |
 <!-- STATS:DISTROS:END -->
 </details>
 
@@ -1051,6 +1125,14 @@ curl -fsSL https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/s
 ---
 
 ## Troubleshooting
+
+### Graph monitor (`pw-dump --monitor`)
+
+The daemon and the media router keep one long-lived `pw-dump --monitor` and read
+the PipeWire graph from it (ASM's own graph changes are re-read directly for a
+couple of seconds). It is off automatically on PipeWire older than 0.3.52. If
+you suspect it, set `ASM_PW_MONITOR=0` in the environment of the services to
+get the previous behaviour (one `pw-dump` per read).
 
 ### Safe mode (EQ auto-disabled after a crash)
 
@@ -1130,6 +1212,19 @@ asm-cli tools probe                 # read-only queries to the headset, raw repl
 ARCTIS_LOG_LEVEL=debug systemctl --user restart arctis-manager
 journalctl --user -u arctis-manager -f
 ```
+
+### Behaviour watch (for bug hunting)
+
+For problems that build up slowly (high CPU at rest, memory creeping up, sound sputtering after hours), turn the watch on, use ASM as usual, and look at what it noted. It is **off by default** and costs nothing while off.
+
+```bash
+asm-cli watch on        # or Settings → Advanced → Behaviour watch
+asm-cli watch status    # what was noted, per process (daemon, router, stream guard)
+asm-cli watch live      # follow new findings as they appear (--duration S to stop by itself)
+asm-cli watch off
+```
+
+Each ASM process looks at itself once a minute and writes only when it finds something new: processes or connections started while nothing was going on (S1), memory / file-handle / thread growth over 30+ minutes (S2), and log floods or restart loops (S3). Findings stay in `~/.local/state/arctis_manager/watch/` on your machine and are never sent anywhere. "Show findings" and `asm-cli watch status` list those of the last 24 hours; older ones stay in the file. Every bug report also carries a short **Behaviour check** section (what ASM spawned or connected to in the last 15 minutes), whether or not the watch is on.
 
 ### Tips for a good report
 
@@ -1312,6 +1407,7 @@ Thanks to everyone who has contributed code, fixes, or community support:
 | [FrDrebin](https://github.com/FrDrebin) | Tested the Nova Pro Omni's settings and screen on hardware, traced its screen glitch to the charging battery, and posted the probe ASM now reads the Omni's base station settings from ([#330](https://github.com/loteran/Arctis-Sound-Manager/issues/330), [#331](https://github.com/loteran/Arctis-Sound-Manager/issues/331)) |
 | [DingusMcRinkyDinky](https://github.com/DingusMcRinkyDinky) | Separate left/right output volume ([#403](https://github.com/loteran/Arctis-Sound-Manager/issues/403)); the Headset page's Events card, noise-cancelling card and button grid; per-earbud GameBuds battery; "Follow the system" theme and themed window frame; a window that opens ten times faster; the silent Sonar Media channel fix; the Swedish user manual and translation ([#405](https://github.com/loteran/Arctis-Sound-Manager/pull/405)–[#423](https://github.com/loteran/Arctis-Sound-Manager/pull/423)) |
 | [Azykle](https://github.com/Azykle) | Auto Spatial Audio no longer tripped by short surround streams ([#397](https://github.com/loteran/Arctis-Sound-Manager/pull/397)); native Steam games detected again after a one-off /proc read failure ([#424](https://github.com/loteran/Arctis-Sound-Manager/pull/424)) |
+| [IgnisAstra](https://github.com/IgnisAstra) | Found why dropdowns closed on their own with no headset connected (the Events tiles shown then hidden every second) and fixed it ([#453](https://github.com/loteran/Arctis-Sound-Manager/pull/453)) |
 | [lordrasmus](https://github.com/lordrasmus) | Spare battery and ANC mode on the base station's OLED ([#438](https://github.com/loteran/Arctis-Sound-Manager/pull/438)); channel cards naming the headset ASM actually drives when two are plugged in ([#437](https://github.com/loteran/Arctis-Sound-Manager/pull/437)) |
 | [PointyKite](https://github.com/PointyKite) | Tested the Nova Elite's on-device EQ against GG on Windows, and posted the probe that settled the Elite's settings layout and its microphone / Bluetooth EQ frames ([#327](https://github.com/loteran/Arctis-Sound-Manager/issues/327), [#331](https://github.com/loteran/Arctis-Sound-Manager/issues/331)); diagnosed the unquoted Bluetooth target that killed the Game/Chat/Media loopbacks and the routing override it left behind ([#385](https://github.com/loteran/Arctis-Sound-Manager/issues/385), [#386](https://github.com/loteran/Arctis-Sound-Manager/issues/386)) |
 | [globeFrEak](https://github.com/globeFrEak) | The Arctis 9 probe that showed ASM never read its status and sent its auto-off delay in seconds ([#331](https://github.com/loteran/Arctis-Sound-Manager/issues/331)) |
@@ -1319,13 +1415,17 @@ Thanks to everyone who has contributed code, fixes, or community support:
 | [Fabi0699](https://github.com/Fabi0699) | Traced the Nova 5 crackling to ASM's status poll with usbmon and timing statistics, decoded the dongle's power/charging/battery push reports and proposed the fix ([#348](https://github.com/loteran/Arctis-Sound-Manager/issues/348)); an hour of push logs that let the Nova 5 drop the status poll entirely ([#364](https://github.com/loteran/Arctis-Sound-Manager/issues/364)) |
 | [Anotherdoomguy](https://github.com/Anotherdoomguy) | Logged the Arctis Pro Wireless base's raw replies and ran the screen probe that confirmed GG's OLED layout, fixing the base screen and the spare-battery reading ([#363](https://github.com/loteran/Arctis-Sound-Manager/issues/363), [#305](https://github.com/loteran/Arctis-Sound-Manager/issues/305)); a SteelSeries GG capture of the Nova Pro Wireless that added the base's battery push ([#337](https://github.com/loteran/Arctis-Sound-Manager/issues/337)) |
 | [phifogg](https://github.com/phifogg) | Traced a daemon abort on a Nova Pro Wireless to a USB reset racing the release of the same handle, from an Apport trace, and found the other program holding the headset that triggered it ([#374](https://github.com/loteran/Arctis-Sound-Manager/issues/374)) |
+| [Canni22](https://github.com/Canni22) | Reviewed the Steam Deck plugin before any Deck tester: had it log why an action failed, and predicted the parallel start of a stopped distrobox container that left the panel empty after a reboot ([#467](https://github.com/loteran/Arctis-Sound-Manager/issues/467)) |
+| [BrBrRoman](https://github.com/BrBrRoman) | Mapped the Arctis Nova 5's firmware, wireless-mode, microphone-source and Bluetooth-EQ replies on real hardware, and fixed the probe's EQ gain decoding for that headset ([#463](https://github.com/loteran/Arctis-Sound-Manager/pull/463), [#464](https://github.com/loteran/Arctis-Sound-Manager/pull/464)), and added the Nova 5 audio source setting, measured with BlueZ and HFP ([#472](https://github.com/loteran/Arctis-Sound-Manager/pull/472)) |
 | [gouwschristo](https://github.com/gouwschristo) | Worked out how the Arctis Nova 5 reports its stored EQ curve (the `0x20` audio settings reply, band offset and gain encoding) and posted the real reply ASM now decodes ([#347](https://github.com/loteran/Arctis-Sound-Manager/issues/347)) |
 | [Sev501](https://github.com/Sev501) | Arctis GameBuds: probe and SteelSeries GG captures that gave the touch-gesture table and its action codes, and the hardware test that showed which gestures the firmware lets go of ([#337](https://github.com/loteran/Arctis-Sound-Manager/issues/337), [#331](https://github.com/loteran/Arctis-Sound-Manager/issues/331)); the Nova Pro Wireless GG capture that confirmed its mic gain layout |
 | [DarNCelsius](https://github.com/DarNCelsius) | Arctis Nova 3 Wireless probes, before and after setting known values, that confirmed where the headset reports its mic volume, sidetone and volume limiter ([#331](https://github.com/loteran/Arctis-Sound-Manager/issues/331)) |
+| [Boosh1](https://github.com/Boosh1) | Found that ASM's output pickers opened and closed a PulseAudio connection every 5 seconds, flooding Discord with client events ([#469](https://github.com/loteran/Arctis-Sound-Manager/issues/469)); found why the Silverblue/Kinoite installer failed (Fedora 41 container the COPR no longer builds for) and proposed the host-matched fix ([#476](https://github.com/loteran/Arctis-Sound-Manager/issues/476)) |
 | [GaryBaker54](https://github.com/GaryBaker54) | Traced the hidraw reset loop to fwupd re-binding the HID driver every 20 seconds and designed the in-place reopen of the replaced node ([#383](https://github.com/loteran/Arctis-Sound-Manager/issues/383)) |
 | [DonutWrecker](https://github.com/DonutWrecker) | Windows GG capture and USB/HID descriptors of the Arctis 5 (2017), from which its device profile was built ([#331](https://github.com/loteran/Arctis-Sound-Manager/issues/331)) |
 | [N0SY1](https://github.com/N0SY1) | Reported the Arctis Pro Wireless sound card vanishing with the `lsusb -t` that showed its audio interface left without a driver ([#365](https://github.com/loteran/Arctis-Sound-Manager/issues/365)) |
 | [Azykle](https://github.com/Azykle) | Traced Auto Spatial Audio flipping to virtual surround on a Cloudflare challenge page's short 8-channel audio probe, measured it, and fixed it with a 10 s source dwell (PR [#397](https://github.com/loteran/Arctis-Sound-Manager/pull/397)) |
+| [TwinCypher](https://github.com/TwinCypher) | Diagnosed the ~15 s logout/shutdown hang: the tray waiting on a daemon stop that systemd held until the tray itself was gone ([#478](https://github.com/loteran/Arctis-Sound-Manager/issues/478)) |
 
 ---
 

@@ -61,6 +61,7 @@ def _active_eq_preset(channel: str) -> str:
 _EQ_CHANNEL_PRIORITY = ("game", "media", "aux", "output", "chat")
 
 _REFRESH_INTERVAL_S = 5.0
+_PLAYING_SNAPSHOT_MAX_AGE_S = 4.0
 _SPLASH_DURATION_S = 3.0
 # Fallback OLED transport parameters for devices that carry no ``oled:``
 # section in their YAML.  These values match the Nova Pro Wireless defaults
@@ -120,6 +121,24 @@ _OLED_SEND_TIMEOUT_UNACKED_MS = 20
 _OLED_UNACKED_STREAK = 2
 
 _BURN_IN_INTERVAL_S = 60.0
+
+# A frame byte-identical to the last one the panel accepted is not sent again
+# (the refresh loop used to repaint the same picture every 5 s, ~60 ms of CPU
+# each). It is still resent after this long, so a panel that lost its picture
+# without telling us (firmware blank, glitch) is repainted:
+#  - 60 s on keepalive devices (Nova Pro family): their firmware puts the panel
+#    to sleep after about a minute without host traffic (#31); the brightness
+#    keepalive is still written every cycle, this makes the picture follow the
+#    same cadence as the burn-in shift.
+#  - 300 s elsewhere: pure safety net, nothing is known to need it.
+_FRAME_RESEND_KEEPALIVE_S = 60.0
+_FRAME_RESEND_SAFETY_S = 300.0
+
+# An idle scroll thread (nothing overflows, or marquee off) sleeps this long
+# between looks at the settings. It is woken at once by its reset event on a
+# settings change (refresh) or a text change (update_display), and by stop();
+# this is only the fallback, one refresh cycle.
+_SCROLL_IDLE_RECHECK_S = 5.0
 
 # While the session is locked or idle the panel stays dark, except for this
 # long after a settings change from the GUI — so adjusting the screen from a
@@ -200,6 +219,13 @@ class OledManager:
         self._keepalive: bool = oled_cfg.keepalive if oled_cfg is not None else True
         self._handed_back: bool = False
         self._brightness_sent: int | None = None
+        # Last frame (cropped bytes) the panel accepted, and when; None forces
+        # the next frame out. See _invalidate_frame().
+        self._last_frame: bytes | None = None
+        self._last_frame_at: float = 0.0
+        # Scroll-relevant content of the last render, to wake the marquee
+        # threads when it changes.
+        self._scroll_key: tuple | None = None
 
         if oled_cfg is not None and oled_cfg.protocol == 'siberia_840':
             self._protocol = SiberiaOledProtocol(
@@ -358,6 +384,16 @@ class OledManager:
         self._take_screen()
         for packet in packets:
             self._send_oled_packet(packet)
+        self._invalidate_frame()
+
+    def _invalidate_frame(self) -> None:
+        """Forget the last sent frame: the next one goes out whatever it is.
+
+        Called whenever the panel's content is no longer what we last sent, or
+        we cannot tell: screen handed back or blanked, splash, screen back on,
+        failed send, device re-attached.
+        """
+        self._last_frame = None
 
     def set_brightness(self, level: int) -> None:
         packet = self._protocol.build_brightness_packet(level)
@@ -380,10 +416,12 @@ class OledManager:
         """
         if self._protocol.can_go_dark:
             self._send_oled_packet(self._protocol.build_brightness_packet(0), control=True)
+            self._invalidate_frame()
             return
         self._take_screen()
         for packet in self._protocol.build_blank_frame_packets():
             self._send_oled_packet(packet)
+        self._invalidate_frame()
 
     def _take_screen(self) -> None:
         """Send the protocol's preamble before a frame, when it is due."""
@@ -405,6 +443,7 @@ class OledManager:
     def _hand_back_screen(self) -> None:
         self._send_oled_packet(self._protocol.build_return_to_ui_packet(), control=True)
         self._handed_back = True
+        self._invalidate_frame()
         with self._preamble_lock:
             self._preamble_at = 0.0
 
@@ -438,6 +477,11 @@ class OledManager:
     def stop(self) -> None:
         was_running = self._thread is not None
         self._stop_event.set()
+        # The marquee threads sleep on these events: wake them to see the stop.
+        for ev in (self._reset_scroll_event, self._eq_reset_event,
+                   self._profile_reset_event, self._eq_chat_reset_event,
+                   self._media_reset_event):
+            ev.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
             self._thread = None
@@ -490,6 +534,7 @@ class OledManager:
             if self._screen_off:
                 self._screen_off = False
                 self._off_for_away = False
+                self._invalidate_frame()
                 self.set_brightness(self._core.general_settings.oled_brightness)
             self._last_update_time = datetime.now().timestamp()
 
@@ -541,14 +586,18 @@ class OledManager:
         )
 
         self._blink = not self._blink
-        eq_channel = self._listened_eq_channel()
-        if eq_channel != self._eq_channel:
-            self._eq_channel = eq_channel
-            self._eq_scroll_offset = 0
-            self._eq_reset_event.set()
-        eq_label, eq_preset = self._displayed_eq(eq_channel)
-
         gs = self._core.general_settings
+        # Which channel is being listened to costs a whole pw-dump (~1.5 MB
+        # parsed, ~60 ms of CPU) and only the EQ line uses it, and not even
+        # that in custom (hardware EQ) mode: skip it when nothing shows it.
+        # _eq_channel keeps its last value for when the line comes back.
+        if gs.oled_show_eq and not self._hardware_eq_active():
+            eq_channel = self._listened_eq_channel()
+            if eq_channel != self._eq_channel:
+                self._eq_channel = eq_channel
+                self._eq_scroll_offset = 0
+                self._eq_reset_event.set()
+        eq_label, eq_preset = self._displayed_eq(self._eq_channel)
 
         # 24-hour ("14:05") or 12-hour ("2:05 PM") clock, per user setting.
         if getattr(gs, "oled_time_24h", True):
@@ -638,11 +687,37 @@ class OledManager:
             self._current_image = image
             self._header_h = header_h
 
+        self._wake_scroll_threads(
+            active_profile, eq_label, eq_preset, eq_chat_preset,
+            getattr(image, "height", 0))
+
         # On activity (user interaction), reset scroll and send immediately
         if activity:
             self._reset_scroll()
 
         self._send_current_frame()
+
+    def _wake_scroll_threads(self, profile: str, eq_label: str, eq_preset: str,
+                             eq_chat: str, image_h: int) -> None:
+        """Wake the marquee threads whose text just changed.
+
+        Idle marquee threads sleep until woken (see _scroll_wait_on); a text
+        that becomes too long for the panel has to tell them. The media line
+        has its own signal in update_display.
+        """
+        key = (profile, eq_label, eq_preset, eq_chat, image_h)
+        old = self._scroll_key
+        self._scroll_key = key
+        if old is None or old == key:
+            return
+        if old[0] != profile:
+            self._profile_reset_event.set()
+        if old[1:3] != key[1:3]:
+            self._eq_reset_event.set()
+        if old[3] != eq_chat:
+            self._eq_chat_reset_event.set()
+        if old[4] != image_h:
+            self._reset_scroll_event.set()
 
     def _check_usb_device_reattached(self) -> None:
         """Reset the circuit breaker if the underlying USB device object changed.
@@ -657,6 +732,7 @@ class OledManager:
             self._last_usb_device_id = current_id
             self._frame_fail_streak = 0
             self._suspend_until = 0.0
+            self._invalidate_frame()
 
     def _send_current_frame(self) -> None:
         if self._off_for_away:
@@ -678,6 +754,23 @@ class OledManager:
                 self._current_image, self._scroll_offset + self._burn_in_y,
                 self._header_h, self._burn_in_x,
             )
+        # Taking the screen may send the protocol's preamble (Siberia 840, on
+        # its own refresh period): that is a keepalive, and it redraws the
+        # panel, so a preamble that went out forces the frame out with it.
+        preamble_before = self._preamble_at
+        self._take_screen()
+        if self._preamble_at != preamble_before:
+            self._invalidate_frame()
+
+        # Identical to what the panel already shows: nothing to send (the
+        # periodic refresh used to repaint the same picture every 5 s).
+        # Resent anyway once the safety-net age is reached.
+        resend_after = (_FRAME_RESEND_KEEPALIVE_S if self._keepalive
+                        else _FRAME_RESEND_SAFETY_S)
+        if (self._last_frame is not None and frame == self._last_frame
+                and time.monotonic() - self._last_frame_at < resend_after):
+            return
+
         packets = self._protocol.build_frame_packets(
             frame, self._protocol.DISPLAY_WIDTH, self._protocol.DISPLAY_HEIGHT
         )
@@ -688,7 +781,6 @@ class OledManager:
         # never sent at all, and the DAC kept whatever it had drawn there.
         # On the wired GameDAC that happened on every single frame, because it
         # executes screen writes without ever acknowledging them.
-        self._take_screen()
         frame_ok = True
         for packet in packets:
             if not self._send_oled_packet(packet):
@@ -696,7 +788,12 @@ class OledManager:
 
         if frame_ok:
             self._frame_fail_streak = 0
+            self._last_frame = bytes(frame)
+            self._last_frame_at = time.monotonic()
             return
+
+        # The panel may hold half a frame: whatever comes next goes out whole.
+        self._invalidate_frame()
 
         if self._last_send_errno == errno.EBUSY:
             self._frame_fail_streak += 1
@@ -887,6 +984,7 @@ class OledManager:
                 self._off_for_away = False
                 self._screen_off = False
                 self._last_update_time = datetime.now().timestamp()
+                self._invalidate_frame()
                 self.set_brightness(gs.oled_brightness)
                 self._reset_scroll()
             return False
@@ -925,6 +1023,7 @@ class OledManager:
             self._screen_off = False
             self._off_for_away = False
             self._last_update_time = datetime.now().timestamp()
+            self._invalidate_frame()
             self.set_brightness(gs.oled_brightness)
             if gs.oled_custom_display:
                 self._reset_scroll()
@@ -946,7 +1045,10 @@ class OledManager:
         Chat never wins over another channel: a Discord call stays open while
         the game is what is actually being listened to.
         """
-        playing = playing_channels()
+        # Display only: the daemon watchdog dumps the graph every 5 s too, so
+        # reuse its snapshot when it is fresh enough (ASM's own graph changes
+        # drop it) instead of spawning a second pw-dump.
+        playing = playing_channels(max_age=_PLAYING_SNAPSHOT_MAX_AGE_S)
         if playing and playing != {"chat"}:
             playing = playing - {"chat"}
         if not playing or self._eq_channel in playing:
@@ -988,18 +1090,20 @@ class OledManager:
             self._header_h = header_h
         self._send_current_frame()
 
+    def _wait_on(self, event: threading.Event, seconds: float) -> bool:
+        """Block on `event` for up to `seconds`: no polling.
+
+        stop() sets every reset event, so a stop wakes the sleeper at once.
+        True = stop or reset requested, False = the time elapsed.
+        """
+        if self._stop_event.is_set():
+            return True
+        event.wait(seconds)
+        return self._stop_event.is_set() or event.is_set()
+
     def _eq_scroll_wait(self, seconds: float) -> bool:
-        """Like _scroll_wait but interrupts on EQ reset instead of vertical scroll reset."""
-        deadline = datetime.now().timestamp() + seconds
-        while True:
-            if self._stop_event.is_set():
-                return True
-            if self._eq_reset_event.is_set():
-                return True
-            remaining = deadline - datetime.now().timestamp()
-            if remaining <= 0:
-                return False
-            self._stop_event.wait(min(remaining, 0.05))
+        """Sleep up to `seconds`; True as soon as stop or a reset is requested."""
+        return self._wait_on(self._eq_reset_event, seconds)
 
     def _eq_scroll_loop(self) -> None:
         """Horizontal marquee thread for the EQ name line when it overflows 128px."""
@@ -1011,7 +1115,7 @@ class OledManager:
                 gs = self._core.general_settings
                 eq_speed = gs.oled_eq_scroll_speed
                 if not gs.oled_show_eq or not gs.oled_custom_display or eq_speed == 0:
-                    if self._eq_scroll_wait(0.5):
+                    if self._eq_scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 
@@ -1029,7 +1133,7 @@ class OledManager:
 
                 if max_offset <= 0:
                     logger.debug("EQ scroll: text fits, no scroll needed")
-                    if self._eq_scroll_wait(0.5):
+                    if self._eq_scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 
@@ -1059,16 +1163,8 @@ class OledManager:
                 self._stop_event.wait(0.5)
 
     def _profile_scroll_wait(self, seconds: float) -> bool:
-        deadline = datetime.now().timestamp() + seconds
-        while True:
-            if self._stop_event.is_set():
-                return True
-            if self._profile_reset_event.is_set():
-                return True
-            remaining = deadline - datetime.now().timestamp()
-            if remaining <= 0:
-                return False
-            self._stop_event.wait(min(remaining, 0.05))
+        """Sleep up to `seconds`; True as soon as stop or a reset is requested."""
+        return self._wait_on(self._profile_reset_event, seconds)
 
     def _profile_scroll_loop(self) -> None:
         """Horizontal marquee thread for the Profile name line when it overflows 128px."""
@@ -1080,7 +1176,7 @@ class OledManager:
                 gs = self._core.general_settings
                 speed = gs.oled_eq_scroll_speed
                 if not gs.oled_show_profile or not gs.oled_custom_display or speed == 0:
-                    if self._profile_scroll_wait(0.5):
+                    if self._profile_scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 
@@ -1091,7 +1187,7 @@ class OledManager:
                 max_offset = text_w - (self._renderer.WIDTH - 1)
 
                 if max_offset <= 0:
-                    if self._profile_scroll_wait(0.5):
+                    if self._profile_scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 
@@ -1118,17 +1214,8 @@ class OledManager:
                 self._stop_event.wait(0.5)
 
     def _scroll_wait(self, seconds: float) -> bool:
-        """Wait for seconds, but return True immediately if stop or reset is requested."""
-        deadline = datetime.now().timestamp() + seconds
-        while True:
-            if self._stop_event.is_set():
-                return True
-            if self._reset_scroll_event.is_set():
-                return True
-            remaining = deadline - datetime.now().timestamp()
-            if remaining <= 0:
-                return False
-            self._stop_event.wait(min(remaining, 0.05))
+        """Sleep up to `seconds`; True as soon as stop or a reset is requested."""
+        return self._wait_on(self._reset_scroll_event, seconds)
 
     def _scroll_loop(self) -> None:
         """Fast scroll thread: advances scroll offset independently of content refresh."""
@@ -1140,7 +1227,7 @@ class OledManager:
                 gs = self._core.general_settings
                 speed = gs.oled_scroll_speed
                 if speed == 0 or self._screen_off or not gs.oled_custom_display:
-                    if self._scroll_wait(0.5):
+                    if self._scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 
@@ -1148,7 +1235,7 @@ class OledManager:
                     img = self._current_image
                 overflow = (img.height - self._renderer.HEIGHT) if img is not None else 0
                 if overflow <= _SCROLL_VERTICAL_DEADZONE_PX:
-                    if self._scroll_wait(0.5):
+                    if self._scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 
@@ -1186,16 +1273,8 @@ class OledManager:
                 self._stop_event.wait(0.5)
 
     def _eq_chat_scroll_wait(self, seconds: float) -> bool:
-        deadline = datetime.now().timestamp() + seconds
-        while True:
-            if self._stop_event.is_set():
-                return True
-            if self._eq_chat_reset_event.is_set():
-                return True
-            remaining = deadline - datetime.now().timestamp()
-            if remaining <= 0:
-                return False
-            self._stop_event.wait(min(remaining, 0.05))
+        """Sleep up to `seconds`; True as soon as stop or a reset is requested."""
+        return self._wait_on(self._eq_chat_reset_event, seconds)
 
     def _eq_chat_scroll_loop(self) -> None:
         """Horizontal marquee thread for the Chat EQ preset name line when it overflows 128px."""
@@ -1207,7 +1286,7 @@ class OledManager:
                 gs = self._core.general_settings
                 eq_speed = gs.oled_eq_scroll_speed
                 if not gs.oled_show_eq_chat or not gs.oled_custom_display or eq_speed == 0:
-                    if self._eq_chat_scroll_wait(0.5):
+                    if self._eq_chat_scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 
@@ -1216,7 +1295,7 @@ class OledManager:
                 max_offset = text_w - (self._renderer.WIDTH - 1)
 
                 if max_offset <= 0:
-                    if self._eq_chat_scroll_wait(0.5):
+                    if self._eq_chat_scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 
@@ -1243,16 +1322,8 @@ class OledManager:
                 self._stop_event.wait(0.5)
 
     def _media_scroll_wait(self, seconds: float) -> bool:
-        deadline = datetime.now().timestamp() + seconds
-        while True:
-            if self._stop_event.is_set():
-                return True
-            if self._media_reset_event.is_set():
-                return True
-            remaining = deadline - datetime.now().timestamp()
-            if remaining <= 0:
-                return False
-            self._stop_event.wait(min(remaining, 0.05))
+        """Sleep up to `seconds`; True as soon as stop or a reset is requested."""
+        return self._wait_on(self._media_reset_event, seconds)
 
     def _media_scroll_loop(self) -> None:
         """Horizontal marquee thread for the now-playing line when it overflows 128px."""
@@ -1266,7 +1337,7 @@ class OledManager:
                 now_playing = self._now_playing
                 if (not gs.oled_show_media or not gs.oled_custom_display or speed == 0
                         or not now_playing or self._screen_off):
-                    if self._media_scroll_wait(0.5):
+                    if self._media_scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 
@@ -1274,7 +1345,7 @@ class OledManager:
                 max_offset = text_w - (self._renderer.WIDTH - 1)
 
                 if max_offset <= 0:
-                    if self._media_scroll_wait(0.5):
+                    if self._media_scroll_wait(_SCROLL_IDLE_RECHECK_S):
                         continue
                     continue
 

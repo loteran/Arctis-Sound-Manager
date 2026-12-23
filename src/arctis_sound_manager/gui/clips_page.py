@@ -672,7 +672,12 @@ class ClipsPage(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
-        self._timer.start()
+        # Only the on-screen read-out needs the 1 s tick (see showEvent /
+        # hideEvent). The game poll below is NOT paused when hidden: it arms
+        # and drops the rolling capture, which must keep following games with
+        # the window closed to the tray.
+        if self.isVisible():
+            self._timer.start()
 
         # Following the game runs on its own, slower timer: detect_game() is a
         # PulseAudio round trip and the second-by-second one above is for the
@@ -1603,6 +1608,18 @@ class ClipsPage(QWidget):
             self._editor_open = False
 
     # ── status ────────────────────────────────────────────────────────────────
+
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().showEvent(event)
+        if self._closing:
+            return
+        # The label froze when the tick stopped: bring it up to date now.
+        self._update_status()
+        self._timer.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().hideEvent(event)
+        self._timer.stop()
 
     def _tick(self) -> None:
         if self._capture is not None:

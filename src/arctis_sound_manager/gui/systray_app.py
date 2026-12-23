@@ -15,7 +15,7 @@ from time import monotonic, sleep
 from dbus_next.aio.message_bus import MessageBus
 from dbus_next.constants import MessageType
 from dbus_next.message import Message
-from PySide6.QtCore import QFileSystemWatcher, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QFileSystemWatcher, QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
@@ -27,7 +27,7 @@ from arctis_sound_manager.constants import (DBUS_BUS_NAME,
 from arctis_sound_manager.gui.base_app import QBaseDesktopApp
 from arctis_sound_manager.gui.chatmix_osd import (ChatMixWatcher,
                                                   enable_gnome_extension_once)
-from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper
+from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper, PersistentBus
 from arctis_sound_manager.gui.main_app import QMainApp
 from arctis_sound_manager.gui.tray_eq_presets import (
     SONAR_CHANNELS,
@@ -47,6 +47,16 @@ from arctis_sound_manager.power_status import HeadsetPower, normalize_power_valu
 # poll only reads the daemon's cached device status over D-Bus — it never wakes
 # the headset — so this is cheap. Keeps the battery-% icon current (#119).
 _BG_POLL_INTERVAL = 30.0
+
+
+def chatmix_tooltip_line(summary: dict) -> str | None:
+    """"ChatMix: Game, Media 100% · Chat 60%" from pactl.summarize_mix()."""
+    if not summary:
+        return None
+    names = ", ".join(I18n.translate("ui", ch) for ch in summary["included"])
+    return I18n.translate("ui", "tray_chatmix_line").format(
+        channels=names, channels_pct=summary["channels"], chat=I18n.translate("ui", "chat"),
+        chat_pct=summary["chat"])
 
 
 def _show_battery_in_tray() -> bool:
@@ -93,13 +103,6 @@ def _tray_icon_color() -> str:
         pass
     return resolve_tray_icon_color(0)
 
-
-# The main window is built in the background once the daemon has a device up
-# (its first non-empty status), plus a moment for the channels to settle — the
-# build runs the Sonar config check, which must not race the daemon's own
-# set-up. Without a headset no such status comes, hence the fallback.
-_PREBUILD_AFTER_READY_MS = 1000
-_PREBUILD_FALLBACK_MS = 20000
 
 class _ServiceActionWorker(QThread):
     """Run a blocking service_control call off the Qt UI thread.
@@ -195,7 +198,7 @@ class QSystrayApp(QBaseDesktopApp):
         self._game_preset_watcher = None
         try:
             from arctis_sound_manager.gui.game_preset_watcher import GamePresetWatcher
-            self._game_preset_watcher = GamePresetWatcher(self._sonar_applier, self)
+            self._game_preset_watcher = GamePresetWatcher(self)
             self._game_preset_watcher.notify.connect(self._on_game_preset_notify)
             self._game_preset_watcher.start()
         except Exception as e:
@@ -241,6 +244,10 @@ class QSystrayApp(QBaseDesktopApp):
             lambda: self._master_osd_enabled,
             parent=self,
         )
+        # The tooltip shows the ChatMix balance too (like GG's device tile):
+        # the watcher already reads the mix on every change, reuse it.
+        self._chatmix_levels: dict | None = None
+        self._chatmix_watcher.volumes_changed.connect(self._on_mix_levels)
         self._chatmix_watcher.start()
         if self._chatmix_osd_enabled or self._master_osd_enabled:
             enable_gnome_extension_once()
@@ -260,34 +267,48 @@ class QSystrayApp(QBaseDesktopApp):
         self.do_polling = False
 
     def poll_dbus_thread(self):
+        # One event loop and one bus connection for the thread's whole life
+        # (PersistentBus): a connection per poll was a bus connect every 2 s
+        # with the menu open, every 30 s with it closed.
+        loop = asyncio.new_event_loop()
+        bus = PersistentBus()
         last_bg = 0.0
-        while not self.is_stopping():
-            if self.do_polling:
-                asyncio.run(self.dbus_poll())
-                sleep(2)
-            else:
-                # Background refresh so the battery-% tray icon stays current
-                # even with the menu closed (#119). Stays responsive to
-                # do_polling by looping every 0.5 s and only polling on the
-                # slower _BG_POLL_INTERVAL cadence.
-                now = monotonic()
-                if now - last_bg >= _BG_POLL_INTERVAL:
-                    last_bg = now
-                    asyncio.run(self.dbus_poll())
-                sleep(.5)
+        try:
+            while not self.is_stopping():
+                if self.do_polling:
+                    loop.run_until_complete(self.dbus_poll(bus))
+                    sleep(2)
+                else:
+                    # Background refresh so the battery-% tray icon stays current
+                    # even with the menu closed (#119). Stays responsive to
+                    # do_polling by looping every 0.5 s and only polling on the
+                    # slower _BG_POLL_INTERVAL cadence.
+                    now = monotonic()
+                    if now - last_bg >= _BG_POLL_INTERVAL:
+                        last_bg = now
+                        loop.run_until_complete(self.dbus_poll(bus))
+                    sleep(.5)
+        finally:
+            bus.close()
+            loop.close()
 
-    async def dbus_poll(self):
+    async def dbus_poll(self, bus: PersistentBus | None = None):
+        """Fetch the status once. *bus*: the poll thread's kept connection;
+        without one (the first fetch at start) a connection is opened and
+        closed for this call."""
         self.logger.debug('Polling dbus...')
 
-        dbus_bus = await MessageBus().connect()
+        own = bus is None
+        if own:
+            bus = PersistentBus()
         try:
-            reply = await dbus_bus.call(Message(
+            reply = await bus.call(Message(
                 destination=DBUS_BUS_NAME,
                 path=DBUS_STATUS_OBJECT_PATH,
                 interface=DBUS_STATUS_INTERFACE_NAME,
                 member='GetStatus',
                 message_type=MessageType.METHOD_CALL
-            ))
+            ), 5.0)
 
             if reply is None:
                 self.logger.error('Error getting status: no reply')
@@ -301,7 +322,8 @@ class QSystrayApp(QBaseDesktopApp):
         except Exception as e:
             self.logger.error('Error polling dbus: %s', e)
         finally:
-            dbus_bus.disconnect()
+            if own:
+                bus.close()
 
     def on_new_status(self, status: dict[str, dict[str, dict[str, str|int]]]):
         if self.last_device_status == status:
@@ -309,11 +331,6 @@ class QSystrayApp(QBaseDesktopApp):
 
         self.last_device_status = status
         self._update_tray_icon(status)
-        if status and not getattr(self, '_prebuild_scheduled', False):
-            # The daemon is up with a device: build the window now rather than
-            # on the fallback timer (see _prebuild_main_window).
-            self._prebuild_scheduled = True
-            QTimer.singleShot(_PREBUILD_AFTER_READY_MS, self._prebuild_main_window)
         # Do NOT call menu_setup() here: the menu popup window may already be
         # visible (Wayland surface exists) and clear()-ing it while paint events
         # are queued causes a use-after-free SIGSEGV in QWaylandWindow.
@@ -327,6 +344,11 @@ class QSystrayApp(QBaseDesktopApp):
             self._settings_watcher.addPath(path)
         self._update_tray_icon(self.last_device_status)
         self._refresh_chatmix_osd_settings()
+        # Clips switched on while no window was ever built: its shortcut and
+        # capture live in the window's Clips page, so build it (hidden) now.
+        # Deferred: this runs inside the file watcher's callback.
+        if getattr(self, '_main_app', None) is None:
+            QTimer.singleShot(0, self.arm_background_pages)
 
     def _refresh_chatmix_osd_settings(self) -> None:
         data = _read_general_settings_file()
@@ -356,14 +378,34 @@ class QSystrayApp(QBaseDesktopApp):
         if _show_battery_in_tray():
             pct = self._extract_battery_percent(status)
 
+        self._last_tooltip_args = (status, pct)
         try:
             self.tray_icon.setIcon(QIcon(get_tray_pixmap(pct, color=color)))
-            self.tray_icon.setToolTip(self._tooltip_text(status, pct))
+            self.tray_icon.setToolTip(self._tooltip_text(status, pct, self._mix_line()))
         except Exception as e:
             self.logger.debug('Could not update the tray icon: %s', e)
 
+    @Slot(object)
+    def _on_mix_levels(self, levels) -> None:
+        if levels is None:
+            return
+        self._chatmix_levels = levels
+        args = getattr(self, '_last_tooltip_args', None)
+        if args is not None:
+            try:
+                self.tray_icon.setToolTip(self._tooltip_text(*args, self._mix_line()))
+            except Exception as e:  # noqa: BLE001
+                self.logger.debug('Could not update the tray tooltip: %s', e)
+
+    def _mix_line(self) -> str | None:
+        levels = getattr(self, '_chatmix_levels', None)
+        if not levels:
+            return None
+        from arctis_sound_manager.pactl import summarize_mix
+        return chatmix_tooltip_line(summarize_mix(levels, list(self._chatmix_channels)))
+
     @staticmethod
-    def _tooltip_text(status: dict, pct: int | None) -> str:
+    def _tooltip_text(status: dict, pct: int | None, mix_line: str | None = None) -> str:
         """"Arctis — 95%", or each earbud instead where the headset reports
         them (the combined level is just their minimum), plus the case:
         "Arctis — L 95% · R 100% · Case 42%"."""
@@ -376,6 +418,8 @@ class QSystrayApp(QBaseDesktopApp):
         case = case_percent(status) if _show_battery_in_tray() else None
         if case is not None:
             text += f' · {I18n.translate("ui", "headset_tile_case_battery_charge")} {case}%'
+        if mix_line:
+            text += '\n' + mix_line
         return text
 
     @staticmethod
@@ -417,7 +461,6 @@ class QSystrayApp(QBaseDesktopApp):
     async def start(self):
         self.logger.info('Starting Systray app.')
         self.tray_icon.show()
-        QTimer.singleShot(_PREBUILD_FALLBACK_MS, self._prebuild_main_window)
 
         # start (not restart): just ensure filter-chain is up without cutting audio.
         sc.start("filter-chain")
@@ -964,35 +1007,6 @@ class QSystrayApp(QBaseDesktopApp):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
             QTimer.singleShot(0, self.open_main_window)
 
-    def _prebuild_main_window(self) -> None:
-        """Build the main window in the background, so the first open is instant.
-
-        Building it takes seconds (every page, the Sonar config check, the Clips
-        install screen probing GStreamer), and it used to happen on the first
-        tray click. Built here, hidden, a while after login; open_main_window()
-        then only shows it, and a click landing mid-build is already handled
-        there (it retries until the build is done).
-
-        Skipped while Clips is active: its page binds the global shortcut and
-        starts following games as soon as it exists, which until now only
-        happened once the window was opened, and should stay that way.
-        """
-        if getattr(self, '_main_app', None) is not None or self.is_stopping():
-            return
-        try:
-            from arctis_sound_manager.gui import clips_setup
-            if clips_setup.clips_active():
-                return
-        except Exception:  # noqa: BLE001 — unsure: build on first open, as before
-            return
-        started = monotonic()
-        try:
-            self._ensure_main_app()
-        except Exception:  # noqa: BLE001 — the first open builds it instead
-            self.logger.warning('Background build of the main window failed', exc_info=True)
-            return
-        self.logger.info('Main window prebuilt in %.1f s', monotonic() - started)
-
     def _ensure_main_app(self):
         """The one main window, built at most once.
 
@@ -1022,8 +1036,15 @@ class QSystrayApp(QBaseDesktopApp):
     def arm_background_pages(self) -> None:
         """Build the main window, hidden, when a page has work to do while
         the window is closed — today that is Clips (global shortcut, rolling
-        capture). Nothing is built when the feature is off."""
-        if hasattr(self, '_main_app'):
+        capture). Nothing is built when the feature is off.
+
+        This is the only background build: the window is no longer prebuilt
+        for a quicker first open (it cost ~120 MB of resident memory in a tray
+        that is mostly never opened). Every other path that needs the window
+        goes through open_main_window(), which builds it on demand, or guards
+        on `_main_app` being absent.
+        """
+        if getattr(self, '_main_app', None) is not None or self.is_stopping():
             return
         try:
             from arctis_sound_manager.gui import clips_setup
@@ -1034,7 +1055,16 @@ class QSystrayApp(QBaseDesktopApp):
         self._ensure_main_app()
 
     def open_main_window(self):
-        app = self._ensure_main_app()
+        building = getattr(self, '_main_app', None) is None
+        if building:
+            # The build takes seconds; say so rather than look frozen.
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            QApplication.processEvents()
+        try:
+            app = self._ensure_main_app()
+        finally:
+            if building:
+                QApplication.restoreOverrideCursor()
         if app is None:
             # Asked while the window is still being built (see
             # _ensure_main_app). Show it once that finishes rather than build
@@ -1138,10 +1168,26 @@ class QSystrayApp(QBaseDesktopApp):
 
         QTimer.singleShot(300, _do_import)
 
+    def stop_on_signal(self) -> None:
+        """SIGTERM/SIGINT: quit without waiting on the services (#478).
+
+        At logout systemd sends SIGTERM to the tray while it holds the
+        daemon's own stop job back until the tray is gone
+        (``arctis-manager.service`` is ordered ``Before=`` it). A blocking
+        ``systemctl stop arctis-manager`` from here then waits on a job that
+        waits on us, until systemd SIGKILLs the tray 10 s later — on every
+        logout and shutdown. The stop is queued instead, and the steps that
+        only make sense once the daemon is down (re-asserting the redirect
+        target) are left to the daemon's own shutdown redirect.
+        """
+        self._stop_without_waiting = True
+        self.sig_stop()
+
     @Slot()
     def sig_stop(self):
         if self.is_stopping():
             return
+        no_wait = getattr(self, '_stop_without_waiting', False)
 
         if hasattr(self, '_main_app'):
             self._main_app.sig_stop()
@@ -1150,35 +1196,41 @@ class QSystrayApp(QBaseDesktopApp):
         self.logger.debug('Received shutdown signal, shutting down.')
 
         # On quit we either restore the pre-ASM default sink (so EasyEffects or
-        # hardware takes over), or — when the user configured "redirect on
-        # disconnect" — route to their chosen device. The daemon's own shutdown
-        # redirect cannot handle the latter here: the tray restarts pipewire/
-        # wireplumber right after, which wipes any default it set. So resolve
-        # the target sink now (while ASM is still up) and re-assert it *after*
-        # the restart settles (see below). The setting stores node.nick, but
-        # pactl needs node.name, so resolve nick -> name via pulsectl.
+        # hardware takes over), or — when the user switched "redirect on
+        # disconnect" on — route to their chosen device. The daemon's own
+        # shutdown redirect already did the latter; it is re-asserted below as
+        # a safety net once the services are stopped.
+        #
+        # With the redirect on, the pre-ASM default is never restored, even
+        # when the chosen device cannot be found: that default was captured
+        # when the tray started, possibly hours earlier, and on one machine it
+        # was a S/PDIF jack with nothing plugged in. Restoring it after "HDMI 0"
+        # (the TV's nick while it was off) matched no sink made that jack the
+        # configured default, and every stream followed it. The target is
+        # resolved like the daemon does (redirect_target): the device, the
+        # node.name it last resolved to, the Output channel's device, the best
+        # other output.
         redirect_target_name = ''
+        redirect_on = False
         try:
             from arctis_sound_manager.settings import GeneralSettings
             gs = GeneralSettings.read_from_file()
-            if gs.redirect_audio_on_disconnect and gs.redirect_audio_on_disconnect_device:
-                dev = gs.redirect_audio_on_disconnect_device
+            redirect_on = gs.redirect_audio_on_disconnect is True
+            if redirect_on and not no_wait:
                 import pulsectl
+                from arctis_sound_manager.redirect_target import resolve_for_settings
                 with pulsectl.Pulse('asm-quit-redirect') as _p:
-                    _sink = next(
-                        (s for s in _p.sink_list()
-                         if s.proplist.get('node.nick', '') == dev
-                         or s.proplist.get('node.name', '') == dev
-                         or s.name == dev),
-                        None,
-                    )
-                    if _sink is not None:
-                        redirect_target_name = _sink.proplist.get('node.name', '') or _sink.name
+                    target = resolve_for_settings(gs, _p.sink_list())
+                redirect_target_name = target.sink or ''
+                if gs.redirect_audio_on_disconnect_device and not target.is_users_choice:
+                    self.logger.warning(
+                        'redirect device %r matches no output; quitting to %r instead',
+                        gs.redirect_audio_on_disconnect_device, redirect_target_name or None)
         except Exception as exc:
             self.logger.debug('could not resolve redirect-on-disconnect device: %r', exc)
 
         prev = getattr(self, '_previous_default_sink', '')
-        if not redirect_target_name and prev and not prev.startswith(('Arctis_', 'effect_input.')):
+        if not redirect_on and prev and not prev.startswith(('Arctis_', 'effect_input.')):
             try:
                 subprocess.run(
                     ["pactl", "set-default-sink", prev], capture_output=True, timeout=2
@@ -1194,7 +1246,12 @@ class QSystrayApp(QBaseDesktopApp):
         # so the system behaves as if ASM was not installed.
         # sc.stop() applies a timeout internally and never raises (returns False
         # on timeout/missing manager), so no try/except is needed.
-        ok = sc.stop("arctis-manager", "arctis-video-router", "filter-chain", timeout=10)
+        if no_wait:
+            sc.stop("arctis-manager", "arctis-video-router", "filter-chain",
+                    timeout=3, no_block=True)
+            ok = True
+        else:
+            ok = sc.stop("arctis-manager", "arctis-video-router", "filter-chain", timeout=10)
         if not ok and sc.detect_init() == "systemd":
             # Fallback: a hung unit may need SIGKILL. No portable dinit equivalent,
             # so this stays a direct systemctl call guarded to systemd only.

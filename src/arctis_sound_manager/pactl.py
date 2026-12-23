@@ -88,11 +88,25 @@ def volume_to_mix(volume: float) -> int:
     return round(200 * gain / (1 + gain))
 
 
+def summarize_mix(levels: dict, channels: list[str]) -> dict:
+    """``{"channels", "chat", "included"}`` from mix_stream_levels(): the
+    included channels' average (as the ChatMix bar shows it) and Chat's;
+    ``{}`` when either side is missing."""
+    values = [levels[ch] for ch in channels if levels.get(ch) is not None]
+    if not values or levels.get('chat') is None:
+        return {}
+    return {"channels": round(sum(values) / len(values)), "chat": levels['chat'],
+            "included": [ch for ch in channels if levels.get(ch) is not None]}
+
+
 def mix_stream_levels(pulse) -> dict[str, int | None]:
     """Current ChatMix level (0-100) of each channel, None where the channel's
     loopback isn't running."""
+    from arctis_sound_manager.ducking import factor_for
     return {
-        ch: (volume_to_mix(sis[0].volume.value_flat) if sis else None)
+        # The ducking dip rides on these streams too: divide it out, so the
+        # dial, the bar and the OSD see the user's mix, not the dip.
+        ch: (volume_to_mix(sis[0].volume.value_flat / factor_for(ch)) if sis else None)
         for ch, sis in _mix_streams(pulse).items()
     }
 
@@ -105,15 +119,17 @@ def apply_mix_to_streams(pulse, channels_pct: int, chat_pct: int, channels: list
     Only streams not already at their level are written: a no-op write still
     fires a server volume event.
     """
+    from arctis_sound_manager.ducking import factor_for
     levels = {'chat': chat_pct}
     for ch in ('game', 'media', 'aux'):
         levels[ch] = channels_pct if ch in channels else 100
     for ch, sis in _mix_streams(pulse).items():
         pct = max(0, min(100, levels[ch]))
+        factor = factor_for(ch)       # automatic ducking's dip, 1.0 when none
         for si in sis:
             try:
-                if volume_to_mix(si.volume.value_flat) != pct:
-                    pulse.volume_set_all_chans(si, mix_to_volume(pct))
+                if volume_to_mix(si.volume.value_flat / factor) != pct:
+                    pulse.volume_set_all_chans(si, mix_to_volume(pct) * factor)
             except Exception as exc:  # noqa: BLE001 — the stream went away mid-write
                 logging.getLogger('PulseAudioManager').debug(
                     "mix write to %s failed: %r", MIX_STREAM_NAMES[ch], exc)
@@ -299,6 +315,11 @@ class PulseAudioManager:
     # now goes through the audio-action queue, which serialises them all.
     _REDIRECT_MAX_ATTEMPTS = 5
     _REDIRECT_RETRY_DELAY_S = 0.4
+    # Set by CoreEngine.stop(). The retries wait for a sink ASM is still
+    # bringing up; on the way out the target is a device that either exists
+    # now or is going away with the session (#478), and each redirect of the
+    # shutdown sequence used to spend 2 s finding that out.
+    shutting_down = False
 
     @staticmethod
     def _routing_overrides() -> dict:
@@ -333,32 +354,59 @@ class PulseAudioManager:
         # is how every other consumer of this file matches them.
         return pinned in current_name
 
+    @staticmethod
+    def _find_redirect_sink(sinks, target: str):
+        """The sink *target* names: resolved like every saved output.
+
+        Exact node.name, then nick, then the same card and connector under
+        another profile (pw_utils.resolve_device_name) — an HDMI card switched
+        to hdmi-surround71 renames its sink. A nick several sinks share still
+        picks the first of them, as before.
+        """
+        from arctis_sound_manager.pw_utils import resolve_device_name
+
+        def node_name(s):
+            return s.proplist.get('node.name', '') or getattr(s, 'name', '') or ''
+
+        resolved = resolve_device_name(
+            target, [(node_name(s), s.proplist.get('node.nick', '')) for s in sinks])
+        if resolved:
+            found = next((s for s in sinks if node_name(s) == resolved), None)
+            if found is not None:
+                return found
+        return next(
+            (s for s in sinks
+             if s.proplist.get('node.nick', '') == target
+             or s.proplist.get('node.name', '') == target),
+            None,
+        )
+
     @_queued(timeout=60.0)
     def redirect_audio(self, output_sink_node_name: str) -> None:
         self.logger.info(f'Redirecting audio to {output_sink_node_name}...')
 
         sinks: list[TypedPulseSinkInfo] = []
         sink = None
-        for attempt in range(1, self._REDIRECT_MAX_ATTEMPTS + 1):
+        max_attempts = 1 if self.shutting_down else self._REDIRECT_MAX_ATTEMPTS
+        for attempt in range(1, max_attempts + 1):
             sinks = self.sink_list_wrapper()
-            sink = next(
-                (s for s in sinks
-                 if s.proplist.get('node.nick', '') == output_sink_node_name
-                 or s.proplist.get('node.name', '') == output_sink_node_name),
-                None,
-            )
+            sink = self._find_redirect_sink(sinks, output_sink_node_name)
             if sink is not None:
                 break
-            if attempt < self._REDIRECT_MAX_ATTEMPTS:
+            if attempt < max_attempts:
                 self.logger.debug(
                     f'Sink {output_sink_node_name} not yet visible (attempt {attempt}/'
-                    f'{self._REDIRECT_MAX_ATTEMPTS}), retrying in {self._REDIRECT_RETRY_DELAY_S}s...'
+                    f'{max_attempts}), retrying in {self._REDIRECT_RETRY_DELAY_S}s...'
                 )
                 time.sleep(self._REDIRECT_RETRY_DELAY_S)
 
         if sink is None:
+            if self.shutting_down:
+                self.logger.info(
+                    f'Sink {output_sink_node_name} not present while stopping — redirect skipped')
+                return
             self.logger.warning(
-                f'Sink {output_sink_node_name} not found after {self._REDIRECT_MAX_ATTEMPTS} '
+                f'Sink {output_sink_node_name} not found after {max_attempts} '
                 f'attempt(s) — loopbacks may not have registered yet or failed to start'
             )
             return

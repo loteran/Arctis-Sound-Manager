@@ -55,7 +55,19 @@ def _call_daemon(object_path: str, interface: str, member: str,
             if bus is not None:
                 bus.disconnect()
 
-    return asyncio.run(_call())
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(_call())
+    # Called from inside a running event loop (the GUI runs under one):
+    # asyncio.run() refuses to nest there, so the call silently failed and
+    # the daemon looked unreachable. Run it on a short-lived worker thread.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            return pool.submit(asyncio.run, _call()).result(timeout=2 * timeout + 1)
+        except Exception:
+            return None
 
 
 def _channels() -> dict[str, dict[str, Any]] | None:

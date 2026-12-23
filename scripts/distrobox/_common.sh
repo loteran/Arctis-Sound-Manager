@@ -21,8 +21,9 @@ ASM_SCRIPT_DIR="${ASM_SCRIPT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pw
 # Container images — keep in sync with COPR build matrix
 # fix B1: was ghcr.io/ublue-os/arch-distrobox (image does not exist)
 ASM_ARCH_IMAGE="quay.io/toolbx-images/archlinux-toolbox:latest"
-# fix B6: pin to :41 — :latest breaks COPR package compatibility
-ASM_FEDORA_IMAGE="registry.fedoraproject.org/fedora-toolbox:41"
+# The Fedora image is no longer fixed here: silverblue.sh picks the host's
+# own release, walked down to one the COPR builds for (issue #476 — the old
+# :41 pin outlived the COPR's Fedora 41 chroot).
 
 # ---------------------------------------------------------------------------
 # Logging helpers  (mirrors distrobox-install.sh lines 41-46)

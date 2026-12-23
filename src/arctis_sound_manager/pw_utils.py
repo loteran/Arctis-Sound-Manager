@@ -11,6 +11,8 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -41,6 +43,23 @@ def _abs_exe(name: str) -> str:
     return _ABS_EXE_CACHE[name]
 
 
+def release_freed_heap() -> None:
+    """Hand freed heap pages back to the OS (glibc ``malloc_trim``).
+
+    A ``pw-dump`` snapshot is ~1.5 MB of JSON that becomes ~10 MB of Python
+    objects; once freed, glibc keeps most of it mapped, so the resident size of
+    the small long-lived helper processes (asm-router, asm-stream-guard) climbs
+    by that much and stays there. Call it right after a snapshot has been
+    consumed, never before acting on one. ``ctypes`` is imported lazily and any
+    failure (musl, non-glibc) is ignored: this is purely a memory courtesy.
+    """
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
 def _pw_run(argv: list[str], **kwargs) -> subprocess.CompletedProcess:
     """subprocess.run pinned to the posix_spawn path for PipeWire CLI tools.
 
@@ -52,7 +71,58 @@ def _pw_run(argv: list[str], **kwargs) -> subprocess.CompletedProcess:
     """
     resolved = [_abs_exe(argv[0]), *argv[1:]]
     kwargs.setdefault("close_fds", False)
-    return subprocess.run(resolved, **kwargs)
+    if not _is_read_only_pw_call(argv):
+        invalidate_pw_snapshot()
+    try:
+        return subprocess.run(resolved, **kwargs)
+    finally:
+        # A write that lands while a dump is being read must not leave that
+        # dump looking current: bump again once the command has returned.
+        if not _is_read_only_pw_call(argv):
+            invalidate_pw_snapshot()
+
+
+# --- short-lived shared pw-dump snapshot -------------------------------------
+# The daemon's watchdog thread and the OLED refresh thread each used to spawn
+# their own ~1.5 MB ``pw-dump`` every 5 s. Display-only readers may reuse the
+# last successful dump when it is younger than their ``max_age``; anything that
+# *decides to heal* keeps calling ``pw_dump_or_none()`` with the default
+# ``max_age=0`` and so always reads the live graph (CHA-11, #233). Every
+# command ASM itself runs that can change the graph (any ``_pw_run`` other than
+# a read-only one, a loopback start/stop, a service restart) drops the cache
+# via :func:`invalidate_pw_snapshot`.
+_snap_lock = threading.Lock()
+_snap_gen = 0
+_snap: tuple[float, int, list] | None = None   # (taken_at, generation, data)
+# Only retain a snapshot once this process has asked for a reusable one
+# (max_age > 0). The router, stream-guard and GUI never do, so for them keeping
+# the last ~10 MB of parsed objects alive would be pure waste.
+_snap_wanted = False
+# Monotonic time of the last invalidate_pw_snapshot(): the graph mirror
+# (pw_graph_mirror) is bypassed for WRITE_SETTLE seconds after it.
+_last_invalidate = float("-inf")
+
+
+def invalidate_pw_snapshot() -> None:
+    """Forget the shared pw-dump snapshot: the graph has (or may have) changed."""
+    global _snap_gen, _snap, _last_invalidate
+    with _snap_lock:
+        _snap_gen += 1
+        _snap = None
+        _last_invalidate = time.monotonic()
+
+
+def _is_read_only_pw_call(argv: list[str]) -> bool:
+    exe = os.path.basename(argv[0]) if argv else ""
+    if exe in ("pw-dump", "pw-top"):
+        return True
+    rest = argv[1:]
+    if exe == "pw-cli":
+        rest = [a for a in rest if a != "--"]
+        return bool(rest) and rest[0] in ("get-permissions", "ls", "list-objects", "info")
+    if exe == "pw-link":
+        return bool(rest) and rest[0] in ("-l", "-o", "-i", "-I", "-lI", "-Il", "-io", "-oi")
+    return False
 
 
 # --- WirePlumber < 0.5.18 hiding ASM's nodes (#325) ------------------------
@@ -1138,8 +1208,13 @@ def _parse_pw_dump_output(text: str) -> list | None:
     return best
 
 
-def pw_dump_or_none() -> list | None:
+def pw_dump_or_none(max_age: float = 0.0) -> list | None:
     """Read the PipeWire graph, or ``None`` when it could not be read.
+
+    *max_age* (seconds, default 0 = always read the live graph) lets a
+    display-only caller reuse the last successful dump taken by anyone in this
+    process, as long as ASM has not touched the graph since. Healing decisions
+    must leave it at 0. The returned list is shared: do not mutate it.
 
     "The graph is empty" and "I could not read the graph" are different
     facts, and conflating them is expensive (CHA-11). A pw-dump slower than
@@ -1158,18 +1233,69 @@ def pw_dump_or_none() -> list | None:
     empty-list contract for read-only lookups, where a missing node is
     indistinguishable from an unreadable graph anyway.
     """
+    global _snap, _snap_wanted
+    if max_age > 0:
+        _snap_wanted = True
+        with _snap_lock:
+            cached = _snap
+            if (cached is not None and cached[1] == _snap_gen
+                    and time.monotonic() - cached[0] <= max_age):
+                return cached[2]
+    with _snap_lock:
+        gen_before = _snap_gen
+    taken_at = time.monotonic()
+    data = _read_pw_dump()
+    if data is not None:
+        with _snap_lock:
+            if _snap_gen == gen_before and _snap_wanted:
+                _snap = (taken_at, gen_before, data)
+    return data
+
+
+def _read_pw_dump() -> list | None:
+    """The graph, from the long-lived monitor when it is synced and ASM has not
+    just written to the graph, else from a one-shot ``pw-dump``."""
+    from arctis_sound_manager import pw_graph_mirror
+    if time.monotonic() - _last_invalidate >= pw_graph_mirror.WRITE_SETTLE:
+        data = pw_graph_mirror.get_snapshot()
+        if data is not None:
+            return data
+    return _read_pw_dump_oneshot()
+
+
+def _read_pw_dump_oneshot() -> list | None:
     try:
-        r = _pw_run(["pw-dump"], capture_output=True, text=True, timeout=3)
+        # stdout goes to a file, not a pipe: pw-dump writes its ~1.5 MB in
+        # chunks of a couple hundred bytes, and subprocess.communicate()
+        # answers each one with a poll+read round trip — ~9000 of them, 50 ms
+        # of CPU in the calling thread for a 60 ms dump. A file costs ~1 ms.
         try:
-            return json.loads(r.stdout)
+            out = tempfile.TemporaryFile("w+", encoding="utf-8")
+        except OSError:
+            # Read-only/missing TMPDIR (some containers): the pipe path still
+            # works, it is just slower. Only the file creation falls back.
+            out = None
+        if out is None:
+            r = _pw_run(["pw-dump"], capture_output=True, text=True, timeout=3)
+            text = r.stdout
+        else:
+            with out:
+                r = _pw_run(["pw-dump"], stdout=out, stderr=subprocess.PIPE,
+                            text=True, timeout=3)
+                text = r.stdout
+                if text is None:
+                    out.seek(0)
+                    text = out.read()
+        try:
+            return json.loads(text)
         except json.JSONDecodeError:
-            recovered = _parse_pw_dump_output(r.stdout)
+            recovered = _parse_pw_dump_output(text)
             if recovered is not None:
                 logger.info(
                     "pw-dump: output had concatenated JSON documents "
                     "(%d bytes) — recovered the real dump (%d objects) "
                     "instead of treating the graph as empty",
-                    len(r.stdout), len(recovered),
+                    len(text), len(recovered),
                 )
                 return recovered
             raise
@@ -1571,7 +1697,7 @@ _CHANNEL_SINKS = {
 }
 
 
-def playing_channels(data: list | None = None) -> set[str] | None:
+def playing_channels(data: list | None = None, max_age: float = 0.0) -> set[str] | None:
     """Return the ASM channels ("game", "chat", ...) an app is playing into.
 
     A channel counts when at least one app stream — native or pipewire-pulse,
@@ -1582,10 +1708,11 @@ def playing_channels(data: list | None = None) -> set[str] | None:
     device (the same ones the Output card lists) counts as Output too.
     A paused/corked stream is ``"paused"``/``"idle"`` and does not count.
 
-    ``None`` when the graph could not be read.
+    ``None`` when the graph could not be read. *max_age* is forwarded to
+    :func:`pw_dump_or_none` (display callers only).
     """
     if data is None:
-        data = pw_dump_or_none()
+        data = pw_dump_or_none(max_age)
         if data is None:
             return None
 
@@ -2381,7 +2508,8 @@ def reclaim_misrouted_streams() -> tuple[int, list[str]]:
     moved = 0
     names: list[str] = []
     try:
-        with pulsectl.Pulse("asm-reclaim") as pulse:
+        from arctis_sound_manager import shared_pulse
+        with shared_pulse.connection() as pulse:
             sinks = pulse.sink_list()
             sink_inputs = pulse.sink_input_list()
 
