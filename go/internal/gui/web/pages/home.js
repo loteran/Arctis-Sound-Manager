@@ -274,6 +274,14 @@ async function buildPage() {
     const icon = h('div', { class: 'card-icon', style: { webkitMaskImage: `url(img/${def.icon})`, maskImage: `url(img/${def.icon})` } });
     const name = h('span', { class: 'card-name', title: t('ui', def.name) }, t('ui', def.name));
     const pct = h('div', { class: 'card-pct' }, '—');
+    // Hidden until the server tells the card's mute (the Go one does not).
+    let muted = null;
+    const cardMute = h('button', { class: 'stream-mute card-mute', hidden: true, 'aria-label': t('ui', 'channel_mute') },
+      h('span', { class: 'glyph' }));
+    cardMute.addEventListener('click', () => {
+      card.setMuted(!muted);
+      muteChanged(def.key, muted);
+    });
     const slider = fader({ orientation: 'v', value: 0, onInput: v => {
       pct.textContent = `${v}%`;
       send('vol-' + def.key, 'home.set_volume', { card: def.key, value: v });
@@ -287,7 +295,8 @@ async function buildPage() {
     const hwCaption = h('div', { class: 'hw-caption' });
     const hw = h('div', { class: 'hw-gauge', hidden: true }, hwPct, hwSlider, hwCaption);
     const top = h('div', { class: 'card-top' },
-      h('div', { class: 'card-header' }, icon, name), pct, h('div', { class: 'card-sliders' }, hw, slider));
+      h('div', { class: 'card-header' }, icon, name),
+      h('div', { class: 'card-level' }, pct, cardMute), h('div', { class: 'card-sliders' }, hw, slider));
 
     // Stream control (Streamer mode)
     const streamLbl = h('div', { class: 'stream-label' });
@@ -325,7 +334,16 @@ async function buildPage() {
     const card = {
       def, el, slider, pct, outBtn, sig: null, presetSig: null, presetBusy: false,
       setVolume(v) { if (!slider.down) slider.value = v; pct.textContent = `${slider.down ? slider.value : v}%`; },
-      setDisconnected() { pct.textContent = '—'; slider.setEnabled(false); },
+      // null: not known
+      setMuted(m) {
+        muted = m ?? null;
+        cardMute.hidden = muted === null;
+        cardMute.classList.toggle('checked', !!muted);
+        cardMute.setAttribute('aria-pressed', String(!!muted));
+        cardMute.title = t('ui', muted ? 'channel_unmute_tooltip' : 'channel_mute_tooltip');
+        pct.classList.toggle('muted', !!muted);
+      },
+      setDisconnected() { pct.textContent = '—'; slider.setEnabled(false); card.setMuted(null); },
       setConnected() { slider.setEnabled(true); },
       setName(n) { name.textContent = n; name.title = n; },
       setHwGauge(caption, v) {
@@ -489,6 +507,15 @@ async function buildPage() {
 
   function streamChanged(channel, volume, muted) {
     send('stream-' + channel, 'home.stream_set', { channel, volume, muted });
+  }
+
+  // A poll asked before the change is done still has the old state.
+  let muteChanges = 0;
+  async function muteChanged(card, muted) {
+    muteChanges++;
+    try { await api('home.set_mute', { card, muted }); } catch (e) { console.warn('home.set_mute', e); }
+    muteChanges++;
+    poll();
   }
 
   async function onPresetClicked(card) {
@@ -755,6 +782,7 @@ async function buildPage() {
   async function poll() {
     if (polling) return;
     polling = true;
+    const mutesSeen = muteChanges;
     let r;
     try {
       r = await api('home.poll', { general: settings.general || null, physical_out: settings.physical_out || '' });
@@ -779,6 +807,9 @@ async function buildPage() {
     setConnected();
     for (const k of ['game', 'chat', 'media', 'aux', 'master']) {
       if (r.volumes[k] != null) cards[k].setVolume(r.volumes[k]);
+    }
+    if (mutesSeen === muteChanges) {
+      for (const k of ['game', 'chat', 'media', 'aux', 'master', 'ext']) cards[k].setMuted(r.muted?.[k]);
     }
     if (r.chatmix != null && !cmBar.down && r.chatmix !== cmBar.value) cmBar.value = r.chatmix;
     if (r.ext_present) {
@@ -818,6 +849,7 @@ async function buildPage() {
   }
   handlers.status = st => { if (visible) updateStatus(st); };
   handlers.settings = d => {
+    if (d?.name === 'profile') bar.setActive(d.value);
     if (d && ['aux_enabled', 'output_channel_visible', 'streamer_mode', 'hidden_channels', 'chatmix_channels'].includes(d.name)) {
       gs[d.name] = d.value;
     }

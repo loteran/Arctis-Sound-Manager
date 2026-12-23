@@ -3,6 +3,7 @@
 use crate::args::{Arg, any_int};
 use crate::bus::BusError;
 use crate::cli::{Cli, Halt, json_error};
+use crate::remote::Ask;
 use asm_base::{Clock, Cmd, Dict, Output, RunError, Runner, Value, pyfmt};
 use asm_bugreport::Machine;
 use asm_svc::Init;
@@ -232,6 +233,12 @@ impl Case {
             runner: fake.clone(),
             interactive: Box::new(move |argv, timeout| interactive.answer(argv, timeout).map(|o| o.code)),
             bus: Box::new(|_, _, _| Err(BusError::Timeout)),
+            window: Box::new(|what| panic!("not asked for {what:?}")),
+            // As for the files' owner, also when root runs the tests.
+            may: |path, how| {
+                let mode = path.metadata().map_or(0, |m| m.permissions().mode() >> 6);
+                mode & how as u32 == how as u32
+            },
             clock: Arc::new(FakeClock::default()),
             init: if text(case, "init") == "dinit" { Init::Dinit } else { Init::Systemd },
             temp_dir: root.path().join("tmp"),
@@ -339,8 +346,17 @@ fn base64(text: &str) -> Vec<u8> {
 
 #[test]
 fn command_lines() {
-    let cases = list(&PARITY, "argparse");
-    for case in cases {
+    // From the Python, without its "watch": what shows all
+    // commands, and those that are newer than the other recording.
+    let newer = include_str!("../testdata/argparse.json");
+    let newer = Value::loads(newer).unwrap();
+    let newer = newer.as_list().unwrap();
+    let same = |a: &Value, b: &Value| {
+        a.get("argv") == b.get("argv") && dict(b.get("env")).all(|(k, v)| a.get("env").get(k) == v)
+    };
+    let cases = list(&PARITY, "argparse").iter().filter(|c| !newer.iter().any(|n| same(c, n)));
+    let cases: Vec<_> = cases.chain(newer).collect();
+    for case in &cases {
         let what = format!("{} {}", case.get("argv").dumps(), case.get("env").dumps());
         let c = Case::new(case, Fake::default());
         let parsed = c.cli.parse();
@@ -361,7 +377,7 @@ fn command_lines() {
                 "vendor_id" => 0x1038.into(),
                 "args" => Value::List(Vec::new()),
                 "output" if got.commands[0] == "tools" => format!("{home}/asm-probe.json").into(),
-                "output" | "rules_path" | "devices_dir" => Value::Null,
+                "output" | "rules_path" | "devices_dir" | "channel" | "name" | "app" => Value::Null,
                 _ => false.into(),
             };
             let given = match given {
@@ -374,7 +390,7 @@ fn command_lines() {
             assert_eq!(&given, value, "{what}: {key}");
         }
     }
-    assert!(cases.len() > 300);
+    assert_eq!((newer.len(), cases.len()), (150, 375 + 76));
 }
 
 #[test]
@@ -624,4 +640,245 @@ fn json_errors() {
         }
     }
     assert!(different.len() <= 17, "{}", different.join("\n"));
+}
+
+// ── presets, routes, repair ─────────────────────────────────────────────────
+
+/// A case that runs `args`, with files in ~/.config/arctis_manager.
+fn remote(args: &[&str], files: &[(&str, &str)], full: &[(&str, &Value)]) -> Case {
+    let argv = args.iter().map(|a| Value::from(*a)).collect::<Vec<_>>();
+    let full = full.iter().map(|(cmd, out)| {
+        let out = if out.is_null() { asm_base::dict! {"rc" => 1} } else { asm_base::dict! {"stdout" => out.dumps()} };
+        (format!("pactl {cmd}"), out.into())
+    });
+    let fake = Fake { full: full.collect(), ..Default::default() };
+    let c = Case::new(&Value::Dict(asm_base::dict! {"argv" => argv}), fake);
+    let dir = c.cli.home.join(".config/arctis_manager");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, text) in files {
+        std::fs::write(dir.join(name), text).unwrap();
+    }
+    c
+}
+
+impl Case {
+    /// The exit code, and what is printed on stdout and stderr.
+    fn outcome(&self) -> (i32, String, String) {
+        (self.cli.run(), self.out.text(), self.err.text())
+    }
+    fn config(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.cli.home.join(".config/arctis_manager").join(name)).ok()
+    }
+}
+
+#[test]
+fn preset_list() {
+    let files = [
+        (".eq_mode", "sonar\n"),
+        (".sonar_preset_chat", "Élan\n"),
+        (".sonar_favorites_chat.json", r#"["Élan", "", "B"]"#),
+        (".sonar_favorites_game.json", "{broken"),
+    ];
+    let json = r#"{"mode": "sonar", "channels": {"game": {"active": "Flat", "favorites": []}, "chat": {"active": "\u00c9lan", "favorites": ["\u00c9lan", "B"]}, "media": {"active": "Flat", "favorites": []}, "aux": {"active": "Flat", "favorites": []}, "micro": {"active": "Flat", "favorites": []}, "output": {"active": "Flat", "favorites": []}}}"#;
+    let c = remote(&["preset", "--json"], &files, &[]);
+    assert_eq!(c.outcome(), (0, format!("{json}\n"), String::new()));
+    let (code, out, _) = remote(&["preset"], &files, &[]).outcome();
+    assert_eq!(code, 0);
+    assert!(out.starts_with(
+        "EQ mode: sonar\ngame: Flat  (favorites: -)\nchat: Élan  (favorites: Élan, B)\nmedia: Flat  (favorites: -)\n"
+    ), "{out}");
+    assert!(remote(&["preset"], &[], &[]).outcome().1.starts_with("EQ mode: custom\n"));
+}
+
+#[test]
+fn preset_apply() {
+    let sonar = [(".eq_mode", "sonar")];
+    let run = |args: &[&str], files: &[(&str, &str)], answer: Result<(), &'static str>| {
+        let mut c = remote(args, files, &[]);
+        let asked = Rc::new(RefCell::new(Vec::new()));
+        let log = asked.clone();
+        c.cli.window = Box::new(move |what| {
+            let Ask::Preset { channel, name } = what else { panic!("{what:?}") };
+            log.borrow_mut().push(format!("{channel}/{name}"));
+            answer.map(|()| Value::Null).map_err(String::from)
+        });
+        let outcome = c.outcome();
+        (outcome, asked.take())
+    };
+    let refused = |why: &str| (2, String::new(), format!("asm-cli preset: {why}\n"));
+
+    let (got, asked) = run(&["preset", "game", "Counter-Strike 2"], &sonar, Ok(()));
+    assert_eq!(got, (0, "game: Counter-Strike 2\n".into(), String::new()));
+    assert_eq!(asked, ["game/Counter-Strike 2"]);
+    for (args, files, why) in [
+        (&["preset", "game"][..], &sonar[..], "give the preset name after the channel"),
+        (&["preset", "bass", "x"], &sonar, "unknown channel 'bass' — pick one of: game, chat, media, aux, micro, output"),
+        (&["preset", "game", "x"], &[], "the equalizer is not in Sonar mode — switch it in ASM first"),
+    ] {
+        assert_eq!(run(args, files, Ok(())), (refused(why), Vec::new()));
+    }
+    let no = refused("no preset named 'x' for channel 'game'");
+    assert_eq!(run(&["preset", "game", "x"], &sonar, Err("preset not found")).0, no);
+    let failed = refused("preset 'x' could not be applied on 'micro' (apply failed)");
+    assert_eq!(run(&["preset", "micro", "x"], &sonar, Err("apply failed")).0, failed);
+}
+
+#[test]
+fn profile_list() {
+    let state = r#"{"active": "Night", "profiles": ["Night", "TV \u00e9"], "output": {"key": "hdmi", "label": "HDMI 0"}, "auto": {"enabled": false, "include_volumes": true, "fallback": null, "outputs": {}}}"#;
+    let run = |args: &[&str], state: &str| {
+        let state = Value::loads(state).unwrap();
+        let mut c = remote(args, &[], &[]);
+        c.cli.window = Box::new(move |what| match what {
+            Ask::Profiles => Ok(state.clone()),
+            _ => panic!("{what:?}"),
+        });
+        c.outcome()
+    };
+    assert_eq!(run(&["profile", "--json"], state), (0, format!("{state}\n"), String::new()));
+    let text = "active: Night\noutput: HDMI 0\n  Night\n  TV é\n";
+    assert_eq!(run(&["profile"], state), (0, text.into(), String::new()));
+    let none = r#"{"active": null, "profiles": [], "output": null}"#;
+    assert_eq!(run(&["profile"], none), (0, "active: -\noutput: -\n".into(), String::new()));
+}
+
+#[test]
+fn profile_apply() {
+    let run = |args: &[&str], answer: Result<(), &'static str>| {
+        let mut c = remote(args, &[], &[]);
+        let asked = Rc::new(RefCell::new(None));
+        let log = asked.clone();
+        c.cli.window = Box::new(move |what| {
+            let Ask::Profile { name, auto } = what else { panic!("{what:?}") };
+            *log.borrow_mut() = Some((name.to_string(), auto));
+            answer.map(|()| Value::Null).map_err(String::from)
+        });
+        (c.outcome(), asked.take().unwrap())
+    };
+    let done = (0, "profile: -5 é\n".to_string(), String::new());
+    // As the router asks for it, and by hand.
+    assert_eq!(run(&["profile", "--auto", "--", "-5 é"], Ok(())), (done.clone(), ("-5 é".into(), true)));
+    assert_eq!(run(&["profile", "-5 é"], Ok(())), (done, ("-5 é".into(), false)));
+    let refused = |why: &str| (2, String::new(), format!("asm-cli profile: {why}\n"));
+    assert_eq!(run(&["profile", "é"], Err("no profile \"é\"")).0, refused("no profile named 'é'"));
+    assert_eq!(run(&["profile", "x"], Err("it failed")).0, refused("it failed"));
+}
+
+fn playing() -> (Value, Value) {
+    let sinks = r#"[{"index": 1, "name": "Arctis_Game"}, {"index": 2, "name": "Arctis_Chat"},
+        {"index": 3, "name": "Arctis_Media"}, {"index": 9, "name": "alsa_output.hdmi"}]"#;
+    let firefox = r#""properties": {"application.name": "Firefox", "application.process.binary": "firefox"}"#;
+    let inputs = format!(
+        r#"[{{"index": 10, "sink": 3, {firefox}}}, {{"index": 11, "sink": 3, {firefox}}},
+        {{"index": 12, "sink": 9, "properties": {{"application.name": "Chromium", "application.process.binary": "vesktop"}}}},
+        {{"index": 13, "sink": 1, "properties": {{"node.name": "Arctis_Game_sink_out"}}}},
+        {{"index": 14, "sink": 1, "properties": {{"application.name": "x", "node.name": "effect_output.sonar-game-eq"}}}},
+        {{"index": 15, "sink": 1, "properties": {{"application.name": "pw-loopback"}}}}]"#
+    );
+    (Value::loads(sinks).unwrap(), Value::loads(&inputs).unwrap())
+}
+
+const PINS: &str = "routing_overrides.json";
+
+#[test]
+fn route_list() {
+    let (sinks, inputs) = playing();
+    let run = |args: &[&str], pins: &str| {
+        let full = [("--format=json list sinks", &sinks), ("--format=json list sink-inputs", &inputs)];
+        remote(args, &[(PINS, pins)], &full).outcome()
+    };
+    let json = r#"[{"app": "Firefox", "key": "Firefox", "channel": "media", "saved": null}, {"app": "Chromium", "key": "Chromium|vesktop", "channel": null, "saved": "chat"}]"#;
+    let pins = r#"{"Chromium|vesktop": "Arctis_Chat", "Firefox": "hdmi"}"#;
+    assert_eq!(run(&["route", "--json"], pins), (0, format!("{json}\n"), String::new()));
+    // Older versions pinned by the name alone.
+    let text = "Firefox: media\nChromium: elsewhere (saved: chat)\n";
+    assert_eq!(run(&["route"], r#"{"Chromium": "Arctis_Chat", "Firefox": 3}"#), (0, text.into(), String::new()));
+    // Without a sound server.
+    assert_eq!(remote(&["route", "--json"], &[], &[("--format=json list sinks", &Value::Null)]).outcome().0, 1);
+}
+
+#[test]
+fn route_app() {
+    let (sinks, inputs) = playing();
+    let run = |app: &str, channel: &str| {
+        let done = Value::from("");
+        let full = [
+            ("--format=json list sinks", &sinks), ("--format=json list sink-inputs", &inputs),
+            ("move-sink-input 10 1", &done), ("move-sink-input 11 1", &done), ("move-sink-input 12 2", &done),
+        ];
+        let c = remote(&["route", app, channel], &[(PINS, r#"{"odd": [1]}"#)], &full);
+        let outcome = c.outcome();
+        let calls = c.calls();
+        let argv = calls.as_list().unwrap().iter().map(|call| strings(call, "argv").join(" "));
+        let moves: Vec<_> = argv.filter_map(|a| a.strip_prefix("pactl move-sink-input ").map(String::from)).collect();
+        (outcome, moves, c.config(PINS).unwrap())
+    };
+    let saved = |key: &str, sink: &str| format!("{{\n  \"odd\": [\n    1\n  ],\n  \"{key}\": \"{sink}\"\n}}");
+    let done = |line: &str| (0, format!("{line}\n"), String::new());
+
+    let (outcome, moves, pins) = run("Firefox", "game");
+    assert_eq!(outcome, done("Firefox -> game (saved; 2 stream(s) moved now)"));
+    assert_eq!((moves, pins), (vec!["10 1".to_string(), "11 1".into()], saved("Firefox", "Arctis_Game")));
+    // A name that several programs share is pinned with the program.
+    for app in ["Chromium", "Chromium|vesktop"] {
+        let (outcome, moves, pins) = run(app, "chat");
+        assert_eq!(outcome, done(&format!("{app} -> chat (saved; 1 stream(s) moved now)")));
+        assert_eq!((moves, pins), (vec!["12 2".to_string()], saved("Chromium|vesktop", "Arctis_Chat")));
+    }
+    // Already there, not playing, and a channel that is switched off.
+    for (app, channel, sink) in
+        [("Firefox", "media", "Arctis_Media"), ("Steam", "game", "Arctis_Game"), ("Firefox", "aux", "Arctis_Aux")]
+    {
+        let (outcome, moves, pins) = run(app, channel);
+        assert_eq!(outcome, done(&format!("{app} -> {channel} (saved; 0 stream(s) moved now)")));
+        assert_eq!((moves, pins), (vec![], saved(app, sink)));
+    }
+    let refused = |args: &[&str], why: &str| {
+        let c = remote(args, &[], &[]);
+        assert_eq!(c.outcome(), (2, String::new(), format!("asm-cli route: {why}\n")));
+        assert_eq!(c.config(PINS), None);
+    };
+    refused(&["route", "Firefox"], "give the channel after the app");
+    refused(&["route", "Firefox", "bass"], "unknown channel 'bass' — pick one of: game, chat, media, aux");
+}
+
+#[test]
+fn repair() {
+    let run = |answer: Result<&'static str, BusError>| {
+        let mut c = remote(&["repair"], &[], &[]);
+        c.cli.bus = Box::new(move |object, member, seconds| {
+            assert_eq!((object, member, seconds), ("Status", "RepairAudio", 40.0));
+            answer.clone().map(String::from)
+        });
+        c.outcome()
+    };
+    let ok = r#"{"ok": true, "steps": [{"what": "filter-chain", "ok": true}, {"what": "wireplumber", "ok": true}], "error": null}"#;
+    assert_eq!(run(Ok(ok)), (0, "audio repaired: filter-chain, wireplumber\n".into(), String::new()));
+    let failed = r#"{"ok": false, "steps": [{"what": "filter-chain", "ok": false}], "error": "restart of filter-chain failed"}"#;
+    assert_eq!(run(Ok(failed)), (1, format!("{failed}\n"), String::new()));
+    let silent = "{\"ok\": false, \"steps\": [], \"error\": \"the ASM daemon is not answering\"}\n";
+    for answer in [Err(BusError::Timeout), Ok("[]"), Ok("oops")] {
+        assert_eq!(run(answer), (1, silent.into(), String::new()));
+    }
+}
+
+/// The Nova 5 stores half decibels above -10 dB, others signed tenths.
+#[test]
+fn probe_reads_the_gain_as_the_headset_stores_it() {
+    let bands = |encoding: &str| {
+        let mut c = remote(&["tools", "probe"], &[], &[]);
+        let reply = format!(
+            r#"{{"ok": true, "device": "X", "replies": [{{"name": "eq", "sent": "20", {encoding}
+            "fields": {{"eq_band_1": [1, 6], "eq_band_2": [7, 6]}}, "frames": ["20 1f 00 01 14 82 05 3e 00 01 1a 82 05"]}}]}}"#
+        );
+        c.cli.bus = Box::new(move |_, _, _| Ok(reply.clone()));
+        let (_, out, _) = c.outcome();
+        out.lines().skip(2).take(2).map(|l| l.trim().to_string()).collect::<Vec<_>>()
+    };
+    let nova_5 = ["eq_band_1  31 Hz, type 1, +0.0 dB, Q 1.41", "eq_band_2  62 Hz, type 1, +3.0 dB, Q 1.41"];
+    assert_eq!(bands(r#""gain_encoding": "offset_binary","#), nova_5);
+    let others = ["eq_band_1  31 Hz, type 1, +2.0 dB, Q 1.41", "eq_band_2  62 Hz, type 1, +2.6 dB, Q 1.41"];
+    assert_eq!(bands(""), others);
+    assert_eq!(bands(r#""gain_encoding": null,"#), others);
+    assert_eq!(bands(r#""gain_encoding": "other","#)[0], "20 1f 00 01 14 82 05 3e 00 01 1a 82 05");
 }

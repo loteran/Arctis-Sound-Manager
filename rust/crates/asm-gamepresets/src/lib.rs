@@ -4,12 +4,14 @@
 //!   a title, by its launcher's environment (Steam, Lutris, Heroic);
 //! - configuration: which preset the user tied to which game, kept in
 //!   `game_presets.json`;
-//! - [`Controller`]: decides when to apply a preset. The tray feeds it the
-//!   detected game and the active preset, and carries out what it returns.
+//! - [`Controller`]: decides when to apply a preset, from the detected game
+//!   and the active preset;
+//! - [`Runner`]: does so in the background, and tells the tray in a [`State`].
 
 mod config;
 mod controller;
 mod games;
+mod runner;
 mod titles;
 
 pub use config::{
@@ -18,4 +20,5 @@ pub use config::{
 };
 pub use controller::{Action, Controller};
 pub use games::{Game, Games, game_name};
+pub use runner::{Event, EventKind, Runner, State, state_file};
 pub use titles::{match_preset, normalize_title, parse_vdf};

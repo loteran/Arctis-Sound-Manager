@@ -55,6 +55,31 @@ impl Engine for Core {
         let ids = if ids.is_empty() { vec![product] } else { ids };
         self.parts.tools.get_physical_source(vendor, Some(&ids)).map(|s| s.name)
     }
+    fn remember_disconnect_node(&self, device: &str, node: &str) {
+        const NODE: &str = "redirect_audio_on_disconnect_node";
+        const NODE_FOR: &str = "redirect_audio_on_disconnect_node_for";
+        let general = &self.parts.general;
+        if general.get_str(NODE) == node && general.get_str(NODE_FOR) == device {
+            return;
+        }
+        let noted = general.set(NODE, node).and_then(|()| {
+            // Saving read the file, where the GUI may have put another device.
+            if general.get_str("redirect_audio_on_disconnect_device") == device {
+                general.set(NODE_FOR, device)
+            } else {
+                general.set(NODE_FOR, Value::Null)
+            }
+        });
+        if let Err(e) = noted {
+            log::debug!("could not note the disconnect device's node: {e}");
+        }
+    }
+    fn start_missing_channels(&self) -> bool {
+        Core::start_missing_channels(self)
+    }
+    fn eq_mode_is_sonar(&self) -> bool {
+        Core::eq_mode_is_sonar(self)
+    }
     fn queue_volume_restore(&self, channels: &[String]) {
         self.queue_volumes(channels.iter().cloned());
     }
@@ -67,6 +92,7 @@ impl Engine for Core {
     fn audio_health_tick(&self, ok: bool) {
         let auto = self.parts.general.get("auto_repair_audio").as_bool().unwrap_or(true);
         self.parts.health.tick(ok, self.queue.timeouts(), auto, |s| self.parts.services.is_active(s));
+        self.recheck_missing();
     }
     fn apply_output_balance(&self) {
         self.apply_balance();

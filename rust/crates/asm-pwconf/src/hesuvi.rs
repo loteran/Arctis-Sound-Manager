@@ -10,6 +10,9 @@ use std::path::Path;
 pub const HESUVI_CHANNELS: [&str; 8] = ["FL", "FR", "FC", "LFE", "RL", "RR", "SL", "SR"];
 pub const DEFAULT_HRIR_ID: &str = "atmos";
 
+/// In the header of a file without the convolver.
+const OFF_MARKER: &str = "|  Spatial off";
+
 /// Per-speaker gains in dB, in [`HESUVI_CHANNELS`] order.
 pub type Gains = [f64; 8];
 
@@ -191,6 +194,17 @@ impl Env {
         self.spatial_settings(channel).is_none_or(|d| d.get("enabled").is_none_or(Value::truthy))
     }
 
+    /// Whether the channel needs its convolver: it costs time even while
+    /// silent (#460). Auto keeps it, as it comes and goes without a restart.
+    pub fn hesuvi_wanted(&self, channel: &str) -> bool {
+        self.spatial_enabled(channel)
+    }
+
+    /// Whether the file has a convolver it should not have, or lacks one.
+    pub(crate) fn off_drift(&self, text: &str, channel: &str) -> bool {
+        text.contains(OFF_MARKER) == self.hesuvi_wanted(channel)
+    }
+
     pub fn spatial_auto(&self, channel: &str) -> bool {
         self.spatial_settings(channel).is_some_and(|d| d.get("auto").is_some_and(Value::truthy))
     }
@@ -278,6 +292,22 @@ impl Env {
         let dest = self.channel_destination(channel);
         let boost = self.hesuvi_boost_db(channel);
         let gains = self.load_channel_gains(channel);
+        // What the drift checks read back.
+        let mut header = format!(
+            "# HeSuVi 7.1 Virtual Surround  |  Immersion: {immersion}%  |  Distance: {distance}%"
+        );
+        if boost > 0.01 {
+            header += &format!("  |  Boost: {} dB", fixed(boost, 1));
+        }
+        header += &gains_segment(&gains);
+        if !self.hesuvi_wanted(channel) {
+            return format!(
+                "{HEADER}{}{header}  {OFF_MARKER}\ncontext.modules = [\n{}{}]\n",
+                version_line(),
+                downmix_module(channel, &dest, None),
+                levels_module(channel, &dest, None),
+            );
+        }
         let wav = self.hrir_dest();
 
         let mut g = Graph::new();
@@ -362,14 +392,6 @@ impl Env {
         };
         let speakers = self.speaker_mode_gains(channel);
         let levels = self.passthrough_level_gains(channel);
-        // What the drift checks read back.
-        let mut header = format!(
-            "# HeSuVi 7.1 Virtual Surround  |  Immersion: {immersion}%  |  Distance: {distance}%"
-        );
-        if boost > 0.01 {
-            header += &format!("  |  Boost: {} dB", fixed(boost, 1));
-        }
-        header += &gains_segment(&gains);
         if speakers.is_some() {
             header += "  |  Speakers";
         }

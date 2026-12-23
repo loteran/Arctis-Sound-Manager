@@ -57,8 +57,9 @@ export function pick(asm, title, entries, current) {
   });
 }
 
-// popupMenu(asm, anchorRect, items) — items: {label, swatch?, disabled?,
-// separator?, onclick?, widget?}; closes on choice or outside click.
+// popupMenu(asm, x, y, items) — items: {label, swatch?, checked?, disabled?,
+// separator?, onclick?, widget?}; checked (true or false) leaves room for a
+// tick; closes on choice or outside click.
 // keepOpen items (widgets) leave the menu up, like a QWidgetAction.
 export function popupMenu(asm, x, y, items) {
   const { h } = asm;
@@ -70,6 +71,7 @@ export function popupMenu(asm, x, y, items) {
     if (it.separator) { menu.append(h('div', { class: 'sep' })); continue; }
     if (it.widget) { menu.append(h('div', { class: 'widget' }, it.widget)); continue; }
     const row = h('div', { class: 'item' + (it.disabled ? ' disabled' : '') },
+      it.checked === undefined ? null : h('span', { class: 'tick' }, it.checked ? '✓' : ''),
       it.swatch ? h('span', { class: 'swatch', style: { background: it.swatch } }) : null, it.label);
     if (!it.disabled) row.addEventListener('click', () => { close(); it.onclick?.(); });
     menu.append(row);

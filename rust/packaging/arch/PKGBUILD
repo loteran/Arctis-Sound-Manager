@@ -2,8 +2,8 @@
 # Rust build of Arctis Sound Manager, from the local checkout (rust/ + the data
 # under src/arctis_sound_manager). Build: cd rust/packaging/arch && makepkg -f
 pkgname=arctis-sound-manager
-pkgver=2.1.0
-pkgrel=3
+pkgver=2.2.0
+pkgrel=1
 pkgdesc="Linux app for SteelSeries Arctis headsets — mixer, Sonar EQ, ANC, mic processing, surround (Rust build)"
 arch=('x86_64')
 url="https://github.com/loteran/Arctis-Sound-Manager"

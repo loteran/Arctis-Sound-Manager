@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 rust-version = "1.90"
@@ -35,6 +35,7 @@ asm-hweq = { path = "crates/asm-hweq" }
 asm-i18n = { path = "crates/asm-i18n" }
 asm-loopback = { path = "crates/asm-loopback" }
 asm-oled = { path = "crates/asm-oled" }
+asm-outputprofiles = { path = "crates/asm-outputprofiles" }
 asm-profile = { path = "crates/asm-profile" }
 asm-pw = { path = "crates/asm-pw" }
 asm-pwconf = { path = "crates/asm-pwconf" }

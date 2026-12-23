@@ -148,18 +148,38 @@ impl Hush {
         }
     }
 
+    /// Written once [`Hush::mute`] has dealt with what 1.7.14 left muted.
+    fn healed_marker(&self) -> PathBuf {
+        self.state_file.with_file_name("legacy-mute-healed")
+    }
+
     /// Mutes what is not muted yet; whether anything is now.
+    ///
+    /// 1.7.14, stopped in the middle of a rebuild, left an output muted
+    /// without a record, and WirePlumber restores that mute at every start.
+    /// So the first time ever, an output that is muted gets unmuted as well.
     fn mute(&self, st: &mut State, mut outputs: Outputs) -> bool {
         outputs.remove("");
         if outputs.is_empty() {
             return false;
         }
         let Some(bin) = self.tool(st, "pactl") else { return false };
+        let marker = self.healed_marker();
+        let heal = !marker.exists();
+        let mut healed = false;
         for o in outputs {
-            // The user's own mute stays theirs.
-            if st.hushed.contains(&o)
-                || self.pactl(&bin, &["get-sink-mute", &o]).map_or(true, |s| s.contains("yes"))
-            {
+            if st.hushed.contains(&o) {
+                continue;
+            }
+            let Ok(muted) = self.pactl(&bin, &["get-sink-mute", &o]) else { continue };
+            healed |= muted.contains("yes") || muted.contains("no");
+            if muted.contains("yes") {
+                // From then on it is the user's own mute, and stays.
+                if heal {
+                    log::info!("{o} found muted, maybe left so by 1.7.14 — unmuting it once after the rebuild");
+                    st.hushed.insert(o);
+                    self.record(&st.hushed);
+                }
                 continue;
             }
             // On disk first: dying right after the mute must not lose it.
@@ -168,6 +188,12 @@ impl Hush {
             if self.pactl(&bin, &["set-sink-mute", &o, "1"]).is_err() {
                 st.hushed.remove(&o);
                 self.record(&st.hushed);
+            }
+        }
+        if heal && healed {
+            let dir = marker.parent().unwrap_or(Path::new("/"));
+            if let Err(e) = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&marker, "")) {
+                log::debug!("{} not written: {e}", marker.display());
             }
         }
         !st.hushed.is_empty()
@@ -315,6 +341,9 @@ mod tests {
                 ..Pactl::default()
             });
             let dir = tempfile::tempdir().unwrap();
+            // The recording is of a version without the one-time repair.
+            std::fs::create_dir(dir.path().join("state")).unwrap();
+            std::fs::write(dir.path().join("state/legacy-mute-healed"), "").unwrap();
             let outputs = c.get("outputs").as_dict().unwrap().values().filter_map(Value::as_str);
             let all = strings(c.get("devs")).into_iter().chain(outputs.map(str::to_string)).collect();
             hush(&pactl, dir.path(), true, ALL).while_rebuilding(all);
@@ -326,6 +355,20 @@ mod tests {
             let state = std::fs::read_to_string(dir.path().join("state/hush.json")).ok();
             assert_eq!(state.as_deref(), c.get("state").as_str(), "case {i}");
         }
+    }
+
+    /// 1.7.14 could leave an output muted for good; the user may mute one.
+    #[test]
+    fn a_forgotten_mute_is_lifted_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let pactl = Arc::new(Pactl { muted: Mutex::new([("a".into(), true)].into()), ..Pactl::default() });
+        // Nothing could be read yet.
+        hush(&pactl, dir.path(), true, ALL).while_rebuilding(["away".into()].into());
+        hush(&pactl, dir.path(), true, ALL).while_rebuilding(["a".into()].into());
+        assert_eq!(muted(&pactl), [""; 0]);
+        lock(&pactl.muted).insert("a".into(), true);
+        hush(&pactl, dir.path(), true, ALL).while_rebuilding(["a".into()].into());
+        assert_eq!(muted(&pactl), ["a"], "that one is the user's");
     }
 
     #[test]

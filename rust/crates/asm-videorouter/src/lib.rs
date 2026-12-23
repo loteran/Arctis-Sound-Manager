@@ -4,17 +4,19 @@
 //! the headset's card back to a profile that plays.
 
 mod power;
+mod redirect;
 mod rules;
 mod service;
 mod tick;
 
 pub use power::*;
+pub use redirect::redirect_target;
 pub use rules::*;
 pub use service::*;
 
 use asm_base::{Dict, Value};
 use asm_pw::Tools;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -55,6 +57,9 @@ pub struct Router {
     pulse_placed: HashMap<String, Option<i64>>,
     /// By sink-input index.
     sent: HashMap<i64, Sent>,
+    /// The sink-inputs that have been seen on a sink. One pass may find a new
+    /// stream not linked yet, so having been there is not enough.
+    settled: HashSet<i64>,
     /// The channel it was last seen on.
     last_channel: HashMap<String, String>,
     /// The sink a native application was left on.
@@ -84,6 +89,7 @@ impl Router {
             reconfig_marker,
             pulse_placed: HashMap::new(),
             sent: HashMap::new(),
+            settled: HashSet::new(),
             last_channel: HashMap::new(),
             native_placed: HashMap::new(),
             native_targeted: HashMap::new(),
@@ -99,6 +105,7 @@ impl Router {
     fn clear_tracking(&mut self) {
         self.pulse_placed.clear();
         self.sent.clear();
+        self.settled.clear();
         self.native_placed.clear();
         self.native_targeted.clear();
         self.move_times.clear();
@@ -163,12 +170,25 @@ impl Router {
             if now - since < STABILITY_DELAY_S {
                 return Ok(false);
             }
-            log::info!("Manual move detected: '{app}' -> {sink} (saving override)");
-            self.pin(overrides, key, sink)?;
+            if is_physical_arctis(sink) {
+                // It is the pin elsewhere that the user undid, so the stream
+                // goes on a channel as any without a pin.
+                log::info!("Manual move detected: '{app}' back to the headset (dropping override)");
+                overrides.shift_remove(key);
+                overrides.shift_remove(app);
+                self.save_overrides(overrides)?;
+            } else {
+                log::info!("Manual move detected: '{app}' -> {sink} (saving override)");
+                self.pin(overrides, key, sink)?;
+            }
             self.pending.remove(key);
             return Ok(true);
         }
-        if is_physical_arctis(sink) {
+        // WirePlumber puts streams back on the headset, but not from a device
+        // elsewhere that they are pinned to: that was the user (#444).
+        let pinned_elsewhere = pin_of(overrides, key, app)
+            .is_some_and(|p| !p.is_empty() && !is_asm_channel(p) && !is_physical_arctis(p));
+        if is_physical_arctis(sink) && !pinned_elsewhere {
             log::debug!("Ignoring WirePlumber move of '{app}' -> {sink}");
             self.pending.remove(key);
             return Ok(true);

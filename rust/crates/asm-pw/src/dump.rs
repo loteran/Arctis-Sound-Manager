@@ -214,6 +214,17 @@ pub(crate) fn playing_channels_of(data: &Dump) -> BTreeSet<&'static str> {
         .collect()
 }
 
+/// Whether an application's stream plays. ASM's own nodes run in silence as
+/// well.
+pub fn application_plays(data: &Dump) -> bool {
+    of_kind(data, "Node").any(|o| {
+        o.get("info").get("state").as_str() == Some("running")
+            && prop_str(o, "media.class").starts_with("Stream/Output/Audio")
+            && !["effect_", "Arctis_", "ds5_"].iter().any(|p| node_name(o).starts_with(p))
+            && ["application.name", "application.process.binary"].iter().any(|k| prop(o, k).truthy())
+    })
+}
+
 /// (node.name, node.nick) of the sinks, for [`crate::resolve_device_name`].
 pub fn node_candidates(data: &Dump) -> Vec<(String, String)> {
     data.iter()

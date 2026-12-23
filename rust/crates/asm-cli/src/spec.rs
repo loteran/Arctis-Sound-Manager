@@ -1,6 +1,6 @@
 //! What asm-cli can be asked.
 
-use crate::args::{Command, Kind, Opt, Parser, Rest};
+use crate::args::{Command, Kind, Opt, Parser, Rest, Word};
 
 const fn flag(names: &'static [&'static str], key: &'static str, help: &'static str) -> Opt {
     Opt { names, key, kind: Kind::Flag, help }
@@ -19,6 +19,8 @@ const fn group(name: &'static str, help: &'static str, commands: &'static [Comma
 }
 
 const JSON: &str = "--json";
+const AS_JSON: Opt = flag(&[JSON], "json", "Print machine-readable JSON");
+const MACHINE_READABLE: &[Opt] = &[AS_JSON];
 
 const UDEV: &[Command] = &[
     command(
@@ -118,6 +120,50 @@ const COMMANDS: &[Command] = &[
         "status",
         "Show the headset state (battery, power, mic, channel levels)",
         &[flag(&[JSON], "json", "Print machine-readable JSON (for scripts and status bars)")],
+    ),
+    Command {
+        name: "preset",
+        help: "List the Sonar EQ presets (favorites and active one per channel), or apply one: asm-cli preset \
+               game \"Counter-Strike 2\"",
+        parser: Parser {
+            options: MACHINE_READABLE,
+            rest: Rest::Optional(&[
+                Word { key: "channel", help: "game, chat, media, aux, micro or output" },
+                Word { key: "name", help: "the preset to apply" },
+            ]),
+        },
+    },
+    Command {
+        name: "route",
+        help: "List the apps playing and their channel, or send one to a channel (saved, as dragging it in \
+               the mixer): asm-cli route Firefox media",
+        parser: Parser {
+            options: MACHINE_READABLE,
+            rest: Rest::Optional(&[
+                Word { key: "app", help: "application name, as listed" },
+                Word { key: "channel", help: "game, chat, media or aux" },
+            ]),
+        },
+    },
+    Command {
+        name: "profile",
+        help: "List your profiles and the active output, or apply one: asm-cli profile Speakers",
+        parser: Parser {
+            options: &[
+                flag(
+                    &["--auto"],
+                    "auto",
+                    "Apply it as an output change does (no output devices, DAC or visible cards)",
+                ),
+                AS_JSON,
+            ],
+            rest: Rest::Optional(&[Word { key: "name", help: "the profile to apply" }]),
+        },
+    },
+    command(
+        "repair",
+        "Restart the audio effects and WirePlumber (never PipeWire), like the Repair button",
+        &[],
     ),
     group("usb", "USB reset / re-enumeration tools", USB),
     command(

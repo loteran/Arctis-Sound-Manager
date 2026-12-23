@@ -1,7 +1,9 @@
 //! Moving the default output when the headset comes and goes.
 
 use crate::{ActionTimeout, Watchdog};
-use asm_pw::{STEELSERIES_VENDOR, Sink};
+use asm_pw::{
+    RedirectSettings, TargetSource, is_headset_sink, resolve_device_name, resolve_redirect_target, sink_candidates,
+};
 use std::sync::Arc;
 
 /// A headset that only restarts its radio is back sooner (#349).
@@ -10,20 +12,6 @@ const OFFLINE_REDIRECT_TIMEOUT_S: f64 = 90.0;
 
 /// What `redirect_audio_on_connect_channel` counts.
 const REDIRECT_CHANNELS: [&str; 3] = ["Arctis_Media", "Arctis_Game", "Arctis_Chat"];
-
-/// Sinks that play on the headset (exact names, #269).
-const HEADSET_SINKS: [&str; 10] = [
-    "Arctis_Game", "Arctis_Chat", "Arctis_Media", "Arctis_Aux",
-    "effect_input.sonar-game-eq", "effect_input.sonar-chat-eq", "effect_input.sonar-media-eq",
-    "effect_input.sonar-output-eq",
-    "effect_input.virtual-surround-7.1-hesuvi", "effect_input.virtual-surround-7.1-hesuvi-media",
-];
-
-/// The headset itself, or a sink that plays on it.
-fn is_headset(s: &Sink) -> bool {
-    HEADSET_SINKS.contains(&s.name.as_str())
-        || s.name.starts_with("alsa_output") && s.vendor_id() == Some(STEELSERIES_VENDOR)
-}
 
 impl Watchdog {
     pub fn redirect_to_media_sink(&self) {
@@ -53,7 +41,8 @@ impl Watchdog {
         let w = self.clone();
         let redirect = Box::new(move || {
             if !w.engine.is_device_online() {
-                w.redirect_audio_on_disconnect();
+                let at_start = !std::mem::replace(&mut w.state().settled, true);
+                w.redirect_away(at_start);
             }
         });
         if self.engine.run_audio_action(redirect, OFFLINE_REDIRECT_TIMEOUT_S) == Err(ActionTimeout) {
@@ -61,10 +50,24 @@ impl Watchdog {
         }
     }
 
+    /// The headset is on.
     pub fn cancel_offline_redirect(&self) {
-        let cancel = self.state().offline_redirect.take();
+        let cancel = {
+            let mut st = self.state();
+            st.settled = true;
+            st.offline_redirect.take()
+        };
         if let Some(cancel) = cancel {
             cancel();
+        }
+    }
+
+    /// PipeWire was restarted: with the headset off, the default output is
+    /// anything again.
+    pub(crate) fn pipewire_restarted(self: &Arc<Self>) {
+        if !self.engine.is_device_online() {
+            self.state().settled = false;
+            self.schedule_offline_redirect();
         }
     }
 
@@ -73,10 +76,65 @@ impl Watchdog {
         self.state().redirected_to.clone()
     }
 
-    /// The device the user picked for when the headset is away.
-    fn disconnect_device(&self) -> Option<String> {
-        let v = self.engine.setting("redirect_audio_on_disconnect_device");
-        v.as_str().filter(|s| !s.is_empty()).map(str::to_string)
+    fn setting_text(&self, name: &str) -> String {
+        self.engine.setting(name).as_str().unwrap_or_default().to_string()
+    }
+
+    /// Where the sound goes without the headset: a node name, or the saved
+    /// device while there is no output at all.
+    fn disconnect_target(&self) -> Option<String> {
+        let settings = RedirectSettings {
+            device: self.setting_text("redirect_audio_on_disconnect_device"),
+            remembered_node: self.setting_text("redirect_audio_on_disconnect_node"),
+            remembered_for: self.setting_text("redirect_audio_on_disconnect_node_for"),
+            external_device: self.setting_text("external_output_device"),
+        };
+        let target = resolve_redirect_target(&settings, &self.pulse.sink_list_wrapper());
+        let device = settings.device;
+        let Some(target) = target else {
+            if !device.is_empty() {
+                // Redirecting waits a little for it to show up.
+                return Some(device);
+            }
+            log::warn!(
+                "redirect on disconnect is enabled but no device is configured, and no other output is \
+                 available — audio stays where it is. Pick a device in Settings."
+            );
+            return None;
+        };
+        let sink = target.sink.as_str();
+        if device.is_empty() {
+            log::info!(
+                "redirect on disconnect is enabled with no device configured — falling back to {sink}. \
+                 Pick one in Settings to choose."
+            );
+        } else if target.is_users_choice() {
+            self.state().unresolved_device = None;
+            if target.source == TargetSource::Device {
+                self.engine.remember_disconnect_node(&device, sink);
+            }
+        } else if self.state().unresolved_device.replace(device.clone()).as_ref() != Some(&device) {
+            let what = match target.source {
+                TargetSource::Output => "the Output channel's device",
+                _ => "best other output",
+            };
+            log::warn!(
+                "redirect on disconnect: the device '{device}' matches no output right now (unplugged, or renamed \
+                 since it was picked) — sending the sound to {sink} ({what}) instead. The setting is kept."
+            );
+        }
+        Some(target.sink)
+    }
+
+    /// Notes which node the saved device is now, before its nick changes.
+    pub fn remember_disconnect_node(&self) {
+        let device = self.setting_text("redirect_audio_on_disconnect_device");
+        if device.is_empty() {
+            return;
+        }
+        if let Some(node) = resolve_device_name(&device, &sink_candidates(&self.pulse.sink_list_wrapper())) {
+            self.engine.remember_disconnect_node(&device, &node);
+        }
     }
 
     fn move_away_to(&self, device: String) {
@@ -84,29 +142,32 @@ impl Watchdog {
         self.state().redirected_to = Some(device);
     }
 
-    /// Moves the default output off the headset.
+    /// Moves the default output off the headset. Any other output stays: the
+    /// user may have picked it.
     pub fn redirect_audio_on_disconnect(&self) {
+        self.redirect_away(false);
+    }
+
+    /// `at_start`, with the headset off already, the default output is
+    /// whatever WirePlumber or an earlier quit left, not the user's pick.
+    fn redirect_away(&self, at_start: bool) {
         if !self.engine.setting("redirect_audio_on_disconnect").truthy() {
             return;
         }
-        let device = self.disconnect_device().or_else(|| {
-            let device = self.fallback_disconnect_sink();
-            match &device {
-                Some(d) => log::info!(
-                    "redirect on disconnect is enabled with no device configured — falling back to {d}. \
-                     Pick one in Settings to choose."
-                ),
-                None => log::warn!(
-                    "redirect on disconnect is enabled but no device is configured, and no other output is \
-                     available — audio stays where it is. Pick a device in Settings."
-                ),
+        let Some(target) = self.disconnect_target() else { return };
+        match self.pulse.get_default_device() {
+            Some(s) if !is_headset_sink(&s) => {
+                if !at_start {
+                    return;
+                }
+                log::info!(
+                    "headset already off at start: moving the default from {} to the disconnect device {target}",
+                    s.name
+                );
             }
-            device
-        });
-        let Some(device) = device else { return };
-        if self.pulse.get_default_device().is_none_or(|s| is_headset(&s)) {
-            self.move_away_to(device);
+            _ => {}
         }
+        self.move_away_to(target);
     }
 
     /// The user picked another device: moves the sound there if the headset
@@ -125,23 +186,10 @@ impl Watchdog {
         if !still_there {
             return self.redirect_audio_on_disconnect();
         }
-        let target = self.disconnect_device().or_else(|| self.fallback_disconnect_sink());
-        if let Some(target) = target.filter(|t| Some(t) != previous.as_ref()) {
+        if let Some(target) = self.disconnect_target().filter(|t| Some(t) != previous.as_ref()) {
             log::info!("Disconnect device changed while the headset is away — moving the sound to {target}");
             self.move_away_to(target);
         }
-    }
-
-    /// The best output that is not the headset's, as the sound server ranks
-    /// them.
-    pub fn fallback_disconnect_sink(&self) -> Option<String> {
-        let sinks = self.pulse.sink_list_wrapper();
-        let priority = |s: &Sink| asm_base::pyfmt::int(s.prop("device.priority")).unwrap_or(0);
-        sinks
-            .iter()
-            .filter(|s| !s.name.is_empty() && !is_headset(s))
-            .max_by_key(|s| (priority(s), &s.name))
-            .map(|s| s.name.clone())
     }
 
     /// Puts the default output where it belongs for the headset's power

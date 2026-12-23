@@ -91,9 +91,13 @@ impl Engine {
         self.clock.sleep(window);
         self.forget_untagged();
         let mut replies = Vec::new();
+        let gain_encoding = self.profile.hardware_eq.get("gain_encoding").filter(|v| v.truthy());
         for q in &self.profile.probe_queries {
             let sent: Vec<u8> = q.frame.iter().map(|b| *b as u8).collect();
             let mut entry = dict! {"name" => q.name.as_str(), "sent" => hexed(&sent), "fields" => q.fields.clone()};
+            if let Some(encoding) = gain_encoding {
+                entry.insert("gain_encoding".into(), encoding.clone());
+            }
             *lock(&self.hooks.tap) = Some(Vec::new());
             if self.send(&q.frame).is_err() {
                 entry.insert("error".into(), "usb_write_error".into());

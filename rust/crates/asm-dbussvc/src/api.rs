@@ -26,7 +26,7 @@ pub struct Object {
 pub const STATUS: Object = Object {
     path: "/name/giacomofurlan/ArctisManager/Next/Status",
     interface: "name.giacomofurlan.ArctisManager.Next.Status",
-    methods: &[("GetHealth", "", "s"), ("GetStatus", "", "s"), ("RepairAudio", "", "s")],
+    methods: &[("GetChatMix", "", "s"), ("GetHealth", "", "s"), ("GetStatus", "", "s"), ("RepairAudio", "", "s")],
     signals: &[SIGNAL_STATUS, SIGNAL_HEALTH],
 };
 
@@ -177,7 +177,11 @@ pub fn call(d: &Arc<dyn Daemon>, objects: &[Object], m: &Message) -> Result<Repl
 fn run(d: &Arc<dyn Daemon>, member: &str, m: &Message) -> Result<Reply, Failure> {
     match member {
         "GetStatus" => Ok(Reply::Text(d.status_json())),
-        "GetHealth" => Ok(Reply::Text(d.health_json())),
+        "GetChatMix" => Ok(Reply::Text(d.chat_mix_json())),
+        "GetHealth" => {
+            d.health_seen();
+            Ok(Reply::Text(d.health_json()))
+        }
         "RepairAudio" => Ok(Reply::Text(d.repair_audio())),
 
         "GetSettings" => Ok(Reply::Text(settings::all(d.as_ref()))),

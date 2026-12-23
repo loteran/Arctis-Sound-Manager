@@ -3,9 +3,9 @@
 
 use crate::{
     Overrides, Result, Sink, SinkInput, Tools,
-    app_override_key, first_non_empty, volume_flat,
+    app_override_key, first_non_empty, resolve_device_name, sink_candidates, volume_flat,
 };
-use asm_base::pyfmt;
+use asm_base::{Dict, dict, pyfmt};
 use indexmap::IndexMap;
 
 /// Channel -> its loopback's stream, whose volume is the channel's mix level.
@@ -34,6 +34,17 @@ pub fn mix_stream_levels(inputs: &[SinkInput]) -> IndexMap<&'static str, Option<
         .iter()
         .map(|(ch, stream)| (*ch, level(*stream).map(|si| volume_to_mix(volume_flat(&si.volume)))))
         .collect()
+}
+
+/// The balance as `{channels, chat, included}`: the mean level of those of
+/// `channels` that are there, and Chat's; empty when either side is missing.
+pub fn summarize_mix(levels: &IndexMap<&'static str, Option<i64>>, channels: &[String]) -> Dict {
+    let level = |ch: &str| levels.get(ch).copied().flatten();
+    let (included, there): (Vec<&String>, Vec<i64>) =
+        channels.iter().filter_map(|ch| Some((ch, level(ch)?))).unzip();
+    let Some(chat) = level("chat").filter(|_| !there.is_empty()) else { return Dict::new() };
+    let mean = there.iter().sum::<i64>() as f64 / there.len() as f64;
+    dict! {"channels" => pyfmt::round_even(mean) as i64, "chat" => chat, "included" => included}
 }
 
 /// `int(s, 16)`.
@@ -166,23 +177,35 @@ impl Tools {
         physical_source(&self.patiently(|| self.pulse_sources()), vendor, product_ids).cloned()
     }
 
-    /// Makes `output` (a nick or node name) the default sink and moves the
-    /// streams on ASM's sinks there, except those the user pinned.
+    /// Makes `output` (a saved id: a node name or nick) the default sink and
+    /// moves the streams on ASM's sinks there, except those the user pinned.
     pub fn redirect_audio(&self, output: &str) {
-        let is_it = |s: &&Sink| s.prop("node.nick") == output || s.prop("node.name") == output;
+        let find = |sinks: &[Sink]| {
+            let named = resolve_device_name(output, &sink_candidates(sinks));
+            named
+                .and_then(|n| sinks.iter().find(|s| s.name == n))
+                .or_else(|| sinks.iter().find(|s| [s.prop("node.nick"), s.prop("node.name")].contains(&output)))
+                .cloned()
+        };
+        let stopping = self.stopping();
         let mut found = None;
-        for attempt in 0..5 {
+        for attempt in 0..if stopping { 1 } else { 5 } {
             if attempt > 0 {
                 self.clock.sleep(0.4);
             }
             let sinks = self.sink_list_wrapper();
-            if let Some(s) = sinks.iter().find(is_it).cloned() {
+            if let Some(s) = find(&sinks) {
                 found = Some((s, sinks));
                 break;
             }
         }
         let Some((sink, sinks)) = found else {
-            log::warn!("redirect_audio: sink {} not found", pyfmt::repr_str(output));
+            let output = pyfmt::repr_str(output);
+            if stopping {
+                log::info!("redirect_audio: sink {output} not present while stopping — redirect skipped");
+            } else {
+                log::warn!("redirect_audio: sink {output} not found");
+            }
             return;
         };
         if let Err(e) = self.set_default_sink(&sink.name) {

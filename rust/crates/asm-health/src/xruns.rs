@@ -27,6 +27,11 @@ pub struct XrunWatch {
 }
 
 impl XrunWatch {
+    /// Nothing plays: what the counters say next starts a new streak.
+    pub fn idle(&mut self) {
+        *self = XrunWatch::default();
+    }
+
     /// Takes one sample of the counters (none: skipped); true when the user
     /// should be told.
     pub fn step(&mut self, current: HashMap<String, i64>) -> bool {
@@ -49,18 +54,32 @@ impl XrunWatch {
     }
 }
 
+/// What there is to say about the glitches at one time.
+pub enum XrunSample {
+    /// The user has set a buffer size: there is nothing to suggest.
+    Settled,
+    /// No application plays.
+    Idle,
+    Counts(HashMap<String, i64>),
+}
+
 /// Samples until the user was told once, or `wait` (given the seconds to the
-/// next sample) says to stop. `sample` returns None while the user has set a
-/// buffer size: there is nothing to suggest then.
+/// next sample) says to stop.
 pub fn watch_xruns(
     mut wait: impl FnMut(f64) -> bool,
-    mut sample: impl FnMut() -> Option<HashMap<String, i64>>,
+    mut sample: impl FnMut() -> XrunSample,
     notify: impl FnOnce(),
 ) {
     let mut watch = XrunWatch::default();
     while wait(XRUN_SAMPLE_PERIOD) {
-        if sample().is_some_and(|counts| watch.step(counts)) {
-            return notify();
+        match sample() {
+            XrunSample::Settled => {}
+            XrunSample::Idle => watch.idle(),
+            XrunSample::Counts(counts) => {
+                if watch.step(counts) {
+                    return notify();
+                }
+            }
         }
     }
 }

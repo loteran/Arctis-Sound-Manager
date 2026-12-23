@@ -2,13 +2,10 @@
 //! resetting it, and plugging it in again without touching it.
 
 use crate::cli::{Cli, Done, Halt};
-use crate::udev::may_write;
 use asm_base::pyfmt;
 use asm_bugreport::os_error;
-use std::ffi::CString;
 use std::io::{self, Write};
-use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const HID: u8 = 3;
 
@@ -116,12 +113,6 @@ fn usb_error(e: &io::Error) -> String {
     format!("USBError({code}, {})", pyfmt::repr_str(text))
 }
 
-fn may_read_and_write(path: &Path) -> bool {
-    let Ok(path) = CString::new(path.as_os_str().as_bytes()) else { return false };
-    // SAFETY: the path is a valid C string that outlives the call.
-    unsafe { libc::access(path.as_ptr(), libc::R_OK | libc::W_OK) == 0 }
-}
-
 /// `f"{n:04x}"`
 fn hex4(n: i64) -> String {
     format!("{}{:04x}", if n < 0 { "-" } else { "" }, n.unsigned_abs())
@@ -147,7 +138,7 @@ impl Cli {
     /// The names a device gives itself, None when its node is closed to us.
     fn names(&self, d: &UsbDevice) -> Option<[String; 2]> {
         let node = self.dev_usb.join(format!("{:03}/{:03}", d.bus, d.address));
-        may_read_and_write(&node).then(|| {
+        (self.may)(&node, libc::R_OK | libc::W_OK).then(|| {
             ["manufacturer", "product"].map(|name| {
                 let text = std::fs::read(d.dir.join(name));
                 text.map_or("None".into(), |t| String::from_utf8_lossy(&t).trim_end_matches('\n').into())
@@ -218,7 +209,7 @@ impl Cli {
             return 1;
         }
         let authorized = device.dir.join("authorized");
-        if !may_write(&authorized) {
+        if !(self.may)(&authorized, libc::W_OK) {
             self.say(format!("{} is not writable by this user.", authorized.display()));
             self.say("This needs root. Run:\n  sudo asm-cli usb reenumerate");
             return 1;

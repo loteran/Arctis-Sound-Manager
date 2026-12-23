@@ -8,7 +8,9 @@ use asm_loopback::{
     DeviceState, MICRO_CAPTURE_OUT, Spec, default_eq_mode_file, eq_mode_is_sonar, single_eligible,
 };
 use asm_profile::Profile;
-use asm_pw::{DEFAULT_RECONFIG_WINDOW_S, Sink, migrate_unstable_sink_ids};
+use asm_pw::{
+    DEFAULT_RECONFIG_WINDOW_S, Sink, migrate_unstable_sink_ids, resolve_device_name, sink_candidates,
+};
 use asm_svc::Opts;
 use indexmap::IndexMap;
 use std::sync::Arc;
@@ -22,6 +24,8 @@ const SINK_WAIT_S: f64 = 3.5;
 const LINK_ATTEMPTS: usize = 6;
 const LINK_DELAY_S: f64 = 0.2;
 const STREAMS_WAIT_S: f64 = 4.0;
+/// Between two looks for devices the settings name.
+const RECHECK_S: f64 = 10.0;
 
 impl Core {
     pub(crate) fn device_state(&self) -> DeviceState {
@@ -69,6 +73,7 @@ impl Core {
                 log::warn!("could not save {k}: {e}");
             }
         }
+        self.redirect(|r| r.remember_disconnect_node());
     }
 
     /// The headset's (game, chat, microphone) nodes, waiting for them up to
@@ -115,21 +120,48 @@ impl Core {
         let sinks = self.parts.tools.sink_list_wrapper();
         let own = sinks.into_iter().filter(|s| outputs.contains(&s.name.as_str()));
         names.extend(own.map(|s| s.description).filter(|d| !d.is_empty()));
-        let ids: Vec<String> =
-            self.connected().iter().filter_map(|d| d.get("id")?.as_str().map(str::to_string)).collect();
-
         let general = &self.parts.general;
-        let findings = asm_settingssanity::check(|k| general.get(k), &names, &ids);
+        let findings = asm_settingssanity::check(|k| general.get(k), &names);
         asm_settingssanity::apply(|k| general.get(k), &findings, |k, v| {
             if let Err(e) = general.set(k, v.clone()) {
                 log::warn!("settings sanity check failed: {e}");
             }
         });
-        let messages: Vec<String> = findings.into_iter().map(|f| f.message).collect();
-        for m in &messages {
+        let fixes: Vec<String> = findings.into_iter().map(|f| f.message).collect();
+        let missing = self.missing_devices();
+        for m in fixes.iter().chain(&missing) {
             log::warn!("settings sanity: {m}");
         }
-        lock(&self.state).findings = messages;
+        let mut st = lock(&self.state);
+        (st.fixes, st.fixes_seen, st.missing) = (fixes, None, missing);
+    }
+
+    /// What the settings name that is not there now.
+    fn missing_devices(&self) -> Vec<String> {
+        let ids: Vec<String> =
+            self.connected().iter().filter_map(|d| d.get("id")?.as_str().map(str::to_string)).collect();
+        let sinks = sink_candidates(&self.parts.tools.sink_list_wrapper());
+        let present = |output: &str| resolve_device_name(output, &sinks).is_some();
+        let found = asm_settingssanity::live_findings(|k| self.parts.general.get(k), &ids, present);
+        found.into_iter().map(|f| f.message).collect()
+    }
+
+    /// Looks again for what was missing: an HDMI output may show up seconds
+    /// after the daemon, a headset any time.
+    pub(crate) fn recheck_missing(&self) {
+        let now = self.parts.tools.clock.monotonic();
+        {
+            let mut st = lock(&self.state);
+            if st.missing.is_empty() || now - st.missing_checked < RECHECK_S {
+                return;
+            }
+            st.missing_checked = now;
+        }
+        let missing = self.missing_devices();
+        let before = std::mem::replace(&mut lock(&self.state).missing, missing.clone());
+        for m in before.iter().filter(|m| !missing.contains(m)) {
+            log::info!("settings sanity: no longer true: {m}");
+        }
     }
 
     fn apply_quirks(&self, p: &Profile) {
@@ -387,6 +419,31 @@ impl Core {
         if !streams.is_empty() {
             tools.restore_channel_streams(&streams, STREAMS_WAIT_S);
         }
+    }
+
+    /// Aux switched on while the headset was away has no loopback yet.
+    pub(crate) fn start_missing_channels(&self) -> bool {
+        let aux = || self.parts.general.get_bool("aux_enabled");
+        let missing = || self.parts.loopbacks.specs().iter().all(|s| s.channel != "aux");
+        if !aux() || !missing() {
+            return false;
+        }
+        let _building = lock(&self.building);
+        // The channels may just have been set up, or taken down.
+        if !aux() || !missing() || self.stopping() {
+            return false;
+        }
+        let device = self.device_state();
+        let spec = device.is_set().then(|| device.single_spec("aux", self.eq_mode_is_sonar(), true)).flatten();
+        let Some(spec) = spec else { return false };
+        log::info!("{} is enabled but missing — creating it", spec.capture_name);
+        if let Err(e) = self.parts.loopbacks.start(spec.clone()) {
+            log::error!("could not start {}: {e}", spec.capture_name);
+            return false;
+        }
+        self.ops.link_loopbacks(&[spec], LINK_ATTEMPTS, LINK_DELAY_S);
+        self.queue_volumes(["aux".to_string()]);
+        true
     }
 
     /// D-Bus: every channel, not more often than every few seconds.

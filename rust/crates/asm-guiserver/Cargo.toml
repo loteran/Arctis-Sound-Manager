@@ -13,6 +13,7 @@ asm-gamepresets.workspace = true
 asm-general.workspace = true
 asm-hrir.workspace = true
 asm-i18n.workspace = true
+asm-outputprofiles.workspace = true
 asm-pulselive.workspace = true
 asm-pw.workspace = true
 asm-pwconf.workspace = true

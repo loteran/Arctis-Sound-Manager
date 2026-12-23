@@ -269,18 +269,36 @@ fn malformed(step: &Value) -> bool {
     file("overrides").is_some_and(bad) || file("channels").is_some_and(bad)
 }
 
+/// The recording is older than these decisions, so it says nothing about
+/// what follows one: a new stream is not a move (#458), and a stream moved
+/// back to the headset loses its pin elsewhere (#444).
+fn decided_anew() -> bool {
+    TRACE.with_borrow(|t| {
+        t.iter().map(|e| text(e, "msg")).any(|m| {
+            m.ends_with("opened a new stream, that is no move")
+                || m.starts_with("Manual move candidate") && m.contains("-> alsa_output.usb-SteelSeries_Arctis")
+        })
+    })
+}
+
 #[test]
 fn ticks() {
     let fx = parity();
-    let (mut compared, mut all) = (0, 0);
+    let (mut compared, mut all, mut anew) = (0, 0, 0);
     for sc in list(&fx, "ticks") {
         let world = World::new();
         let mut router = world.router();
         let steps = list(sc, "steps");
-        let good = steps.iter().take_while(|s| !malformed(s)).count();
-        for step in &steps[..good] {
+        let mut good = steps.iter().take_while(|s| !malformed(s)).count();
+        for (i, step) in steps[..good].iter().enumerate() {
             world.step(step);
+            let before = TRACE.with_borrow(Vec::len);
             let failed = router.process_tick().is_err();
+            if decided_anew() {
+                TRACE.with_borrow_mut(|t| t.truncate(before));
+                (good, anew) = (i, anew + 1);
+                break;
+            }
             rec(dict! {"error" => failed, "ev" => "tick_end", "overrides" => world.overrides()});
         }
         let trace = list(sc, "trace");
@@ -290,7 +308,7 @@ fn ticks() {
         compared += good;
         all += steps.len();
     }
-    println!("{compared} of {all} passes compared");
+    println!("{compared} of {all} passes compared, {anew} scenarios end early");
     assert!(compared > 1000);
 }
 
@@ -324,6 +342,9 @@ fn main_loop() {
         let world = World::new();
         world.step(sc.get("init"));
         world.router().run(&mut Script { world: world.clone(), steps: steps.into_iter() });
+        if decided_anew() {
+            continue;
+        }
         rec(dict! {"ev" => "end", "overrides" => world.overrides()});
         compare(text(sc, "name"), list(sc, "trace"));
         compared += 1;
@@ -435,4 +456,142 @@ fn only_routes_wake() {
     assert_eq!(hash(&[]), hash(&[node(9, "Stream/Input/Audio", "rec")]));
     assert_ne!(hash(&[]), hash(&[link(9, 2, 1)]));
     assert_ne!(hash(&[]), hash(&[node(9, "Audio/Sink", "buds")]));
+}
+
+// ── later fixes ─────────────────────────────────────────────────────────────
+
+const HEADSET: &str = "alsa_output.usb-SteelSeries_Arctis_Nova_Pro_Omni-00.analog-stereo";
+const SPEAKERS: &str = "alsa_output.pci-0000_10_00.6.analog-stereo";
+
+/// Passes over one application whose stream changes.
+struct App {
+    world: Arc<World>,
+    router: Router,
+}
+
+impl App {
+    fn new(pins: &str) -> App {
+        let world = World::new();
+        world.step(&dict! {"files" => dict! {"overrides" => pins}}.into());
+        let mut router = world.router();
+        router.move_tries = 3;
+        App { world, router }
+    }
+    /// The sink a stream ends up on, after a pass that finds it on `on`.
+    fn pass(&mut self, stream: i64, on: Option<i64>, dt: f64) -> Option<i64> {
+        let names = ["Arctis_Game", "Arctis_Media", HEADSET, SPEAKERS];
+        let sinks = names.iter().zip(1..).map(|(n, i)| Value::from(dict! {"index" => i, "name" => *n}));
+        let props = dict! {"application.name" => "Chromium", "application.process.binary" => "game"};
+        let input = dict! {"index" => stream, "sink" => on, "props" => props};
+        let state = dict! {
+            "sinks" => sinks.collect::<Vec<_>>(), "default" => "Arctis_Game", "inputs" => vec![Value::from(input)],
+        };
+        self.world.step(&dict! {"dt" => dt, "state" => state}.into());
+        self.router.process_tick().unwrap();
+        self.world.s().0.get("inputs").as_list().unwrap()[0].get("sink").as_i64()
+    }
+    fn pins(&self) -> Value {
+        Value::loads(self.world.overrides().as_str().unwrap()).unwrap()
+    }
+}
+
+/// Wine games open their audio again seconds after starting (#458).
+#[test]
+fn a_new_stream_is_not_a_move() {
+    let pins = r#"{"Chromium|game": "Arctis_Game"}"#;
+    let mut app = App::new(pins);
+    assert_eq!(app.pass(10, Some(2), 0.0), Some(1));
+    assert_eq!(app.pass(11, Some(2), 5.0), Some(1));
+    assert_eq!(app.pass(11, Some(1), 5.0), Some(1));
+    assert_eq!(app.pins(), Value::loads(pins).unwrap());
+    // The first pass may come before the stream is linked, and the move then
+    // sent may be lost.
+    app.pass(12, None, 5.0);
+    assert_eq!(app.pass(12, Some(2), 0.2), Some(1));
+    assert_eq!(app.pass(12, Some(1), 5.0), Some(1));
+    assert_eq!(app.pins(), Value::loads(pins).unwrap());
+
+    // The same stream elsewhere is the user's doing, also when a pass falls
+    // between its two links.
+    app.pass(12, None, 5.0);
+    app.pass(12, Some(1), 0.2);
+    app.pass(12, None, 0.2);
+    assert_eq!(app.pass(12, Some(2), 0.2), Some(2));
+    assert_eq!(app.pass(12, Some(2), 3.0), Some(2));
+    assert_eq!(app.pins(), dict! {"Chromium|game" => "Arctis_Media"}.into());
+}
+
+/// Moved back from the speakers in the desktop's sound settings (#444).
+#[test]
+fn back_to_the_headset_undoes_a_pin_elsewhere() {
+    for key in ["Chromium|game", "Chromium"] {
+        let mut app = App::new(&format!(r#"{{"{key}": "{SPEAKERS}", "Spotify": "Arctis_Media"}}"#));
+        assert_eq!(app.pass(10, Some(4), 0.0), Some(4));
+        assert_eq!(app.pass(10, Some(3), 5.0), Some(3));
+        assert_eq!(app.pins().get(key).as_str(), Some(SPEAKERS), "not before it is stable");
+        // Then it is as any browser without a pin.
+        assert_eq!(app.pass(10, Some(3), 2.5), Some(2));
+        assert_eq!(
+            app.pins(),
+            dict! {"Spotify" => "Arctis_Media", "Chromium|game" => "Arctis_Media"}.into()
+        );
+    }
+    // From a channel it is WirePlumber's doing, as before.
+    let pins = r#"{"Chromium|game": "Arctis_Media"}"#;
+    let mut app = App::new(pins);
+    assert_eq!(app.pass(10, Some(2), 0.0), Some(2));
+    assert_eq!(app.pass(10, Some(3), 5.0), Some(2));
+    assert_eq!(app.pins(), Value::loads(pins).unwrap());
+}
+
+/// With the headset off, streams go where the daemon redirects to.
+#[test]
+fn headset_off_follows_the_redirect() {
+    const TV: &str = "alsa_output.pci-0000_09_00.1.hdmi-surround71";
+    const TV_BEFORE: &str = "alsa_output.pci-0000_09_00.1.hdmi-stereo";
+    const SPDIF: &str = "alsa_output.pci-0000_0b_00.4.iec958-stereo";
+    let sink = |i: i64, name: &str, nick: &str, priority: &str, vendor: &str| {
+        let props = dict! {"node.nick" => nick, "device.priority" => priority, "device.vendor.id" => vendor};
+        Value::from(dict! {"index" => i, "name" => name, "props" => props})
+    };
+    // Where a stream on Media goes; `live`: Chat plays on a device of its own.
+    let goes = |settings: &str, default: &str, live: bool| {
+        let world = World::new();
+        let input = dict! {"index" => 10, "sink" => 4, "props" => dict! {"application.name" => "Edge"}};
+        let state = dict! {
+            "power" => "off", "default" => default, "inputs" => vec![Value::from(input)],
+            "sinks" => vec![
+                sink(1, TV, "Q95A", "700", ""), sink(2, SPDIF, "ALC892 Digital", "900", ""),
+                sink(3, HEADSET, "Arctis", "1000", "0x1038"), sink(4, "Arctis_Media", "", "", ""),
+            ],
+        };
+        let channels = if live { dict! {"chat" => SPDIF} } else { Dict::new() };
+        let files = dict! {"settings" => settings, "channels" => Value::Dict(channels).dumps()};
+        world.step(&dict! {"state" => state, "files" => files}.into());
+        world.router().process_tick().unwrap();
+        world.s().0.get("inputs").as_list().unwrap()[0].get("sink").as_i64()
+    };
+    let on = |rest: &str| format!("redirect_audio_on_disconnect: true\n{rest}");
+    let device = "redirect_audio_on_disconnect_device: HDMI 0\n";
+    let remembered = |of: &str| {
+        on(&format!(
+            "{device}redirect_audio_on_disconnect_node: {TV_BEFORE}\nredirect_audio_on_disconnect_node_for: {of}\n"
+        ))
+    };
+    for live in [false, true] {
+        let to = |settings: &str| goes(settings, SPDIF, live);
+        assert_eq!(to(&on("redirect_audio_on_disconnect_device: Q95A\n")), Some(1));
+        // Its nick changed: the node it was, the Output channel's device, or
+        // the best that is not the headset.
+        assert_eq!(to(&remembered("HDMI 0")), Some(1));
+        assert_eq!(to(&remembered("Speakers")), Some(2));
+        assert_eq!(to(&on(&format!("{device}external_output_device: Q95A\n"))), Some(1));
+        assert_eq!(to(&on(&format!("{device}external_output_device: Arctis\n"))), Some(2));
+        // Also from a default that is the headset itself.
+        let q95a = on("redirect_audio_on_disconnect_device: Q95A\n");
+        assert_eq!(goes(&q95a, "Arctis_Media", live), Some(1));
+        // Off, or unreadable: the default as ever.
+        assert_eq!(to("redirect_audio_on_disconnect: false\nredirect_audio_on_disconnect_device: Q95A\n"), Some(2));
+        assert_eq!(to("{broken"), Some(2));
+    }
 }

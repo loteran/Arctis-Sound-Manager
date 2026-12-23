@@ -20,6 +20,9 @@ const SAVE_DELAY: f64 = 2.0;
 pub(crate) const FEATURE_DELAY: f64 = 0.2;
 const POLL_STEP: f64 = 0.01;
 const READ_TIMEOUT: f64 = 0.5;
+/// Without a reply to what the kernel driver asks for this long, it may have
+/// stopped asking.
+const KERNEL_POLL_FALLBACK: f64 = 10.0;
 
 /// What an [`Engine`] is made of.
 pub struct Parts {
@@ -35,6 +38,8 @@ pub struct Parts {
     /// Where eq_bands.json and .eq_mode are.
     pub config_dir: PathBuf,
     pub clock: Arc<dyn Clock>,
+    /// The interface on which the kernel polls (product id, `usb_path`).
+    pub kernel_polls: fn(i64, &str) -> Option<i64>,
 }
 
 impl Parts {
@@ -48,7 +53,8 @@ impl Parts {
     ) -> Parts {
         let store = Store::open(settings_dir, profile.vendor_id, product_id, &profile.settings);
         let (usb_path, extra) = (String::new(), BTreeMap::new());
-        Parts { profile, product_id, usb_path, device: None, extra, store, config_dir, clock }
+        let kernel_polls = asm_hidraw::kernel_poll_interface;
+        Parts { profile, product_id, usb_path, device: None, extra, store, config_dir, clock, kernel_polls }
     }
 }
 
@@ -98,6 +104,11 @@ pub struct Engine {
     untagged: Mutex<VecDeque<i64>>,
     raw: Mutex<Dict>,
     last_status: Mutex<f64>,
+    /// When the main status request was last answered, whoever sent it.
+    last_main_reply: Mutex<f64>,
+    kernel_polls: fn(i64, &str) -> Option<i64>,
+    /// The interface on which the kernel polled the status when last looked.
+    kernel_poll: Mutex<Option<i64>>,
     last_push: Mutex<f64>,
     readback: Mutex<ReadbackState>,
     save: Mutex<SaveTimer>,
@@ -169,6 +180,9 @@ impl Engine {
             untagged: Mutex::default(),
             raw: Mutex::default(),
             last_status: Mutex::new(f64::NEG_INFINITY),
+            last_main_reply: Mutex::new(f64::NEG_INFINITY),
+            kernel_polls: parts.kernel_polls,
+            kernel_poll: Mutex::default(),
             last_push: Mutex::new(f64::NEG_INFINITY),
             readback: Mutex::default(),
             save: Mutex::default(),
@@ -256,7 +270,34 @@ impl Engine {
         let Some(status) = &self.profile.status else { return Ok(()) };
         self.forget_untagged();
         self.send(&[status.request])?;
-        status.extra_requests.iter().try_for_each(|r| self.send(&[*r]))
+        self.request_extra_status()
+    }
+
+    /// Asks for what the main status request does not answer. Only a headset
+    /// that is gone is an error: the status itself came through.
+    pub fn request_extra_status(&self) -> Result<(), HidError> {
+        for r in self.profile.status.iter().flat_map(|s| &s.extra_requests) {
+            match self.send(&[*r]) {
+                Err(HidError::Gone) => return Err(HidError::Gone),
+                Err(e) => log::debug!("Extra status request {r:#04x} failed: {e}"),
+                Ok(()) => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// The periodic [`Engine::request_status`]: leaves out the request the
+    /// kernel driver sends already. Twice the traffic makes some dongles drop
+    /// off the bus (#271).
+    pub fn poll_status(&self) -> Result<(), HidError> {
+        let polled = (self.kernel_polls)(self.product_id, &self.usb_path)
+            .filter(|i| self.profile.listen_interfaces.contains(i));
+        let before = std::mem::replace(&mut *lock(&self.kernel_poll), polled);
+        if polled.is_some() && before.is_none() {
+            log::info!("The kernel driver polls this headset's status: reading its replies instead of asking too");
+        }
+        let fresh = self.clock.monotonic() - *lock(&self.last_main_reply) < KERNEL_POLL_FALLBACK;
+        if polled.is_some() && fresh { self.request_extra_status() } else { self.request_status() }
     }
 
     /// Whether the headset answers a status request within `timeout`
@@ -489,7 +530,9 @@ impl Engine {
     fn replay_missing(&self) {
         let covered: HashSet<&str> = self.profile.device_init.iter().flat_map(|f| frame_settings(f)).collect();
         for s in &self.profile.settings {
-            if covered.contains(s.name.as_str()) || !sendable(s) || !self.store.chosen(&s.name) {
+            // One the headset also changes by itself, with a button say.
+            let own = s.extra.get("replay").and_then(Value::as_bool) == Some(false);
+            if own || covered.contains(s.name.as_str()) || !sendable(s) || !self.store.chosen(&s.name) {
                 continue;
             }
             let v = self.setting_value(&s.name);
@@ -640,7 +683,7 @@ impl Engine {
                 Err(_) => return,
                 Ok(None) => {}
                 Ok(Some(frame)) => {
-                    if self.handle(&frame) {
+                    if self.handle_from(interface, &frame) {
                         self.remember_dial(interface);
                     }
                 }
@@ -661,17 +704,30 @@ impl Engine {
         }
     }
 
-    /// Takes in one input report; true when it carried status.
+    /// Takes in one input report of the command interface; true when it
+    /// carried status.
     pub fn handle(&self, frame: &[u8]) -> bool {
+        self.handle_from(self.profile.command_interface, frame)
+    }
+
+    fn handle_from(&self, interface: i64, frame: &[u8]) -> bool {
         if frame.is_empty() {
             return false;
         }
         self.hooks.feed(frame);
         self.absorb_readback(frame);
         let Some(status) = &self.profile.status else { return false };
-        let answers = lock(&self.untagged).pop_front();
+        let answers = lock(&self.untagged).pop_front().or_else(|| {
+            // Not asked for here: the kernel driver did.
+            let kernels = status.is_untagged() && *lock(&self.kernel_poll) == Some(interface);
+            kernels.then_some(status.request)
+        });
         let Some(values) = status.status_values(frame, answers) else { return false };
-        *lock(&self.last_status) = self.clock.monotonic();
+        let now = self.clock.monotonic();
+        *lock(&self.last_status) = now;
+        if status.is_main_reply(frame, answers) {
+            *lock(&self.last_main_reply) = now;
+        }
         let changed: Vec<(String, Value)> = {
             let mut raw = lock(&self.raw);
             let new = values.into_iter().filter(|(k, v)| raw.get(k) != Some(v)).collect::<Vec<_>>();

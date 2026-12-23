@@ -1,7 +1,7 @@
 //! Deciding when the OSD shows: when the mix, or the DAC's wheel, moved from
 //! where it was last seen.
 
-use super::style::{Levels, Palette, Style, bar_position};
+use super::style::{Levels, Mix, Palette, Style};
 use crate::i18n::I18n;
 use crate::settings::{flag, read_general};
 use asm_base::Value;
@@ -22,12 +22,15 @@ pub struct Watcher {
     i18n: Arc<I18n>,
     palette: Box<dyn Fn() -> Palette + Send + Sync>,
     show: Show,
+    /// Called when the levels changed.
+    moved: Box<dyn Fn() + Send + Sync>,
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
     position: Option<i64>,
+    levels: Option<Levels>,
     wheel: Option<i64>,
     chatmix_enabled: bool,
     wheel_enabled: bool,
@@ -38,10 +41,11 @@ struct State {
 impl Watcher {
     pub fn new(
         i18n: Arc<I18n>, settings: &Value, palette: impl Fn() -> Palette + Send + Sync + 'static,
-        show: impl Fn(Style, i64) + Send + Sync + 'static,
+        show: impl Fn(Style, i64) + Send + Sync + 'static, moved: impl Fn() + Send + Sync + 'static,
     ) -> Watcher {
         let w = Watcher {
-            i18n, palette: Box::new(palette), show: Box::new(show), state: Mutex::default(),
+            i18n, palette: Box::new(palette), show: Box::new(show), moved: Box::new(moved),
+            state: Mutex::default(),
         };
         w.set_settings(settings);
         w
@@ -79,15 +83,24 @@ impl Watcher {
         st.chatmix_enabled || st.wheel_enabled
     }
 
+    /// The balance as last seen.
+    pub fn mix(&self) -> Option<Mix> {
+        let st = self.lock();
+        Mix::of(st.levels.as_ref()?, &st.channels)
+    }
+
     /// New stream levels; None makes the next ones the starting point.
     pub fn on_levels(&self, levels: Option<Levels>) {
+        if levels.is_some() && std::mem::replace(&mut self.lock().levels, levels.clone()) != levels {
+            (self.moved)();
+        }
         let (position, channels) = {
             let mut st = self.lock();
             let Some(levels) = levels else {
                 st.position = None;
                 return;
             };
-            let Some(new) = bar_position(&levels, &st.channels) else { return };
+            let Some(new) = Mix::of(&levels, &st.channels).map(|m| m.bar_position()) else { return };
             let old = st.position.replace(new);
             if old.is_none_or(|o| o == new) || !st.chatmix_enabled {
                 return;
@@ -124,9 +137,11 @@ mod tests {
     fn shows_moves_only() {
         let shown = Arc::new(Mutex::new(Vec::new()));
         let s = shown.clone();
+        let moves = Arc::new(Mutex::new(0));
+        let m = moves.clone();
         let w = Watcher::new(
             Arc::new(I18n::english()), &Value::Null, Palette::new,
-            move |_, v| s.lock().unwrap().push(v),
+            move |_, v| s.lock().unwrap().push(v), move || *m.lock().unwrap() += 1,
         );
         let set = |chatmix, wheel| {
             let mut st = w.lock();
@@ -153,5 +168,9 @@ mod tests {
         set(false, true);
         w.on_levels(levels(100, 100));
         assert_eq!(*shown.lock().unwrap(), [25, 70, 30]);
+        assert_eq!(*moves.lock().unwrap(), 6);
+        // A lost connection keeps the last mix.
+        w.on_levels(None);
+        assert_eq!(w.mix().map(|m| (m.channels, m.level, m.chat)), Some((vec!["game".into()], 100, 100)));
     }
 }

@@ -100,6 +100,8 @@
 .card-name, .elide { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .card-name { color: var(--accent); font-size: 14pt; }
 .card-pct { color: var(--TEXT_PRIMARY); font-size: 18pt; font-weight: bold; }
+.card-pct.muted { color: var(--TEXT_SECONDARY); text-decoration: line-through; }
+.card-level { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .card-sliders { flex: 1; display: flex; gap: 14px; justify-content: center; min-height: 140px; }
 .hw-gauge { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .hw-pct { color: var(--TEXT_PRIMARY); font-size: 10pt; }
@@ -226,6 +228,7 @@ button.app-tag:hover { background: var(--tag); border-color: var(--tag); }
 .home-menu .item:hover { background: var(--ACCENT); color: #fff; }
 .home-menu .item.disabled { color: var(--TEXT_SECONDARY); cursor: default; background: transparent; }
 .home-menu .sep { height: 1px; margin: 4px 0; background: var(--BORDER); }
+.home-menu .tick { width: 12px; flex: none; }
 .home-menu .swatch { width: 12px; height: 12px; flex: none; }
 .pick-dialog { width: 340px; height: 480px; display: flex; flex-direction: column; gap: 8px; }
 .pick-title { font-weight: bold; font-size: 12pt; }
@@ -263,6 +266,7 @@ button.app-tag:hover { background: var(--tag); border-color: var(--tag); }
 .card-icon { width: 24px; height: 22px; -webkit-mask-size: 20px 20px; }
 .card-name { font-size: 10.5pt; font-weight: 600; }
 .card-pct { font-size: 15pt; line-height: 1; }
+.card-level { min-height: 22px; gap: 6px; }
 .card-sliders { min-height: 50px; gap: 8px; }
 .fader.v { min-height: 50px; }
 .hw-pct { font-size: 8pt; }
@@ -283,6 +287,8 @@ button.app-tag:hover { background: var(--tag); border-color: var(--tag); }
 .cards.tight .card-top { padding: 6px 4px 4px; }
 .cards.tight .card-name { font-size: 9.5pt; }
 .cards.tight .card-pct { font-size: 13pt; }
+.cards.tight .card-level { gap: 3px; }
+.cards.tight .card-mute { width: 20px; height: 20px; }
 .cards.tight .card-stream { padding: 0 4px 4px; }
 .cards.tight .stream-row { gap: 2px; }
 .cards.tight .stream-row .fader { min-width: 0; }

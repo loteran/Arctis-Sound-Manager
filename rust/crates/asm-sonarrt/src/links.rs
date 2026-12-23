@@ -234,7 +234,10 @@ impl Runtime {
                 "media" => "hesuvi_media",
                 _ => "hesuvi_aux",
             };
-            linked.insert(key, self.link(&hesuvi_output_node(ch), &device, data));
+            // Left out on purpose, it is no failure (#460).
+            if self.env.hesuvi_wanted(ch) {
+                linked.insert(key, self.link(&hesuvi_output_node(ch), &device, data));
+            }
             for stage in [downmix_output_node(ch), levels_output_node(ch)] {
                 if self.node_exists(&stage, data) {
                     self.link(&stage, &device, data);

@@ -1,3 +1,4 @@
+use crate::hex_bytes;
 use asm_base::{Dict, Value};
 use std::collections::HashMap;
 
@@ -65,6 +66,23 @@ impl Status {
             d.sort_unstable_keys();
         }
         out
+    }
+}
+
+impl Status {
+    /// Whether the replies to the main request carry no opcode.
+    pub fn is_untagged(&self) -> bool {
+        self.response_mapping.iter().any(|m| m.reply_to == Some(self.request))
+    }
+
+    /// Whether `frame` is a reply to the main request, and not to an extra
+    /// one or sent on the headset's own account.
+    pub fn is_main_reply(&self, frame: &[u8], answers: Option<i64>) -> bool {
+        let main = Some(self.request);
+        self.response_mapping.iter().any(|m| match m.reply_to {
+            Some(_) => m.reply_to == main && answers == main && frame.starts_with(&m.prefix),
+            None => m.prefix == hex_bytes(self.request) && frame.starts_with(&m.prefix),
+        })
     }
 }
 

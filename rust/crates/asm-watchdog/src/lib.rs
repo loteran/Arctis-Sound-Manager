@@ -38,6 +38,11 @@ struct State {
     offline_redirect: Option<Cancel>,
     /// Where the sound went when the headset left.
     redirected_to: Option<String>,
+    /// The headset was on, or the default output was moved away from it,
+    /// since PipeWire started.
+    settled: bool,
+    /// The saved device that was last reported to match no output.
+    unresolved_device: Option<String>,
 }
 
 impl Watchdog {

@@ -4,7 +4,7 @@
 //   first_run_dialog.FirstRunDialog, install_dialogs.show_multi_install_warning,
 //   and the "Update available" dialog of DevicePage._do_install_update.
 
-import { btn, copyText, modal, pollJob } from './common.js';
+import { btn, copyText, modal, openURL, pollJob } from './common.js';
 
 const APP_NAME = 'Arctis Sound Manager';
 
@@ -163,6 +163,29 @@ export async function openPackageUpdateDialog(asm, cmd, terminal) {
   m.body.append(el(asm, 'asm-dlg-text', msg), el(asm, 'asm-dlg-code', cmd), row);
   await m.done;
   clearTimeout(timer);
+}
+
+// install_dialogs.show_ppa_stuck_dialog: the PPA no longer serves this Ubuntu
+// release; the ways out are a newer one, or the .deb of the latest release.
+export async function openPpaStuckDialog(asm, stuck, cmd) {
+  const { t } = asm;
+  const m = modal({ title: t('ui', 'ppa_stuck_title'), minWidth: 560 });
+  m.body.style.padding = '20px 24px';
+  m.body.style.gap = '12px';
+  const copy = btn(t('ui', 'ppa_stuck_copy'), async () => {
+    await copyText(cmd);
+    copy.textContent = t('ui', 'ppa_stuck_copied');
+    setTimeout(() => { copy.textContent = t('ui', 'ppa_stuck_copy'); }, 2000);
+  }, 'plain outline');
+  m.body.append(
+    el(asm, 'asm-dlg-text', t('ui', 'ppa_stuck_body', { series: stuck.series })),
+    el(asm, 'asm-dlg-text', t('ui', 'ppa_stuck_opt_upgrade')),
+    el(asm, 'asm-dlg-text', t('ui', 'ppa_stuck_opt_deb')),
+    el(asm, 'asm-dlg-code', cmd),
+    asm.h('div', { class: 'asm-dlg-buttons' }, copy,
+      btn(t('ui', 'ppa_stuck_open_release'), () => openURL(stuck.releases_url), 'accent'),
+      btn('OK', () => m.close(true))));
+  await m.done;
 }
 
 // scripts/gui.py's startup dialogs, one after another, in its order and

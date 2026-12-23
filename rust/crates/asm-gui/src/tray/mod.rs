@@ -14,10 +14,13 @@ mod sni;
 mod status;
 
 use crate::i18n::I18n;
+use crate::osd::Mix;
 use crate::settings::{self, flag};
 use asm_base::Value;
+use asm_gamepresets::EventKind;
+use asm_outputprofiles::{Event, STATE_FILE};
 use dbusmenu::{DBusMenu, Model};
-use games::GameWatcher;
+use games::Games;
 use menu::{Action, Context, Item};
 use sni::{ITEM_PATH, MENU_PATH, Shown, StatusNotifierItem};
 use std::collections::HashMap;
@@ -46,13 +49,9 @@ pub trait Host: Send + Sync {
     fn open_window(&self, token: Option<String>);
     /// "Exit": stops ASM's services, then the GUI.
     fn exit(&self);
-    /// The daemon reported a device for the first time.
-    fn first_status(&self);
     fn apply_profile(&self, name: &str) -> Result<(), String>;
     /// Loads and applies a Sonar preset; returns when it is done.
     fn apply_sonar_preset(&self, channel: &str, name: &str) -> Result<(), String>;
-    /// The name of every preset of the Game channel.
-    fn game_presets(&self) -> Vec<String>;
 }
 
 pub struct Config {
@@ -65,6 +64,8 @@ pub struct Config {
     pub settings: PathBuf,
     /// `game_presets.json`
     pub games: PathBuf,
+    /// What the runner of the game presets says.
+    pub game_state: PathBuf,
 }
 
 pub struct Tray {
@@ -78,7 +79,7 @@ pub struct Tray {
     cfg: PathBuf,
     /// The item's bus name.
     pub name: String,
-    pub games: GameWatcher,
+    games: Games,
     menu: Mutex<Model>,
     shown: Mutex<Shown>,
     state: Mutex<State>,
@@ -86,7 +87,7 @@ pub struct Tray {
 
 struct State {
     status: Value,
-    seen_status: bool,
+    mix: Option<Mix>,
     /// The colour that suits the desktop's colour scheme.
     desktop_color: &'static str,
     /// What the icon now shows.
@@ -94,6 +95,8 @@ struct State {
     applying_preset: bool,
     /// The default sink when the tray started.
     default_sink: Option<String>,
+    /// The last profile told that a new output brought.
+    output_profile: i64,
 }
 
 #[derive(Clone, Copy)]
@@ -116,6 +119,7 @@ impl Tray {
             tooltip: APP_NAME.into(),
             activation_token: None,
         };
+        let output_profile = Event::last(&c.tools.config_dir.join(STATE_FILE)).map_or(0, |e| e.seq);
         let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
         let tray = Arc::new(Tray {
             conn: c.conn,
@@ -126,16 +130,17 @@ impl Tray {
             host: c.host,
             settings: c.settings,
             name,
-            games: GameWatcher::new(c.games),
+            games: Games::new(c.games, c.game_state),
             menu: Mutex::default(),
             shown: Mutex::new(shown),
             state: Mutex::new(State {
                 status: Value::Null,
-                seen_status: false,
+                mix: None,
                 desktop_color,
                 icon: (None, color),
                 applying_preset: false,
                 default_sink: None,
+                output_profile,
             }),
         });
         tray.rebuild_menu();
@@ -147,8 +152,7 @@ impl Tray {
         Ok(tray)
     }
 
-    /// Puts the item in the panel, asks the daemon for its status and starts
-    /// looking for games.
+    /// Puts the item in the panel, asks the daemon for its status.
     pub fn start(self: &Arc<Self>) {
         self.register();
         let tray = self.clone();
@@ -159,8 +163,6 @@ impl Tray {
         });
         self.prepare_audio();
         self.fetch_status();
-        let tray = self.clone();
-        std::thread::spawn(move || tray.games.run(&tray));
     }
 
     /// Registers with the panel; again whenever the panel restarts.
@@ -205,20 +207,48 @@ impl Tray {
 
     /// A status payload of the daemon.
     pub fn on_status(&self, status: Value) {
-        let first = {
+        if std::mem::replace(&mut self.state().status, status.clone()) != status {
+            self.update_icon();
+        }
+    }
+
+    /// The ChatMix balance, for the tooltip.
+    pub fn on_mix(&self, mix: Option<Mix>) {
+        let applying = {
             let mut st = self.state();
-            if st.status == status {
+            if st.mix == mix {
                 return;
             }
-            st.status = status;
-            let first = st.status.truthy() && !st.seen_status;
-            st.seen_status |= first;
-            first
+            st.mix = mix;
+            st.applying_preset
         };
-        self.update_icon();
-        if first {
-            self.host.first_status();
+        // Meanwhile the tooltip shows the progress; the icon is updated after.
+        if !applying {
+            self.update_icon();
         }
+    }
+
+    /// Tells of a profile that asm-router applied because the output
+    /// changed; its name when there was a new one.
+    pub fn on_output_profile(&self) -> Option<String> {
+        let event = Event::last(&self.cfg.join(STATE_FILE))?;
+        let before = std::mem::replace(&mut self.state().output_profile, event.seq);
+        if event.seq <= before {
+            return None;
+        }
+        let text = self.i18n.ui("output_profile_applied");
+        let text = text.replace("{profile}", &event.profile).replace("{output}", &event.output);
+        self.notify(&text, Severity::Information, 4000);
+        Some(event.profile)
+    }
+
+    /// The game or its settings changed. Tells what was done for it; the
+    /// preset when a new one was applied.
+    pub fn on_games(&self) -> Option<String> {
+        self.refresh_menu();
+        let event = self.games.news()?;
+        self.notify(&games::message(&self.i18n, &event), Severity::Information, 4000);
+        (event.kind == EventKind::Applied).then_some(event.preset)
     }
 
     /// The desktop switched between light and dark.
@@ -238,7 +268,7 @@ impl Tray {
             let percent = status::battery_percent(&st.status).filter(|_| show_battery);
             let icon = (percent, icon_color(&settings, st.desktop_color));
             let tr = |s: &str, k: &str| self.i18n.t(s, k);
-            let tooltip = status::tooltip(&st.status, percent, show_battery, &tr);
+            let tooltip = status::tooltip(&st.status, percent, show_battery, st.mix.as_ref(), &tr);
             (icon, std::mem::replace(&mut st.icon, icon) != icon, tooltip)
         };
         if changed {
@@ -279,10 +309,7 @@ impl Tray {
             sinks: sinks.inspect_err(|e| log::debug!("Output routing section failed: {e}")).ok(),
             service_manager: self.services.manager_available(),
             aux: flag(&settings::read(&self.settings), "aux_enabled", false),
-            game: self.games.current().map(|g| {
-                let choice = self.games.config().association(&g.key);
-                (g, choice)
-            }),
+            game: self.games.current(),
         }
         .build()
     }

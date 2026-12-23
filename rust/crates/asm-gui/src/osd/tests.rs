@@ -3,7 +3,7 @@
 //! stack, hence a tolerance.
 
 use super::style::Palette;
-use super::style::{Levels, bar_position, volume_to_mix};
+use super::style::{Levels, Mix, volume_to_mix};
 use super::*;
 use crate::testutil::{Pixels, python};
 use asm_base::{Dict, Value, dict};
@@ -100,7 +100,7 @@ fn matches_python() {
 
     let got: Vec<_> = positions
         .iter()
-        .map(|(l, ch)| bar_position(&Levels::from_iter(l.iter().copied()), &strings(ch)))
+        .map(|(l, ch)| Mix::of(&Levels::from_iter(l.iter().copied()), &strings(ch)).map(|m| m.bar_position()))
         .collect();
     assert_eq!(Value::from(got), *want.get("positions"));
     assert_eq!(Value::from(volumes.map(volume_to_mix).to_vec()), *want.get("volumes"));

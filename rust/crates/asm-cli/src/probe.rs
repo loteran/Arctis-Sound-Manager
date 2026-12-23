@@ -29,11 +29,16 @@ fn place(field: &Value) -> Option<(usize, usize)> {
     }
 }
 
-fn field_text(name: &str, raw: &[u8]) -> String {
-    match raw {
+/// None for a gain in an encoding this version does not know.
+fn field_text(name: &str, raw: &[u8], gain_encoding: &str) -> Option<String> {
+    Some(match raw {
         [f0, f1, kind, gain, q0, q1] if name.contains("eq_band") => {
             let [frequency, q] = [[*f0, *f1], [*q0, *q1]].map(u16::from_le_bytes);
-            let gain = f64::from(gain.cast_signed()) / 10.0;
+            let gain = match gain_encoding {
+                "" | "decibel_signed" => f64::from(gain.cast_signed()) / 10.0,
+                "offset_binary" => f64::from(*gain) / 2.0 - 10.0,
+                _ => return None,
+            };
             let q = pyfmt::float(f64::from(q) / 1000.0);
             format!("{frequency} Hz, type {kind}, {gain:+.1} dB, Q {q}")
         }
@@ -41,7 +46,7 @@ fn field_text(name: &str, raw: &[u8]) -> String {
             String::from_utf8_lossy(raw.split(|b| *b == 0).next().unwrap_or_default()).into_owned()
         }
         _ => raw.iter().rev().fold(0u32, |n, b| n << 8 | u32::from(*b)).to_string(),
-    }
+    })
 }
 
 /// The fields of the first frame that answers the query; empty when none
@@ -56,12 +61,13 @@ fn fields(reply: &Value) -> Vec<(&str, String)> {
             Some(f[start..].to_vec())
         });
         let frame = answers.next()?;
+        let gain_encoding = reply.get("gain_encoding").as_str().unwrap_or("");
         let fields = reply.get("fields").as_dict()?.iter().filter_map(|(name, field)| {
             let (at, size) = place(field)?;
             let raw = frame.get(at..at.checked_add(size)?)?;
-            Some((name.as_str(), field_text(name, raw)))
+            Some(field_text(name, raw, gain_encoding).map(|text| (name.as_str(), text)))
         });
-        Some(fields.collect())
+        fields.collect::<Option<Vec<_>>>()
     };
     read().unwrap_or_default()
 }

@@ -8,6 +8,7 @@ license.workspace = true
 asm-base.workspace = true
 asm-health.workspace = true
 asm-svc.workspace = true
+flate2.workspace = true
 log.workspace = true
 regex.workspace = true
 tempfile.workspace = true

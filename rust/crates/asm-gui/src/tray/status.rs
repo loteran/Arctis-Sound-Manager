@@ -2,6 +2,7 @@
 //! status: `{category: {variable: {"value", "type"}}}`.
 
 use super::APP_NAME;
+use crate::osd::Mix;
 use asm_base::{Value, pyfmt};
 
 fn powered(v: &Value) -> bool {
@@ -32,7 +33,8 @@ pub fn battery_percent(status: &Value) -> Option<i64> {
 }
 
 pub fn tooltip(
-    status: &Value, percent: Option<i64>, show_battery: bool, tr: &dyn Fn(&str, &str) -> String,
+    status: &Value, percent: Option<i64>, show_battery: bool, mix: Option<&Mix>,
+    tr: &dyn Fn(&str, &str) -> String,
 ) -> String {
     let mut text = match percent {
         None => APP_NAME.to_string(),
@@ -43,6 +45,15 @@ pub fn tooltip(
     };
     if show_battery && let Some(case) = asm_batterysummary::case_percent(status) {
         text += &format!(" · {} {case}%", tr("ui", "headset_tile_case_battery_charge"));
+    }
+    if let Some(mix) = mix {
+        let names: Vec<_> = mix.channels.iter().map(|c| tr("ui", c)).collect();
+        let line = tr("ui", "tray_chatmix_line")
+            .replace("{channels}", &names.join(", "))
+            .replace("{channels_pct}", &mix.level.to_string())
+            .replace("{chat}", &tr("ui", "chat"))
+            .replace("{chat_pct}", &mix.chat.to_string());
+        text += &format!("\n{line}");
     }
     text
 }
@@ -69,6 +80,23 @@ mod tests {
         r#"{"charging_case": {"case_battery_charge": {"value": 42}}}"#,
     ];
 
+    /// As tests/test_chatmix_summary.py has it.
+    #[test]
+    fn the_mix_has_its_own_line() {
+        let en = asm_i18n::english();
+        let tr = |s: &str, k: &str| en[s][k].clone();
+        let line = |levels: &[(&'static str, i64)]| {
+            let channels = ["game", "media", "aux"].map(String::from);
+            let mix = Mix::of(&levels.iter().copied().collect(), &channels);
+            tooltip(&Value::Null, Some(95), true, mix.as_ref(), &tr)
+        };
+        // Aux is not running.
+        let levels = [("game", 100), ("media", 51), ("chat", 60)];
+        assert_eq!(line(&levels), "Arctis — 95%\nChatMix: Game, Media 76% · Chat 60%");
+        assert_eq!(line(&levels[..2]), "Arctis — 95%");
+        assert_eq!(line(&levels[2..]), "Arctis — 95%");
+    }
+
     #[test]
     fn matches_python() {
         let Some(py) = python("PySide6.QtWidgets, pulsectl") else { return };
@@ -91,8 +119,8 @@ mod tests {
             let st = Value::loads(case).unwrap();
             let pct = battery_percent(&st);
             let got = Value::List(vec![
-                pct.into(), tooltip(&st, pct, true, &tr).into(),
-                tooltip(&st, None, false, &tr).into(),
+                pct.into(), tooltip(&st, pct, true, None, &tr).into(),
+                tooltip(&st, None, false, None, &tr).into(),
             ]);
             assert_eq!(got, *want, "{case}");
         }

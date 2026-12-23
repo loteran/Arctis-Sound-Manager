@@ -15,7 +15,6 @@ use asm_pw::{
 };
 use asm_pwconf::{Env, STREAM_MIX_INPUT_NODE, stream_mix_controls};
 use mix::{Balance, bar_position, bar_to_percentages, percent};
-use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -66,12 +65,24 @@ fn description(s: &Sink) -> &str {
     }
 }
 
-/// The sinks that play, of `pactl list sinks`.
-fn running(json: &str) -> HashSet<i64> {
-    let sinks = Value::loads(json).unwrap_or_default();
-    let sinks = sinks.as_list().unwrap_or_default().iter();
-    let runs = |s: &&Value| s.get("state").as_str().is_some_and(|s| s.eq_ignore_ascii_case("running"));
-    sinks.filter(runs).filter_map(|s| s.get("index").as_i64()).collect()
+/// The sinks of `pactl list sinks` that play, and those that are muted.
+struct Flags {
+    running: HashSet<i64>,
+    muted: HashSet<i64>,
+}
+
+impl Flags {
+    fn of(json: &str) -> Flags {
+        let sinks = Value::loads(json).unwrap_or_default();
+        let sinks = sinks.as_list().unwrap_or_default();
+        let which = |is: &dyn Fn(&Value) -> bool| {
+            sinks.iter().filter(|s| is(s)).filter_map(|s| s.get("index").as_i64()).collect()
+        };
+        Flags {
+            running: which(&|s| s.get("state").as_str().is_some_and(|s| s.eq_ignore_ascii_case("running"))),
+            muted: which(&|s| s.get("mute").truthy()),
+        }
+    }
 }
 
 impl Ctx {
@@ -200,7 +211,7 @@ fn poll(ctx: &Arc<Ctx>, a: &Value) -> Answer {
         lock(&ctx.home_page.0).balance = Balance::of(general);
     }
     let mut out = dict! {
-        "pulse" => false, "connected" => false, "volumes" => Dict::new(), "ext_name" => "",
+        "pulse" => false, "connected" => false, "volumes" => Dict::new(), "muted" => Dict::new(), "ext_name" => "",
         "ext_present" => false, "mic_present" => false, "chatmix" => Value::Null, "apps" => Dict::new(),
         "mic_apps" => Value::List(vec![]), "unassigned" => Value::List(vec![]), "hidden_count" => 0,
         "presets" => ctx.preset_choices(), "mic_label" => "",
@@ -231,16 +242,15 @@ fn poll(ctx: &Arc<Ctx>, a: &Value) -> Answer {
 fn poll_cards(
     ctx: &Ctx, general: &Value, sinks: &[Sink], json: &str, out: &mut Dict,
 ) -> Result<(), String> {
+    let flags = Flags::of(json);
     // A duplicate of a sink may be left over: the one that plays counts.
-    let playing = OnceCell::new();
     let pick = |fits: &dyn Fn(&Sink) -> bool| {
         let found: Vec<&Sink> = sinks.iter().filter(|s| fits(s)).collect();
         let first = found.first().copied()?;
         if found.len() == 1 {
             return Some(first);
         }
-        let playing = playing.get_or_init(|| running(json));
-        found.into_iter().find(|s| playing.contains(&s.index)).or(Some(first))
+        found.into_iter().find(|s| flags.running.contains(&s.index)).or(Some(first))
     };
     let cards = apps::CARDS.map(|(card, name)| (card, pick(&|s: &Sink| s.name == name)));
     if cards.iter().all(|(card, sink)| *card == "aux" || sink.is_none()) {
@@ -271,6 +281,10 @@ fn poll_cards(
         volumes.insert("master".into(), percent(balance.volume_of(s)).into());
     }
     out.insert("volumes".into(), volumes.into());
+    let muted = cards.into_iter().chain([("master", headset), ("ext", ext)]);
+    let muted: Dict =
+        muted.filter_map(|(card, s)| Some((card.to_string(), flags.muted.contains(&s?.index).into()))).collect();
+    out.insert("muted".into(), muted.into());
 
     let levels = mix_stream_levels(&inputs);
     let level = |ch: &str| levels.get(ch).copied().flatten();
@@ -350,6 +364,22 @@ fn set_volume(ctx: &Arc<Ctx>, a: &Value) -> Answer {
         log::warn!("could not set the volume of {name}: {e}");
     } else if ["game", "chat", "media"].contains(&card) {
         ctx.save_channel_volume(&name, value);
+    }
+    Ok(Value::Null)
+}
+
+/// `{card, muted}`: mutes the card's sink, as the desktop's own mute does.
+fn set_mute(ctx: &Arc<Ctx>, a: &Value) -> Answer {
+    let card = a.get("card").as_str().unwrap_or_default();
+    if !["game", "chat", "media", "aux", "ext", "master"].contains(&card) {
+        return Err(format!("unknown card {card}"));
+    }
+    let Some(name) = lock(&ctx.home_page.0).devices.get(card).cloned() else { return Ok(Value::Null) };
+    let mute = if a.get("muted").truthy() { "1" } else { "0" };
+    // A leftover duplicate goes along: the poll may be showing either.
+    for sink in ctx.tools.pulse_sinks().map_err(|e| e.to_string())?.iter().filter(|s| s.name == name) {
+        ctx.pactl(&["set-sink-mute", &sink.index.to_string(), mute])
+            .inspect_err(|e| log::warn!("could not mute {name}: {e}"))?;
     }
     Ok(Value::Null)
 }
@@ -680,6 +710,7 @@ fn repair(ctx: &Arc<Ctx>, _: &Value) -> Answer {
 pub(crate) const CALLS: &[Call] = &[
     Call::plain("home.poll", poll),
     Call::plain("home.set_volume", set_volume),
+    Call::plain("home.set_mute", set_mute),
     Call::plain("home.move_stream", move_stream),
     Call::plain("home.dismiss_app", dismiss_app),
     Call::plain("home.unhide_all", unhide_all),

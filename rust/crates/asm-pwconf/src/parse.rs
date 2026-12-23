@@ -1,11 +1,12 @@
 //! Reading generated files back, to see whether they still say what they
 //! would say if written now.
 
-use crate::eq::Layout;
+use crate::eq::{Layout, kind_of};
 use crate::files::{read_text, write_conf};
 use crate::hesuvi::{Gains, gains_segment};
 use crate::text::CONF_VERSION;
-use crate::Env;
+use crate::{EqBand, EqState, Env};
+use asm_base::Value;
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -23,6 +24,7 @@ re!(GAINS, r"(?m)Gains:\s*([^\n|]*?)\s*(?:\||$)");
 re!(PLAYBACK, r"(?s)playback\.props\s*=\s*\{(.*?)\n\s*\}");
 re!(PASSIVE, r"(?m)^(\s*)node\.passive(\s*)=");
 re!(TARGET, r#"(?m)^\s*(?:node\.target|target\.object)\s*=\s*"([^"]+)""#);
+re!(BIQUAD, r"\{\s*type\s*=\s*builtin\s+name\s*=\s*(\S+)\s+label\s*=\s*(bq_\w+)\s+control\s*=\s*\{\s*Freq\s*=\s*(-?[0-9.]+)\s+Q\s*=\s*(-?[0-9.]+)\s+Gain\s*=\s*(-?[0-9.]+)\s*\}");
 re!(CHANNELS, r"audio\.channels\s*=\s*([0-9]+)");
 re!(POSITION, r"audio\.position\s*=\s*\[\s*([^\]]+?)\s*\]");
 
@@ -76,6 +78,35 @@ pub fn spatial_drift(text: &str, immersion: i64, distance: i64) -> bool {
 pub fn boost_drift(text: &str, boost: f64) -> bool {
     let written = BOOST.captures(text).map_or(Ok(0.0), |c| c[1].parse::<f64>());
     !written.is_ok_and(|w| (w - boost).abs() <= 0.01)
+}
+
+/// A file that passes the sound through without a filter.
+pub fn is_flat_bypass(text: &str) -> bool {
+    text.contains("label = copy") && !text.contains("label = bq_")
+}
+
+/// The curve a file was made for, from its filters; None without any. The
+/// boost is not among them: its filter includes the headroom.
+pub fn recover_eq(text: &str) -> Option<EqState> {
+    if !text.contains("filter.graph") {
+        return None;
+    }
+    let (mut bands, mut macros, mut any) = (Vec::new(), [0.0; 3], false);
+    for c in BIQUAD.captures_iter(text) {
+        let number = |i: usize| c[i].parse::<f64>().ok();
+        let (name, freq, q, gain) = (&c[1], number(3)?, number(4)?, number(5)?);
+        if let Some(which) = name.strip_prefix("macro_") {
+            any = true;
+            if let Some(i) = ["basses", "voix", "aigus"].iter().position(|m| *m == which) {
+                macros[i] = gain;
+            }
+        } else if name.strip_prefix("bq").is_some_and(|n| n.parse::<u32>().is_ok()) {
+            any = true;
+            bands.push(EqBand { freq, gain, q, kind: kind_of(&c[2]).into(), enabled: true });
+        }
+    }
+    let [basses_db, voix_db, aigus_db] = macros;
+    any.then_some(EqState { bands, basses_db, voix_db, aigus_db, boost_db: 0.0, smart_volume: Value::Null })
 }
 
 /// Puts the target lines back into an otherwise current file written while

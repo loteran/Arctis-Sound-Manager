@@ -45,8 +45,7 @@ impl Ctx {
         if settings.is_empty() {
             return;
         }
-        let ctx = self.clone();
-        std::thread::spawn(move || {
+        self.in_background(move |ctx| {
             for (name, value) in settings {
                 ctx.ask_daemon("Settings", "SetSetting", 5.0, &[name.into(), value.dumps().into()]);
             }
@@ -63,8 +62,23 @@ impl Ctx {
     pub fn tell_daemon(
         self: &Arc<Self>, iface: &'static str, method: &'static str, timeout: f64, args: Vec<Value>,
     ) {
+        self.in_background(move |ctx| {
+            ctx.ask_daemon(iface, method, timeout, &args);
+        });
+    }
+
+    fn in_background(self: &Arc<Self>, f: impl FnOnce(&Ctx) + Send + 'static) {
         let ctx = self.clone();
-        std::thread::spawn(move || ctx.ask_daemon(iface, method, timeout, &args));
+        let mut running = lock(&self.background);
+        running.retain(|t| !t.is_finished());
+        running.push(std::thread::spawn(move || f(&ctx)));
+    }
+
+    /// Waits for what calls left running in the background.
+    pub fn finish(&self) {
+        for thread in std::mem::take(&mut *lock(&self.background)) {
+            let _ = thread.join();
+        }
     }
 }
 

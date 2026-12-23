@@ -176,6 +176,8 @@ impl Controller {
         (self.which)(tool).map(|_| init)
     }
 
+    /// Whether services can be controlled here at all: not under OpenRC, for
+    /// one (#320).
     pub fn manager_available(&self) -> bool {
         self.manager().is_some()
     }
@@ -213,7 +215,8 @@ impl Controller {
             .ok()
     }
 
-    fn action(&self, verb: &str, services: &[&str], timeout: Option<f64>) -> bool {
+    /// With `no_block` the job is only queued: true means it was accepted.
+    fn action(&self, verb: &str, services: &[&str], timeout: Option<f64>, no_block: bool) -> bool {
         let Some(init) = self.manager() else {
             log::warn!(
                 "service_control: no usable init manager — skipping {verb} {}", services.join(" ")
@@ -225,10 +228,12 @@ impl Controller {
             return true;
         }
         if init == Init::Systemd {
-            return self.run(&[&["systemctl", "--user", verb], &real[..]].concat(), timeout);
+            let flags: &[&str] = if no_block { &["--no-block"] } else { &[] };
+            return self.run(&[&["systemctl", "--user", verb], flags, &real[..]].concat(), timeout);
         }
+        let flags: &[&str] = if no_block { &["--no-wait"] } else { &[] };
         // Every service gets its turn, whatever happened to the one before.
-        real.iter().filter(|s| !self.run(&["dinitctl", verb, s], timeout)).count() == 0
+        real.iter().filter(|s| !self.run(&[&["dinitctl", verb], flags, &[**s]].concat(), timeout)).count() == 0
     }
 
     /// Restarts services, warning the other processes when that rebuilds the
@@ -257,15 +262,22 @@ impl Controller {
                 log::warn!("service_control: could not quiesce filter-chain: {e}");
             }
         }
-        self.action("restart", services, opts.timeout)
+        self.action("restart", services, opts.timeout, false)
     }
 
     pub fn start(&self, opts: Opts, services: &[&str]) -> bool {
-        self.action("start", services, opts.timeout)
+        self.action("start", services, opts.timeout, false)
     }
 
     pub fn stop(&self, opts: Opts, services: &[&str]) -> bool {
-        self.action("stop", services, opts.timeout)
+        self.action("stop", services, opts.timeout, false)
+    }
+
+    /// Queues the stop and returns without waiting for it. At logout systemd
+    /// holds the daemon's stop back until the tray is gone, so a tray that
+    /// waits for it waits for itself (#478).
+    pub fn stop_no_block(&self, opts: Opts, services: &[&str]) -> bool {
+        self.action("stop", services, opts.timeout, true)
     }
 
     pub fn enable(&self, service: &str, now: bool) -> bool {

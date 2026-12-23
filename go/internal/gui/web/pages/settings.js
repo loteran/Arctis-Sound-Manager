@@ -7,7 +7,7 @@ import { loadCSS, onSettings, onStatus, startFeed } from './headset/common.js';
 import { SettingsWidget, dualState, statusKeyNames } from './headset/settings_widget.js';
 import { EVENT_GENERAL_KEYS, EventsSection } from './settings/events.js';
 import { modal, btn, openURL } from './settings/common.js';
-import { openMultiInstallWarning, openPackageUpdateDialog, openFirstRunDialog, runStartupDialogs, watchPermissionError } from './settings/dialogs.js';
+import { openMultiInstallWarning, openPackageUpdateDialog, openPpaStuckDialog, openFirstRunDialog, runStartupDialogs, watchPermissionError } from './settings/dialogs.js';
 import { openThemeExportDialog, openThemeImportDialog } from './settings/theme_dialogs.js';
 
 const INTERFACE_KEYS = ['systray_show_battery', 'systray_chatmix_osd', 'systray_master_osd', 'systray_icon_color'];
@@ -254,6 +254,7 @@ class DevicePage {
     const { t } = this.asm;
     const plan = await this.asm.api('settings.update.plan');
     if (plan.multi) { await openMultiInstallWarning(this.asm, plan.methods, plan.clean_cmd); return; }
+    if (plan.ppa_stuck) { await openPpaStuckDialog(this.asm, plan.ppa_stuck, plan.cmd); return; }
     if (plan.cmd) { await openPackageUpdateDialog(this.asm, plan.cmd, plan.terminal); return; }
     if (!this.wheelURL) { openURL(this.updateURL); return; }
     this.setUpdateStatus(t('ui', 'update_installing'), 'muted');

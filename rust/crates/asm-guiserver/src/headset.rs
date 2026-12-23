@@ -83,7 +83,26 @@ fn settings(ctx: &Arc<Ctx>, _: &Value) -> Answer {
             }
         }
     }
+    show_preferred(ctx, &mut settings);
     Ok(settings.into())
+}
+
+/// The picker marks the preferred headset by its id, which names the USB
+/// port: on another port it is the unit the daemon takes for it.
+fn show_preferred(ctx: &Ctx, settings: &mut Dict) {
+    let Some(general) = settings.get_mut("general").and_then(Value::as_dict_mut) else { return };
+    let Some(preferred) = general.get("preferred_device").and_then(Value::as_str).filter(|p| !p.is_empty()) else {
+        return;
+    };
+    let list = ctx.daemon.json("Settings", "GetListOptions", 5.0, &["connected_arctis_devices".into()]);
+    let list = list.unwrap_or_default();
+    let ids: Vec<String> =
+        list.as_list().unwrap_or_default().iter().filter_map(|o| Some(o.get("id").as_str()?.into())).collect();
+    if !ids.iter().any(|id| id == preferred)
+        && let Some(unit) = asm_general::same_model_unit(preferred, &ids)
+    {
+        general.insert("preferred_device".into(), unit.into());
+    }
 }
 
 // ── status tiles ────────────────────────────────────────────────────────────
@@ -410,6 +429,18 @@ mod tests {
         let got = t.call("headset.settings", Value::Null).unwrap();
         let order = got.get("settings_config").get("a").get("_values_mapping_order");
         assert_eq!(order, &vec!["b", "0"].into());
+
+        let saved = r#"{"general":{"preferred_device":"1038:2202@3-1"}}"#;
+        answer("Settings.GetSettings", Ok(saved.into()));
+        for (connected, shown) in [
+            (Err("gone".into()), "1038:2202@3-1"),
+            (Ok(r#"[{"id":"1038:2202@1-4","name":"Nova"}]"#.into()), "1038:2202@1-4"),
+            (Ok(r#"[{"id":"1038:2202@1-4"},{"id":"1038:2202@3-1"}]"#.into()), "1038:2202@3-1"),
+        ] {
+            answer("Settings.GetListOptions", connected);
+            let got = t.call("headset.settings", Value::Null).unwrap();
+            assert_eq!(got.get("general").get("preferred_device").as_str(), Some(shown));
+        }
 
         let probe = || t.call("headset.probe", Value::Null).unwrap();
         for (reply, error) in [

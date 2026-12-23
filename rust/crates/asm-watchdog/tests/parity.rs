@@ -40,6 +40,8 @@ struct State {
     ticks: std::vec::IntoIter<Value>,
     /// None once cancelled or fired.
     timers: Vec<Option<Job>>,
+    /// (saved disconnect device, its node)
+    noted: Vec<(String, String)>,
 }
 
 struct Fake {
@@ -76,6 +78,7 @@ impl World {
                 stopping: false,
                 ticks: list(scenario, "ticks").to_vec().into_iter(),
                 timers: vec![],
+                noted: vec![],
             }),
             watchdog: OnceLock::new(),
         }))
@@ -180,6 +183,15 @@ impl Engine for World {
         let args = vec![vendor.into(), product.into(), 1.into(), 0.0.into()];
         let nodes = strs(&self.call("discover_physical_nodes", args).ok()?);
         Some(nodes[2].clone()).filter(|n| !n.is_empty())
+    }
+    fn remember_disconnect_node(&self, device: &str, node: &str) {
+        self.s().noted.push((device.into(), node.into()));
+    }
+    fn start_missing_channels(&self) -> bool {
+        false
+    }
+    fn eq_mode_is_sonar(&self) -> bool {
+        !self.get("simple_eq").truthy()
     }
     fn queue_volume_restore(&self, channels: &[String]) {
         rec(&mut self.s(), "queue_volume_restore", vec![channels.to_vec().into()]);
@@ -395,6 +407,33 @@ fn dumps(fx: &Value) -> Arc<HashMap<String, Dump>> {
     Arc::new(fx.get("dumps").as_dict().unwrap().iter().map(|(k, v)| (k.clone(), dump(v))).collect())
 }
 
+/// Looking whether PipeWire was restarted came later: what follows a
+/// `restart_dead` that found any.
+fn without_restart_check(calls: Vec<Value>) -> Vec<Value> {
+    let mut checking = false;
+    let mut keep = |c: &Value| {
+        let f = c.get("fn").as_str().unwrap();
+        checking = f == "restart_dead" || checking && matches!(f, "specs" | "is_device_online" | "timer_start");
+        !checking || f == "restart_dead"
+    };
+    calls.into_iter().filter(|c| keep(c)).collect()
+}
+
+/// The recording took every saved device for one that is there, and did not
+/// look at the outputs first.
+fn plug_disconnect_device(world: &World) {
+    let device = world.get("settings").get("redirect_audio_on_disconnect_device").clone();
+    let Some(device) = device.as_str().filter(|d| !d.is_empty()) else { return };
+    let mut s = world.s();
+    let mut sinks = s.world.get("sinks").and_then(Value::as_list).unwrap_or(&[]).to_vec();
+    sinks.push(dict! {"name" => device}.into());
+    s.world.insert("sinks".into(), sinks.into());
+}
+
+fn without_sink_list(calls: Vec<Value>) -> Value {
+    calls.into_iter().filter(|c| c.get("fn").as_str() != Some("sink_list_wrapper")).collect::<Vec<_>>().into()
+}
+
 #[test]
 fn ticks() {
     let fx = parity();
@@ -402,7 +441,7 @@ fn ticks() {
     for (n, c) in list(&fx, "watchdog").iter().enumerate() {
         let world = World::new(&fx, dumps.clone(), c.get("scn"));
         world.watchdog().run();
-        let (got, want) = (world.s().calls.clone(), effects(c.get("calls")));
+        let (got, want) = (without_restart_check(world.s().calls.clone()), effects(c.get("calls")));
         for (i, (g, w)) in got.iter().zip(&want).enumerate() {
             let before: Vec<_> = want[i.saturating_sub(5)..i].iter().map(Value::dumps).collect();
             assert!(g == w, "scenario {n}, call {i}:\n{}\n{}\nafter {before:#?}", g.dumps(), w.dumps());
@@ -439,7 +478,7 @@ fn an_odd_priority_ranks_last() {
     };
     let init = dict! {"sinks" => vec![sink("odd", "9.5"), sink("tv", "900"), sink("buds", "1000")]};
     let world = World::new(&fx, dumps(&fx), &dict! {"init" => init}.into());
-    assert_eq!(world.watchdog().fallback_disconnect_sink().as_deref(), Some("buds"));
+    assert_eq!(asm_pw::fallback_output_sink(&world.sink_list_wrapper()).as_deref(), Some("buds"));
 }
 
 #[test]
@@ -450,6 +489,9 @@ fn redirects() {
     'scenario: for (n, c) in list(&fx, "redirect").iter().enumerate() {
         let world = World::new(&fx, dumps.clone(), c.get("scn"));
         let w = world.watchdog();
+        // With the headset on before; `the_first_redirect_moves_any_output`
+        // has the other case.
+        w.cancel_offline_redirect();
         for (i, (op, want)) in list(c.get("scn"), "ops").iter().zip(list(c, "ops")).enumerate() {
             // Python threw on a priority that is not a number, and stopped
             // there; `an_odd_priority_ranks_last` tests what happens now.
@@ -473,6 +515,10 @@ fn redirects() {
                 settings.get_mut("redirect_audio_on_connect_channel").map(python_index);
             }
             let mut ret = Value::Null;
+            let sinks = world.get("sinks");
+            if name != "fallback" {
+                plug_disconnect_device(&world);
+            }
             match name {
                 "redirect_to_media_sink" => w.redirect_to_media_sink(),
                 "schedule" => w.schedule_offline_redirect(),
@@ -485,12 +531,13 @@ fn redirects() {
                 }
                 "redirect_audio_on_disconnect" => w.redirect_audio_on_disconnect(),
                 "follow_disconnect_target" => w.follow_disconnect_target(),
-                "fallback" => ret = w.fallback_disconnect_sink().into(),
+                "fallback" => ret = asm_pw::fallback_output_sink(&world.sink_list_wrapper()).into(),
                 "reconcile" => w.reconcile_audio_routing_for_power_state(),
                 o => panic!("unknown op {o}"),
             }
-            let calls = Value::List(world.s().calls.clone());
-            let wanted = Value::List(effects(want.get("calls")));
+            world.s().world.insert("sinks".into(), sinks);
+            let calls = without_sink_list(world.s().calls.clone());
+            let wanted = without_sink_list(effects(want.get("calls")));
             assert!(calls == wanted, "scenario {n}, {i} {name}:\n{}\n{}", calls.dumps(), wanted.dumps());
             assert_eq!(&ret, want.get("ret"), "scenario {n}, {i} {name}");
             assert_eq!(&Value::from(w.disconnect_redirected_to()), want.get("redirected_to"));
@@ -542,4 +589,112 @@ fn thread_timers() {
     ThreadTimers.after(0.02, add(10))();
     std::thread::sleep(std::time::Duration::from_millis(200));
     assert_eq!(n.load(Ordering::SeqCst), 1);
+}
+
+const TV: &str = "alsa_output.pci.hdmi-stereo";
+const JACK: &str = "alsa_output.pci.iec958-stereo";
+
+/// The headset is off, the TV ("Q95A") and an unused jack are there.
+fn headset_off(device: &str, default: &str) -> World {
+    let sink = |name: &str, nick: &str, priority: &str| {
+        Value::from(dict! {"name" => name, "proplist" => dict! {"node.nick" => nick, "device.priority" => priority}})
+    };
+    let settings = dict! {
+        "redirect_audio_on_disconnect" => true, "redirect_audio_on_disconnect_device" => device,
+        "external_output_device" => "Q95A",
+    };
+    let init = dict! {
+        "sinks" => vec![sink(TV, "Q95A", "700"), sink(JACK, "Digital", "900")], "settings" => settings,
+        "default" => sink(default, "", "0"), "online" => false, "config" => true,
+    };
+    World::new(&parity(), Arc::default(), &dict! {"init" => init}.into())
+}
+
+impl World {
+    /// Lets the timers run out; where the sound was sent.
+    fn redirected(&self) -> Vec<String> {
+        let due: Vec<Job> = self.s().timers.iter_mut().filter_map(Option::take).collect();
+        due.into_iter().for_each(|job| job());
+        let calls = std::mem::take(&mut self.s().calls);
+        let to = calls.iter().filter(|c| c.get("fn").as_str() == Some("redirect_audio"));
+        to.map(|c| list(c, "args")[0].as_str().unwrap().to_string()).collect()
+    }
+}
+
+#[test]
+fn a_device_that_is_not_there_does_not_keep_the_sound() {
+    let world = headset_off("HDMI 0", "Arctis_Media");
+    let w = world.watchdog();
+    let ((), logs) = asm_base::logging::capture(|| {
+        w.redirect_audio_on_disconnect();
+        w.redirect_audio_on_disconnect();
+    });
+    assert_eq!(world.redirected(), [TV, TV], "the Output channel's device takes over");
+    assert_eq!(logs.iter().filter(|l| l.1.contains("matches no output")).count(), 1, "{logs:?}");
+    assert!(world.s().noted.is_empty());
+}
+
+#[test]
+fn the_node_of_the_saved_device_is_noted() {
+    let world = headset_off("Q95A", "Arctis_Media");
+    let w = world.watchdog();
+    w.remember_disconnect_node();
+    assert_eq!(world.s().noted, [("Q95A".to_string(), TV.to_string())]);
+    w.redirect_audio_on_disconnect();
+    assert_eq!(world.redirected(), [TV]);
+}
+
+/// The headset was off when the daemon started: the default output is
+/// whatever WirePlumber chose. Later it may be the user's choice.
+#[test]
+fn the_first_redirect_moves_any_output() {
+    let world = headset_off("Q95A", JACK);
+    let w = world.watchdog();
+    for want in [vec![TV], vec![]] {
+        w.schedule_offline_redirect();
+        assert_eq!(world.redirected(), want);
+    }
+
+    let world = headset_off("Q95A", JACK);
+    let w = world.watchdog();
+    w.cancel_offline_redirect();
+    w.schedule_offline_redirect();
+    assert!(world.redirected().is_empty(), "the headset was on");
+}
+
+/// Runs one tick in a changed copy of the first recorded world.
+fn one_tick(set: Dict, ret: Dict) -> World {
+    let fx = parity();
+    let mut init = dict_of(list(&fx, "watchdog")[0].get("scn").get("init"));
+    init.extend(set);
+    let tick = Value::from(dict! {"now" => 1000.0, "set" => Dict::new(), "ret" => ret});
+    let world = World::new(&fx, dumps(&fx), &dict! {"init" => init, "ticks" => vec![tick]}.into());
+    let w = world.watchdog();
+    w.cancel_offline_redirect();
+    w.run();
+    // Its timers hold on to the watchdog.
+    world
+}
+
+#[test]
+fn a_restarted_pipewire_has_the_sound_moved_again() {
+    let spec = |c: &str| Value::from(dict! {"channel" => c, "playback_name" => c, "target" => c});
+    let timers = |online: bool, died: &[&str]| {
+        let set = dict! {"online" => online, "specs" => vec![spec("game"), spec("chat")]};
+        let world = one_tick(set, dict! {"restart_dead" => vec![Value::from(died.to_vec())]});
+        world.s().timers.len()
+    };
+    assert_eq!(timers(false, &["game", "chat"]), 1);
+    assert_eq!(timers(false, &["game"]), 0);
+    assert_eq!(timers(true, &["game", "chat"]), 0);
+}
+
+#[test]
+fn the_spatial_hop_is_for_the_sonar_eq() {
+    let linked = |simple: bool| {
+        let world = one_tick(dict! {"simple_eq" => simple}, Dict::new());
+        let s = world.s();
+        s.calls.iter().any(|c| c.get("fn").as_str() == Some("ensure_spatial_eq_links"))
+    };
+    assert!(linked(false) && !linked(true));
 }

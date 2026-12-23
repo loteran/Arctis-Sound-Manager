@@ -95,19 +95,34 @@ fn round(f: f64) -> i64 {
 /// Each mix channel's level (0-100); absent while its stream is not running.
 pub type Levels = HashMap<&'static str, i64>;
 
-/// 0 is all Game, 100 all Chat; None when there is nothing to place it from.
-pub fn bar_position(levels: &Levels, channels: &[String]) -> Option<i64> {
-    let chat = levels.get("chat")?.clamp(&0, &100);
-    let mixed: Vec<i64> = channels.iter().filter_map(|c| levels.get(c.as_str()).copied()).collect();
-    if mixed.is_empty() {
-        return None;
+/// The balance between Chat and the channels ChatMix moves.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mix {
+    /// Those that are there.
+    pub channels: Vec<String>,
+    /// Their mean level.
+    pub level: i64,
+    pub chat: i64,
+}
+
+impl Mix {
+    /// None when either side is missing.
+    pub fn of(levels: &Levels, channels: &[String]) -> Option<Mix> {
+        let there: Vec<_> =
+            channels.iter().filter_map(|c| Some((c.clone(), *levels.get(c.as_str())?))).collect();
+        if there.is_empty() {
+            return None;
+        }
+        let mean = there.iter().map(|(_, l)| l).sum::<i64>() as f64 / there.len() as f64;
+        let chat = *levels.get("chat")?;
+        Some(Mix { channels: there.into_iter().map(|(c, _)| c).collect(), level: round(mean), chat })
     }
-    let mean = round(mixed.iter().sum::<i64>() as f64 / mixed.len() as f64).clamp(0, 100);
-    Some(if *chat <= mean {
-        round(*chat as f64 / 2.0)
-    } else {
-        round(100.0 - mean as f64 / 2.0)
-    })
+
+    /// 0 is all Game, 100 all Chat.
+    pub fn bar_position(&self) -> i64 {
+        let (level, chat) = (self.level.clamp(0, 100), self.chat.clamp(0, 100));
+        if chat <= level { round(chat as f64 / 2.0) } else { round(100.0 - level as f64 / 2.0) }
+    }
 }
 
 /// The ChatMix level (0-100) that a stream volume of `volume` stands for.

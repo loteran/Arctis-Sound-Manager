@@ -1,8 +1,9 @@
-//! The consistency check of the general settings, once per start: values
-//! that cannot work are put right or pointed out.
+//! The consistency check of the general settings: values that cannot work are
+//! put right once per start, devices that are missing are pointed out while
+//! they are.
 
 use asm_base::{Value, pyfmt};
-use asm_general::{DAC_SETTINGS_CONFIG, Kind, SETTINGS_CONFIG};
+use asm_general::{DAC_SETTINGS_CONFIG, Kind, SETTINGS_CONFIG, same_model_unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -39,13 +40,54 @@ fn is_asm_sink(name: &str) -> bool {
         || name.strip_prefix("effect_input.sonar-").is_some_and(|rest| !rest.contains('\n'))
 }
 
-/// The findings for the settings `get` returns (a Null is "not set").
-/// `headset_names` are the descriptions of the headset's own sinks.
-pub fn check<S: AsRef<str>>(
+/// What the settings name that is not there now. It may show up any time, so
+/// nothing is changed, and the answer is good for the moment only. `present`
+/// tells whether a saved output is in the graph.
+pub fn live_findings(
     get: impl Fn(&str) -> Value,
-    headset_names: &[S],
     connected_ids: &[String],
+    present: impl Fn(&str) -> bool,
 ) -> Vec<Finding> {
+    const DEVICE: &str = "redirect_audio_on_disconnect_device";
+    let text = |k: &str| get(k).as_str().unwrap_or_default().to_string();
+    let kept = |key, problem, message| Finding { key, problem, action: Action::Kept, message, new_value: Value::Null };
+    let mut findings = Vec::new();
+
+    let device = text(DEVICE);
+    let on = get("redirect_audio_on_disconnect").as_bool() == Some(true);
+    let noted = text("redirect_audio_on_disconnect_node");
+    let noted = text("redirect_audio_on_disconnect_node_for") == device && !noted.is_empty() && present(&noted);
+    if on && !device.is_empty() && !noted && !present(&device) {
+        let message = format!(
+            "{DEVICE}={} matches no output right now; kept (it may be unplugged or switched off). Until it is back, \
+             the headset-off sound goes to the Output channel's device or the best other output — pick the device \
+             again in Settings if it was renamed",
+            pyfmt::repr_str(&device)
+        );
+        findings.push(kept(DEVICE, "matches no output", message));
+    }
+
+    let preferred = text("preferred_device");
+    if !preferred.is_empty()
+        && !connected_ids.contains(&preferred)
+        && same_model_unit(&preferred, connected_ids).is_none()
+    {
+        let mut ids = connected_ids.to_vec();
+        ids.sort();
+        ids.dedup();
+        let message = format!(
+            "preferred_device={} is not among the connected devices {}; kept in case it is plugged in later",
+            pyfmt::repr_str(&preferred),
+            pyfmt::repr_strs(&ids)
+        );
+        findings.push(kept("preferred_device", "not connected", message));
+    }
+    findings
+}
+
+/// The mistakes in the settings `get` returns (a Null is "not set").
+/// `headset_names` are the descriptions of the headset's own sinks.
+pub fn check<S: AsRef<str>>(get: impl Fn(&str) -> Value, headset_names: &[S]) -> Vec<Finding> {
     let mut findings = Vec::new();
     for key in ["external_output_device", "redirect_audio_on_disconnect_device"] {
         let Value::Str(v) = get(key) else { continue };
@@ -64,25 +106,6 @@ pub fn check<S: AsRef<str>>(
                 new_value: "".into(),
             });
         }
-    }
-    if let Value::Str(preferred) = get("preferred_device")
-        && !preferred.is_empty()
-        && !connected_ids.contains(&preferred)
-    {
-        let mut ids = connected_ids.to_vec();
-        ids.sort();
-        ids.dedup();
-        findings.push(Finding {
-            key: "preferred_device",
-            problem: "not connected",
-            action: Action::Kept,
-            message: format!(
-                "preferred_device={} is not among the connected devices {}; kept in case it is plugged in later",
-                pyfmt::repr_str(&preferred),
-                pyfmt::repr_strs(&ids)
-            ),
-            new_value: Value::Null,
-        });
     }
     let idle = get(IDLE);
     if idle.as_i64().is_none_or(|n| n < 0) {
@@ -122,7 +145,7 @@ pub fn check<S: AsRef<str>>(
 /// was one.
 pub fn apply(get: impl Fn(&str) -> Value, findings: &[Finding], mut set: impl FnMut(&str, &Value)) -> bool {
     let mut changed = false;
-    for f in findings.iter().filter(|f| f.action != Action::Kept) {
+    for f in findings {
         if !equal(&get(f.key), &f.new_value) {
             set(f.key, &f.new_value);
             changed = true;

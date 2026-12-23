@@ -36,10 +36,10 @@ fn install_command(from: &Path, to: &str) -> Vec<String> {
 }
 
 /// Whether this user may write to a file or directory.
-pub fn may_write(path: &Path) -> bool {
+pub fn access(path: &Path, how: libc::c_int) -> bool {
     let Ok(path) = CString::new(path.as_os_str().as_bytes()) else { return false };
     // SAFETY: the path is a valid C string that outlives the call.
-    unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
+    unsafe { libc::access(path.as_ptr(), how) == 0 }
 }
 
 /// The companion file, next to the rules.
@@ -137,7 +137,7 @@ impl Cli {
             self.say(format!("Cannot write to {rules_path}\nParent directory does not exist."));
             return Ok(2);
         }
-        let as_root = !may_write(if path.exists() { path } else { parent });
+        let as_root = !(self.may)(if path.exists() { path } else { parent }, libc::W_OK);
         if as_root {
             self.say(format!("User can't write to {rules_path}. Elevating privileges (pkexec or sudo)..."));
         }

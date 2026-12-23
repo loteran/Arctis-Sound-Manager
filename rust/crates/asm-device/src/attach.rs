@@ -64,7 +64,8 @@ pub(crate) fn connected_on(bus: &dyn Bus, profiles: &[Arc<Profile>]) -> Vec<Dict
 }
 
 /// Opens the headset to drive: the unit `preferred` names (an id of
-/// [`connected`]) when it is plugged in, else the first in profile order.
+/// [`connected`]) when it is plugged in, on another USB port if need be, else
+/// the first in profile order.
 pub fn attach(profiles: &[Arc<Profile>], preferred: &str) -> Result<Arc<Engine>, AttachError> {
     let parts = |p: &Arc<Profile>, pid| {
         let config = asm_base::assets::config_dir();
@@ -89,9 +90,15 @@ pub(crate) fn attach_on(
                 && match_device(profiles, n.vendor_id, n.product_id).is_some_and(|m| Arc::ptr_eq(m, p))
         })
         .collect();
-    let (p, node) = candidates
-        .iter()
-        .find(|(_, n)| n.identity() == preferred)
+    let ids: Vec<String> = candidates.iter().map(|(_, n)| n.identity()).collect();
+    let named = |id: &str| candidates.iter().zip(&ids).find(|(_, i)| *i == id).map(|(c, _)| c);
+    let moved = || {
+        let id = asm_general::same_model_unit(preferred, &ids)?;
+        log::info!("The preferred headset {preferred} is on another USB port ({id})");
+        named(id)
+    };
+    let (p, node) = named(preferred)
+        .or_else(moved)
         .or(candidates.first())
         .ok_or(AttachError::NoHeadset)?;
     let options =

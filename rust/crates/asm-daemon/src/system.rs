@@ -116,6 +116,7 @@ impl asm_dbussvc::Daemon for Interface {
                 self.core.parts.tools.apply_force_quantum(value.as_i64().unwrap_or(0));
             }
             "redirect_audio_on_disconnect" | "redirect_audio_on_disconnect_device" => {
+                self.watchdog.remember_disconnect_node();
                 self.watchdog.follow_disconnect_target();
             }
             "output_balance_enabled" | "output_volume_left" | "output_volume_right" => self.core.apply_balance(),
@@ -162,6 +163,17 @@ impl asm_dbussvc::Daemon for Interface {
     }
     fn regenerate_hesuvi(&self) -> bool {
         self.core.regenerate_hesuvi()
+    }
+    fn chat_mix_json(&self) -> String {
+        let parts = &self.core.parts;
+        let mix = parts.tools.pulse_sink_inputs().map(|inputs| {
+            asm_pw::summarize_mix(&asm_pw::mix_stream_levels(&inputs), &parts.general.chatmix_channels())
+        });
+        // Without a sound server there is nothing to report.
+        Value::from(mix.unwrap_or_default()).dumps()
+    }
+    fn health_seen(&self) {
+        self.core.health_seen();
     }
     fn health_json(&self) -> String {
         self.core.health_json(self.engine().as_deref())

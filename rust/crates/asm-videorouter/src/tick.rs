@@ -71,8 +71,16 @@ impl Router {
             }
             _ => HashSet::new(),
         };
+        // Where streams go that the headset would play.
+        let away = match power {
+            HeadsetPower::Off => {
+                let settings = self.tools.config_dir.join("settings/general_settings.yaml");
+                redirect_target(&settings, &sinks).map_or(default.clone(), |s| s.name.clone())
+            }
+            _ => String::new(),
+        };
         if power == HeadsetPower::Off && live.is_empty() {
-            return self.park_streams(&sinks, &default);
+            return self.park_streams(&sinks, &away);
         }
 
         let mut overrides = self.load_overrides();
@@ -96,7 +104,7 @@ impl Router {
         let mut w = World { sinks, power, live, overrides, passthrough, arctis_is_default };
 
         if power == HeadsetPower::Off {
-            self.leave_dead_channels(&w, &inputs, &default)?;
+            self.leave_dead_channels(&w, &inputs, &away)?;
         }
         self.pulse_pass(&mut w, &inputs)?;
 
@@ -156,15 +164,15 @@ impl Router {
     }
 
     /// The headset is off and nothing else plays the channels: their streams
-    /// go to the default sink.
-    fn park_streams(&mut self, sinks: &[Sink], default: &str) -> Result<()> {
-        let to = index_of(sinks, default).filter(|_| !mentions_virtual(default) && !is_physical_arctis(default));
+    /// go to `away`.
+    fn park_streams(&mut self, sinks: &[Sink], away: &str) -> Result<()> {
+        let to = index_of(sinks, away).filter(|_| !mentions_virtual(away) && !is_physical_arctis(away));
         if let Some(to) = to {
             for si in self.tools.pulse_sink_inputs()? {
                 let app = si.prop("application.name");
                 let on_channel = name_of(sinks, si.sink).is_some_and(mentions_virtual);
                 if !app.is_empty() && on_channel && explicit_pin(&si.props, sinks).is_none() {
-                    log::info!("Headset off: moving '{app}' -> {default}");
+                    log::info!("Headset off: moving '{app}' -> {away}");
                     self.tools.move_sink_input(si.index, to)?;
                 }
             }
@@ -174,14 +182,14 @@ impl Router {
     }
 
     /// The headset is off but some channels play elsewhere: streams on the
-    /// others go to the default sink.
-    fn leave_dead_channels(&self, w: &World, inputs: &[SinkInput], default: &str) -> Result<()> {
-        let Some(to) = index_of(&w.sinks, default).filter(|_| w.reachable(default)) else { return Ok(()) };
+    /// others go to `away`.
+    fn leave_dead_channels(&self, w: &World, inputs: &[SinkInput], away: &str) -> Result<()> {
+        let Some(to) = index_of(&w.sinks, away).filter(|_| w.reachable(away)) else { return Ok(()) };
         for si in inputs {
             let app = si.prop("application.name");
             let unheard = name_of(&w.sinks, si.sink).is_some_and(|s| !w.reachable(s));
             if !app.is_empty() && unheard {
-                log::info!("Headset off: '{app}' -> {default} (its channel leads nowhere)");
+                log::info!("Headset off: '{app}' -> {away} (its channel leads nowhere)");
                 self.tools.move_sink_input(si.index, to)?;
             }
         }
@@ -232,7 +240,9 @@ impl Router {
     /// The streams of PulseAudio applications.
     fn pulse_pass(&mut self, w: &mut World, inputs: &[SinkInput]) -> Result<()> {
         let now = self.tools.clock.monotonic();
-        self.sent.retain(|index, _| inputs.iter().any(|si| si.index == *index));
+        let there = |index: &i64| inputs.iter().any(|si| si.index == *index);
+        self.sent.retain(|index, _| there(index));
+        self.settled.retain(there);
         for si in inputs {
             let app = si.prop("application.name");
             if app.is_empty() {
@@ -255,12 +265,16 @@ impl Router {
                 self.last_channel.insert(key.clone(), ch.to_string());
             }
             let lost = self.move_was_lost(si);
+            // A stream that was on no sink before cannot have been moved: a
+            // game that opens its audio again lands where WirePlumber likes,
+            // and gets its channel back below (#458).
+            let new = si.sink.is_some() && self.settled.insert(si.index);
             match self.pulse_placed.get(&key).copied() {
                 Some(_) if lost => {
                     log::debug!("The move of '{app}' did not take effect");
                     self.pending.remove(&key);
                 }
-                Some(placed) if placed != si.sink => {
+                Some(placed) if placed != si.sink && !new => {
                     let settled = match current.and_then(override_target) {
                         None => true,
                         Some(sink) => match name_of(&w.sinks, placed) {
@@ -282,7 +296,10 @@ impl Router {
                         self.pulse_placed.insert(key.clone(), si.sink);
                     }
                 }
-                Some(_) => {
+                Some(placed) => {
+                    if placed != si.sink {
+                        log::debug!("'{app}' opened a new stream, that is no move");
+                    }
                     self.pending.remove(&key);
                 }
                 None => {}

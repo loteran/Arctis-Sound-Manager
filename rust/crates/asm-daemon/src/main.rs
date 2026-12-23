@@ -10,7 +10,7 @@ use asm_core::{Core, Hush, Parts, SonarRuntime, hush_state_file};
 use asm_daemon::{Daemon, Headphones, Interface, Pace, Sound};
 use asm_devstate::State as DeviceState;
 use asm_general::Settings;
-use asm_health::AudioHealth;
+use asm_health::{AudioHealth, XrunSample};
 use asm_loopback::Manager;
 use asm_oled::WeatherService;
 use asm_profile::Profile;
@@ -301,7 +301,16 @@ fn serve(options: Options, signals: run::Signals, config_name: Option<PathBuf>) 
                 RealClock.sleep(seconds);
                 true
             },
-            || (general.get_int("pipewire_quantum") == 0).then(|| tools.get_xrun_counts(&asm_health::XRUN_NODE_FRAGMENTS)),
+            || {
+                let graph = || tools.live.as_ref().map(|l| l.snapshot().1);
+                if general.get_int("pipewire_quantum") != 0 {
+                    XrunSample::Settled
+                } else if !graph().is_some_and(|g| asm_pw::application_plays(&g)) {
+                    XrunSample::Idle
+                } else {
+                    XrunSample::Counts(tools.get_xrun_counts(&asm_health::XRUN_NODE_FRAGMENTS))
+                }
+            },
             || asm_health::notify_xruns(runner.as_ref()),
         );
     });

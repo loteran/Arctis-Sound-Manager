@@ -213,3 +213,26 @@ fn dinit_enabled() {
     assert!(dinit_service_enabled(&dirs, "a"));
     assert!(!dinit_service_enabled(&dirs, "b"));
 }
+
+#[test]
+fn a_queued_stop_does_not_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let services = ["arctis-manager", "filter-chain"];
+    let argvs = |init| {
+        let (c, fake, _) = standalone(dir.path(), 100.0);
+        assert!(c.with_init(init).stop_no_block(Opts::timeout(3.0), &services));
+        let events = fake.events.lock().unwrap();
+        events.iter().map(|e| strs(e.get("argv")).join(" ")).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        argvs(Init::Systemd),
+        ["/usr/bin/systemctl --user stop --no-block arctis-manager filter-chain"]
+    );
+    assert_eq!(
+        argvs(Init::Dinit),
+        [
+            "/usr/bin/dinitctl stop --no-wait arctis-manager",
+            "/usr/bin/dinitctl stop --no-wait pipewire-filter-chain"
+        ]
+    );
+}

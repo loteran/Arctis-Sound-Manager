@@ -59,12 +59,16 @@ impl Env {
         }
     }
 
-    /// Writes an EQ file again from the saved settings, or flat without any.
-    /// True when it was written.
+    /// Writes an EQ file again from the saved settings, else from the curve
+    /// in the old file, else flat. True when it was written.
     fn regenerate_eq_conf(&self, path: &Path, out: &Output, reason: &str) -> bool {
+        // Before it is overwritten: without saved settings it is all there is.
+        let old = files::read_text(path).unwrap_or_default();
         backup(path);
-        if let Some(s) = self.load_eq_state(out.channel) {
-            let result = self.generate_sonar_eq_conf(out.channel, &EqParams {
+        let saved = self.load_eq_state(out.channel);
+        let recover = saved.is_none();
+        if let Some(s) = saved.or_else(|| parse::recover_eq(&old)) {
+            let params = EqParams {
                 bands: s.bands,
                 basses_db: s.basses_db,
                 voix_db: s.voix_db,
@@ -73,8 +77,13 @@ impl Env {
                 smart_volume: s.smart_volume,
                 target: Some(out.target.into()),
                 output_path: Some(path.into()),
-            });
-            return repaired(path, "from the last saved EQ state", reason, result);
+            };
+            let result = self.write_eq_conf(out.channel, &params, true);
+            let from = if recover { "from the curve in the file itself" } else { "from the last saved EQ state" };
+            if recover && result.is_ok() {
+                self.save_eq_state(out.channel, &params);
+            }
+            return repaired(path, from, reason, result);
         }
         let result = files::write_conf(path, &self.bypass_conf(out));
         if result.is_ok() && out.channel == "output" && !out.target.is_empty() {
@@ -154,7 +163,7 @@ impl Env {
         removed
     }
 
-    fn sonar_mode(&self) -> bool {
+    pub(crate) fn sonar_mode(&self) -> bool {
         files::read_text(&self.cfg(".eq_mode")).is_ok_and(|m| pyfmt::strip(&m) == "sonar")
     }
 
@@ -184,6 +193,10 @@ impl Env {
                 "2ch, should be 8ch"
             } else if text.contains("label = gain") {
                 "'label = gain'"
+            } else if !parse::is_flat_bypass(&text) && self.eq_state_is_neutral(channel) {
+                "identity EQ (flat bypass)"
+            } else if parse::is_outdated(&text) && self.load_eq_state(channel).is_none() {
+                "outdated conf, no saved state"
             } else {
                 continue;
             };
@@ -205,6 +218,7 @@ impl Env {
 
         if self.sonar_mode() {
             fixed |= self.ensure_hrir_materialized("");
+            fixed |= self.remove_unused_aux_confs();
             if self.device_attached() {
                 for channel in self.spatial_channels() {
                     fixed |= self.fix_hesuvi_conf(channel);
@@ -217,6 +231,25 @@ impl Env {
             fixed |= parse::ensure_pause_on_idle(&self.conf_dir().join(name));
         }
         (fixed, restart_pipewire)
+    }
+
+    /// Without the Aux channel its chains would run on silence (#460).
+    fn remove_unused_aux_confs(&self) -> bool {
+        if self.aux_enabled {
+            return false;
+        }
+        let mut removed = false;
+        for path in [self.eq_conf_path("aux"), self.hesuvi_conf_path("aux")] {
+            match std::fs::remove_file(&path) {
+                Ok(()) => {
+                    log::info!("Aux is off: removed {} (#460)", file_name(&path));
+                    removed = true;
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => log::warn!("Could not remove {}: {e}", path.display()),
+            }
+        }
+        removed
     }
 
     fn fix_micro_conf(&self) -> bool {
@@ -268,6 +301,8 @@ impl Env {
             "per-channel gain changed".into()
         } else if self.speakers_drift(text, channel) {
             "speakers mode changed".into()
+        } else if self.off_drift(text, channel) {
+            "Spatial Audio off/on changed (#460)".into()
         } else {
             return None;
         })
@@ -285,15 +320,21 @@ impl Env {
     }
 
     fn ensure_eq_conf(&self, channel: &str) -> bool {
+        let path = self.eq_conf_path(channel);
         let (target, layout) = match channel {
             "chat" => (self.physical_out_chat.clone(), Layout::of(channel)),
             "output" => {
                 let (sink, channels, position) = self.resolve_external_output(None);
-                (sink.unwrap_or_default(), Layout { channels, position })
+                // Absent for now: the file keeps naming it, so expect that.
+                let kept = if sink.is_none() && !self.external_output.is_empty() {
+                    parse::written_target(&path).zip(parse::written_layout(&path))
+                } else {
+                    None
+                };
+                kept.unwrap_or_else(|| (sink.unwrap_or_default(), Layout { channels, position }))
             }
             _ => (SURROUND.into(), Layout::of(channel)),
         };
-        let path = self.eq_conf_path(channel);
         let reason = if !path.exists() {
             "conf missing"
         } else {
@@ -312,7 +353,7 @@ impl Env {
                     return true;
                 }
                 "wrong target"
-            } else if parse::is_outdated(&text) && self.load_eq_state(channel).is_some() {
+            } else if parse::is_outdated(&text) {
                 "outdated conf version"
             } else {
                 return false;

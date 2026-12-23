@@ -35,7 +35,7 @@ jobs:
             gtk3 webkit2gtk-4.1 librsvg cairo pango wayland \
             gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly \
             gst-plugin-pipewire pipewire pipewire-pulse wireplumber libpulse \
-            ffmpeg python dbus ttf-dejavu
+            ffmpeg python dbus noto-fonts
 
       - uses: actions/checkout@v4
 

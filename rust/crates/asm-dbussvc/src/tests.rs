@@ -3,6 +3,7 @@
 use super::*;
 use asm_base::dict;
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::sync::mpsc;
 use tempfile::TempDir;
@@ -13,6 +14,7 @@ struct Fake {
     general: Settings,
     changed: Mutex<mpsc::Sender<(String, Value)>>,
     health: Mutex<String>,
+    seen: AtomicUsize,
 }
 
 impl Daemon for Fake {
@@ -57,6 +59,12 @@ impl Daemon for Fake {
     fn regenerate_hesuvi(&self) -> bool {
         false
     }
+    fn chat_mix_json(&self) -> String {
+        r#"{"chat": 60}"#.into()
+    }
+    fn health_seen(&self) {
+        self.seen.fetch_add(1, Ordering::Relaxed);
+    }
     fn health_json(&self) -> String {
         self.health.lock().unwrap().clone()
     }
@@ -81,6 +89,7 @@ impl Rig {
             general: Settings::load_from(dir.path().join("general.yaml"), None),
             changed: Mutex::new(tx),
             health: Mutex::new("a".into()),
+            seen: AtomicUsize::new(0),
         });
         let (ours, theirs) = UnixStream::pair().unwrap();
         let server = std::thread::spawn(|| {
@@ -116,6 +125,7 @@ impl Rig {
     }
 }
 
+/// With GetChatMix, which came after the Go.
 #[test]
 fn introspection_is_what_the_go_daemon_shows() {
     let rig = Rig::new();
@@ -199,4 +209,21 @@ fn changes_are_signalled() {
     assert_eq!(signals.next(), Some(("StatusChanged".into(), "{1}".into())));
     *rig.daemon.health.lock().unwrap() = "b".into();
     assert_eq!(signals.next(), Some(("HealthChanged".into(), "b".into())));
+}
+
+/// The Plasma widget asks for it.
+#[test]
+fn the_chat_mix() {
+    let rig = Rig::new();
+    assert_eq!(rig.own("Status", "GetChatMix", &()).unwrap().as_str(), Some(r#"{"chat": 60}"#));
+}
+
+/// Watching the report for changes shows it to nobody.
+#[test]
+fn only_a_call_sees_the_health_report() {
+    let rig = Rig::new();
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(rig.daemon.seen.load(Ordering::Relaxed), 0);
+    rig.own("Status", "GetHealth", &()).unwrap();
+    assert_eq!(rig.daemon.seen.load(Ordering::Relaxed), 1);
 }

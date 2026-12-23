@@ -21,10 +21,6 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use zbus::blocking::Connection;
 
-/// The window is built ahead, so that it opens at once: this long after the
-/// daemon found a device, or after the start.
-const PREBUILD_AFTER_DEVICE: Duration = Duration::from_secs(1);
-const PREBUILD_AFTER_START: Duration = Duration::from_secs(20);
 const CLIPS_DELAY: Duration = Duration::from_secs(1);
 const URL_DELAY: Duration = Duration::from_millis(500);
 const UPGRADE_CHECK: Duration = Duration::from_secs(60);
@@ -58,11 +54,16 @@ enum Event {
     Status(Value),
     /// The daemon came or went.
     Daemon { running: bool },
+    /// The ChatMix balance changed.
+    Mix,
     /// The panel came (back).
     Panel,
     ColorScheme,
     Settings,
-    GamePresets,
+    /// Of the game presets: the settings, or what their runner says.
+    Games,
+    /// asm-router applied a profile for a new output.
+    OutputProfile,
 }
 
 /// Runs the GUI until "Exit" or a signal. GTK is initialised, and this is
@@ -78,12 +79,12 @@ pub fn run(launch: Launch) {
     });
     let shared = launch.shared;
 
-    for (signal, stop_services) in [(libc::SIGTERM, false), (libc::SIGINT, true)] {
+    for (signal, stop) in [(libc::SIGTERM, Stop::Nothing), (libc::SIGINT, Stop::Queue)] {
         // At the end of the session the services are systemd's to stop: a
         // "systemctl stop" from here would wait behind that very shutdown.
         let app = app.clone();
         glib::unix_signal_add_local(signal, move || {
-            app.exit(stop_services);
+            app.exit(stop);
             glib::ControlFlow::Continue
         });
     }
@@ -106,18 +107,13 @@ pub fn run(launch: Launch) {
         std::thread::spawn(move || unit::ensure(&shared.services, &asm_autostart::Autostart::new()));
     }
 
-    app.later(PREBUILD_AFTER_START, App::prebuild);
     if !launch.url.is_empty() {
         app.later(URL_DELAY, move |a| a.import(&launch.url));
     } else if !launch.systray {
         window::open(&app.served, None);
     } else {
         // Clips are taken by the page, also while the window is closed.
-        app.later(CLIPS_DELAY, |a| {
-            if clips_enabled() {
-                window::build(&a.served);
-            }
-        });
+        app.later(CLIPS_DELAY, App::build_for_clips);
     }
 
     gtk::main();
@@ -181,11 +177,16 @@ fn watch_settings(events: &Sender<Event>) -> Vec<gio::FileMonitor> {
         });
         Some(monitor)
     };
-    let games = asm_gamepresets::config_file();
-    [watch(&asm_general::path(), || Event::Settings), watch(&games, || Event::GamePresets)]
-        .into_iter()
-        .flatten()
-        .collect()
+    let outputs = assets::config_dir().join(asm_outputprofiles::STATE_FILE);
+    [
+        watch(&asm_general::path(), || Event::Settings),
+        watch(&asm_gamepresets::config_file(), || Event::Games),
+        watch(&asm_gamepresets::state_file(), || Event::Games),
+        watch(&outputs, || Event::OutputProfile),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Passes on the bus signals that matter, until the connection ends.
@@ -256,7 +257,7 @@ impl App {
             }
         };
         std::thread::spawn({
-            let conn = conn.clone();
+            let (conn, events) = (conn.clone(), events.clone());
             move || {
                 if let Err(e) = listen(&conn, &events) {
                     log::error!("session bus: {e}");
@@ -265,7 +266,7 @@ impl App {
         });
 
         let i18n = Arc::new(I18n::default());
-        let osd = self.osd(&conn, &i18n);
+        let osd = self.osd(&conn, &i18n, events);
         osd.start();
         if osd.enabled() {
             std::thread::spawn(|| osd::gnome::enable_extension_once(&ExecRunner));
@@ -274,15 +275,20 @@ impl App {
             conn,
             i18n,
             services: shared.services,
-            tools: shared.tools,
+            tools: shared.tools.clone(),
             host: Arc::new(Desk(self.clone())),
             settings: asm_general::path(),
             games: asm_gamepresets::config_file(),
+            game_state: asm_gamepresets::state_file(),
         });
         let tray = match tray {
             Ok(t) => {
                 let _ = self.tray.set(t.clone());
                 t.start();
+                // Acts only while asm-router does not run.
+                if let Err(e) = asm_gamepresets::Runner::system(shared.tools).spawn() {
+                    log::warn!("Automatic game presets unavailable: {e}");
+                }
                 Some(t)
             }
             Err(e) => {
@@ -296,7 +302,10 @@ impl App {
             match &event {
                 Event::Status(s) => osd.on_wheel(osd::dac_wheel_level(s)),
                 Event::Daemon { .. } => osd.on_wheel(None),
-                Event::Settings => osd.refresh_settings(),
+                Event::Settings => {
+                    osd.refresh_settings();
+                    self.later(Duration::ZERO, App::build_for_clips);
+                }
                 _ => {}
             }
             let Some(tray) = &tray else { continue };
@@ -306,13 +315,31 @@ impl App {
                 Event::Daemon { running: false } => {}
                 Event::Panel => tray.register(),
                 Event::ColorScheme => tray.on_color_scheme(),
-                Event::Settings => tray.update_icon(),
-                Event::GamePresets => tray.games.settings_changed(),
+                Event::Mix => tray.on_mix(osd.mix()),
+                Event::Settings => {
+                    tray.on_mix(osd.mix());
+                    tray.update_icon();
+                }
+                Event::Games => {
+                    if let Some(preset) = tray.on_games() {
+                        // For the Equalizer page.
+                        let change = dict! {"channel" => "game", "name" => preset};
+                        self.backend.publish("sonar_preset", change.into());
+                    }
+                }
+                Event::OutputProfile => {
+                    if let Some(profile) = tray.on_output_profile() {
+                        let change = dict! {"name" => "profile", "value" => profile};
+                        self.backend.publish("settings", change.into());
+                    }
+                }
             }
         }
     }
 
-    fn osd(self: &Arc<Self>, conn: &Connection, i18n: &Arc<I18n>) -> Arc<osd::Watcher> {
+    fn osd(
+        self: &Arc<Self>, conn: &Connection, i18n: &Arc<I18n>, events: Sender<Event>,
+    ) -> Arc<osd::Watcher> {
         let backend = self.backend.clone();
         let conn = conn.clone();
         let show = move |style: osd::Style, value| {
@@ -333,7 +360,8 @@ impl App {
             }
         };
         let palette = move || backend.theme_colors();
-        Arc::new(osd::Watcher::new(i18n.clone(), &read_general(), palette, show))
+        let moved = move || drop(events.send(Event::Mix));
+        Arc::new(osd::Watcher::new(i18n.clone(), &read_general(), palette, show, moved))
     }
 
     /// A command from another launch.
@@ -354,12 +382,12 @@ impl App {
         mainloop::post(move || window::open(&app.served, token.as_deref()));
     }
 
+    /// Builds the window, hidden, when its Clips page has work to do. Else it
+    /// is built when first opened: a tray that never is needs no web view.
     /// Main thread only.
-    fn prebuild(self: &Arc<Self>) {
-        // With clips the page's work would start with it.
-        if !window::is_built() && !self.stopping.load(Ordering::Relaxed) && !clips_enabled() {
+    fn build_for_clips(self: &Arc<Self>) {
+        if !window::is_built() && !self.stopping.load(Ordering::Relaxed) && clips_enabled() {
             window::build(&self.served);
-            log::info!("Main window prebuilt");
         }
     }
 
@@ -394,19 +422,29 @@ impl App {
         log::error!("Could not restart the GUI in place: {}", self.program.restart());
     }
 
-    /// Ends the GUI, after ASM's services if they are to stop too.
-    fn exit(self: &Arc<Self>, stop_services: bool) {
+    /// Ends the GUI.
+    fn exit(self: &Arc<Self>, stop: Stop) {
         if self.stopping.swap(true, Ordering::Relaxed) {
             return;
         }
-        match self.tray.get().cloned().filter(|_| stop_services) {
+        match self.tray.get().cloned().filter(|_| stop != Stop::Nothing) {
             Some(tray) => drop(std::thread::spawn(move || {
-                tray.stop_services();
+                tray.stop_services(stop == Stop::Wait);
                 mainloop::quit();
             })),
             None => mainloop::quit(),
         }
     }
+}
+
+/// What becomes of ASM's services when the GUI ends.
+#[derive(Clone, Copy, PartialEq)]
+enum Stop {
+    /// They stop first.
+    Wait,
+    /// Their stop is queued.
+    Queue,
+    Nothing,
 }
 
 /// The app as the tray sees it.
@@ -417,10 +455,7 @@ impl Host for Desk {
         self.0.open(token);
     }
     fn exit(&self) {
-        self.0.exit(true);
-    }
-    fn first_status(&self) {
-        self.0.later(PREBUILD_AFTER_DEVICE, App::prebuild);
+        self.0.exit(Stop::Wait);
     }
     fn apply_profile(&self, name: &str) -> Result<(), String> {
         self.0.backend.call("home.profile_apply", Value::Dict(dict! {"name" => name})).map(drop)
@@ -429,18 +464,6 @@ impl Host for Desk {
     fn apply_sonar_preset(&self, channel: &str, name: &str) -> Result<(), String> {
         apply_sonar_preset(self.0.backend.as_ref(), channel, name)
     }
-    fn game_presets(&self) -> Vec<String> {
-        game_presets(self.0.backend.as_ref())
-    }
-}
-
-/// The names of the Game channel's presets.
-fn game_presets(backend: &dyn Backend) -> Vec<String> {
-    let presets = backend.call("equalizer.sonar.presets", Value::Dict(dict! {"channel" => "game"}));
-    let presets = presets.inspect_err(|e| log::warn!("Could not list the Game presets: {e}"));
-    let presets = presets.unwrap_or_default();
-    let names = presets.as_list().unwrap_or_default().iter().filter_map(|p| p.get("name").as_str());
-    names.map(str::to_string).collect()
 }
 
 /// Loads a preset and applies it, as the Equalizer page does.
@@ -484,9 +507,6 @@ mod tests {
         fn call(&self, name: &str, args: Value) -> Result<Value, String> {
             self.0.lock().unwrap().push(format!("{name} {}", args.dumps()));
             Ok(match (name, args.get("name").as_str()) {
-                ("equalizer.sonar.presets", _) => {
-                    Value::loads(r#"[{"name": "Mine", "origin": "custom"}, {}, {"name": "Doom"}]"#).unwrap()
-                }
                 ("equalizer.sonar.load", Some("Doom")) => {
                     Value::loads(r#"{"ok": true, "bands": [1], "macros": {"voix": 2}}"#).unwrap()
                 }
@@ -501,11 +521,6 @@ mod tests {
         fn theme_colors(&self) -> HashMap<String, String> {
             HashMap::new()
         }
-    }
-
-    #[test]
-    fn lists_the_game_presets() {
-        assert_eq!(game_presets(&Pages::default()), ["Mine", "Doom"]);
     }
 
     #[test]

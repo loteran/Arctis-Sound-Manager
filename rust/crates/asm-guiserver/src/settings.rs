@@ -102,8 +102,9 @@ fn update_check(ctx: &Arc<Ctx>, a: &Value) -> Answer {
 }
 
 /// How to update: `{multi: true, methods, clean_cmd}` when ASM is installed
-/// more than once, else `{method, cmd, terminal}`; no `cmd` is for installing
-/// the wheel from here.
+/// more than once, else `{method, cmd, terminal, ppa_stuck}`; no `cmd` is for
+/// installing the wheel from here. `ppa_stuck` is null, or `{series,
+/// releases_url}` when `cmd` goes around a PPA without updates.
 fn update_plan(ctx: &Arc<Ctx>, _: &Value) -> Answer {
     let checker = Checker::new();
     let methods = checker.detect_all_install_methods();
@@ -119,10 +120,15 @@ fn update_plan(ctx: &Arc<Ctx>, _: &Value) -> Answer {
         return Ok(dict! {"multi" => true, "methods" => labels, "clean_cmd" => CLEAN_REINSTALL}.into());
     }
     let method = methods.first().copied().unwrap_or(Method::Pip);
-    let cmd = checker.package_manager_command(method);
+    let stuck = if method == Method::Apt { checker.ppa_stuck_now() } else { None };
+    let cmd = match &stuck {
+        Some(s) => Some(s.deb_command.clone()),
+        None => checker.package_manager_command(method),
+    };
     let terminal = cmd.as_ref().is_some_and(|c| build_terminal_cmd(&ctx.which, c).is_some());
     Ok(dict! {
         "multi" => false, "method" => method.as_str(), "cmd" => cmd.unwrap_or_default(), "terminal" => terminal,
+        "ppa_stuck" => stuck.map(|s| dict! {"series" => s.series, "releases_url" => s.releases_url}),
     }
     .into())
 }

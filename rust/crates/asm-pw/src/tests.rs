@@ -82,6 +82,47 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
+fn sink(name: &str, nick: &str, priority: i64, vendor: &str) -> Sink {
+    let props = dict! {
+        "node.name" => name, "node.nick" => nick, "device.priority" => priority.to_string(),
+        "device.vendor.id" => vendor,
+    };
+    Sink { name: name.into(), props, ..Default::default() }
+}
+
+const HDMI: &str = "alsa_output.pci-0000_01_00.1.hdmi-stereo";
+const SPDIF: &str = "alsa_output.pci-0000_0c_00.4.iec958-stereo";
+const HEADSET: &str = "alsa_output.usb-SteelSeries_Arctis_Nova.analog-stereo";
+
+/// The TV was off when it was picked: its nick was "HDMI 0" then.
+#[test]
+fn the_sound_goes_somewhere_without_the_headset() {
+    let tv = || sink(HDMI, "Q95A", 700, "0x10de");
+    let all = [
+        tv(),
+        sink(SPDIF, "ALC1220 Digital", 900, "0x1022"),
+        sink(HEADSET, "Arctis Nova", 1000, "0x1038"),
+        sink("Arctis_Media", "", 2000, ""),
+    ];
+    let to = |device: &str, node: &str, of: &str, external: &str, sinks: &[Sink]| {
+        let [device, remembered_node, remembered_for, external_device] = [device, node, of, external].map(String::from);
+        let s = RedirectSettings { device, remembered_node, remembered_for, external_device };
+        resolve_redirect_target(&s, sinks).map(|t| (t.sink, t.source))
+    };
+    let is = |sink: &str, source| Some((sink.to_string(), source));
+    assert_eq!(to("Q95A", "", "", "", &all), is(HDMI, TargetSource::Device));
+    assert_eq!(to("HDMI 0", HDMI, "HDMI 0", "", &all), is(HDMI, TargetSource::Remembered));
+    // Another profile of the same card and connector.
+    let surround = HDMI.replace("stereo", "surround71");
+    assert_eq!(to("HDMI 0", &surround, "HDMI 0", "", &all), is(HDMI, TargetSource::Remembered));
+    // Noted for a device picked earlier.
+    assert_eq!(to("HDMI 0", HDMI, "HDMI 1", "", &all), is(SPDIF, TargetSource::Auto));
+    assert_eq!(to("HDMI 0", "", "", "Q95A", &all), is(HDMI, TargetSource::Output));
+    assert_eq!(to("HDMI 0", "", "", HEADSET, &all), is(SPDIF, TargetSource::Auto));
+    assert_eq!(to("", "", "", "", &all), is(SPDIF, TargetSource::Auto));
+    assert_eq!(to("HDMI 0", "", "", "", &all[2..]), None);
+}
+
 /// gen_parity.py's World.
 struct World {
     env: Value,
@@ -757,4 +798,55 @@ fn a_panicking_rebuild_still_closes_the_window() {
     assert!(t.reconfig_in_progress(&marker));
     clock.sleep(3.5);
     assert!(!t.reconfig_in_progress(&marker));
+}
+
+/// While the daemon stops, a sink that is away is looked for once.
+#[test]
+fn a_stopping_daemon_does_not_wait_for_a_sink() {
+    let looks = |stopping: bool| {
+        let world = Arc::new(World::new(&Value::Null, "[]".into(), dict! {"sinks" => Vec::<Value>::new()}.into()));
+        let t = Tools::with(world.clone(), Arc::new(FakeClock(Mutex::new((0.0, 0.0)))), "/nonexistent");
+        if stopping {
+            t.shut_down();
+        }
+        t.redirect_audio("HDMI 0");
+        let log = &world.m.lock().unwrap().log;
+        log.iter().filter(|e| e.get("argv").dumps().contains("sinks")).count()
+    };
+    assert_eq!((looks(false), looks(true)), (5, 1));
+}
+
+#[test]
+fn an_application_that_plays() {
+    let plays = |name: &str, state: &str, class: &str, app: &str| {
+        let props = dict! {"node.name" => name, "media.class" => class, "application.name" => app};
+        let info = dict! {"state" => state, "props" => props};
+        let node = dict! {"id" => 5, "type" => "PipeWire:Interface:Node", "info" => info};
+        application_plays(&vec![Arc::new(node.into())])
+    };
+    const OUT: &str = "Stream/Output/Audio";
+    assert!(plays("Firefox", "running", OUT, "Firefox"));
+    assert!(!plays("Firefox", "idle", OUT, "Firefox"));
+    assert!(!plays("Firefox", "running", "Stream/Input/Audio", "Firefox"));
+    assert!(!plays("Arctis_Game_sink_out", "running", OUT, "pw-loopback"));
+    assert!(!plays("loopback", "running", OUT, ""));
+}
+
+/// As tests/test_chatmix_summary.py has it.
+#[test]
+fn the_mix_is_summarized() {
+    let levels: IndexMap<_, _> = [("game", Some(100)), ("chat", Some(40)), ("media", Some(60)), ("aux", None)].into();
+    let of = |levels: &IndexMap<_, _>, channels: &[&str]| {
+        let channels: Vec<_> = channels.iter().map(|c| c.to_string()).collect();
+        Value::from(summarize_mix(levels, &channels)).dumps()
+    };
+    let both = r#"{"channels": 80, "chat": 40, "included": ["game", "media"]}"#;
+    assert_eq!(of(&levels, &["game", "aux", "media"]), both);
+    assert_eq!(of(&levels, &["aux"]), "{}");
+    assert_eq!(of(&[("game", Some(100)), ("chat", None)].into(), &["game"]), "{}");
+    // Half to even, like the tray.
+    for (media, mean) in [(61, 80), (63, 82)] {
+        let levels = [("game", Some(100)), ("chat", Some(0)), ("media", Some(media))].into();
+        assert!(of(&levels, &["game", "media"]).starts_with(&format!(r#"{{"channels": {mean},"#)));
+    }
 }

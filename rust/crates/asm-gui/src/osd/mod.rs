@@ -8,7 +8,7 @@ mod paint;
 mod style;
 mod watcher;
 
-pub use style::{Style, rgb};
+pub use style::{Mix, Style, rgb};
 pub use watcher::{Watcher, dac_wheel_level};
 
 use gtk::prelude::*;

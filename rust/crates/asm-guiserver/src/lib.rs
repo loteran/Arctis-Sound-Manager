@@ -33,6 +33,7 @@ use std::net::TcpListener;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::thread::JoinHandle;
 
 pub use asm_clips::GameName;
 
@@ -107,6 +108,8 @@ struct Ctx {
     spawn: Spawn,
     game_name: GameName,
     daemon: Box<dyn Daemon>,
+    /// What the daemon is being told meanwhile.
+    background: Mutex<Vec<JoinHandle<()>>>,
     fetch: asm_updatecheck::Fetch,
     hub: Arc<Hub>,
     start_page: Mutex<Option<String>>,
@@ -135,6 +138,7 @@ impl Ctx {
             spawn: Box::new(jobs::spawn_detached),
             game_name,
             daemon: Box::new(SessionBus::default()),
+            background: Mutex::default(),
             fetch: Arc::new(asm_updatecheck::http_get),
             hub: Arc::default(),
             start_page: Mutex::default(),
@@ -242,6 +246,21 @@ impl Server {
     /// Runs one of the pages' API calls, to its end.
     pub fn call(&self, name: &str, args: Value) -> Result<Value, String> {
         self.ctx.call(name, Some(&args))
+    }
+
+    /// Applies a profile with its equalizers, for a program without the
+    /// pages. `auto`: as a change of the output does it, which leaves the
+    /// channels' devices, the station's display and the visible cards alone.
+    pub fn apply_profile(&self, name: &str, auto: bool) -> Result<(), String> {
+        let applied = self.ctx.apply_profile_fully(name, auto);
+        self.finish();
+        applied
+    }
+
+    /// Waits for what calls left running in the background; for a program
+    /// that ends after them.
+    pub fn finish(&self) {
+        self.ctx.finish();
     }
 
     /// Sends an event to the open pages.

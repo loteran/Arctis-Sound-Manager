@@ -59,6 +59,36 @@ pub fn find(vid: i64, pid: i64, interface: i64) -> Option<Node> {
     nodes.find(|n| (n.vendor_id, n.product_id, n.interface) == (vid, pid, interface))
 }
 
+/// The interface on which the kernel driver hid-steelseries-arctis (Linux
+/// 7.3+) asks the headset at `usb_path` for its status, every 3 s. Its
+/// replies reach hidraw too. None when it does not: other headsets are asked
+/// once, or the driver is not bound.
+pub fn kernel_poll_interface(product_id: i64, usb_path: &str) -> Option<i64> {
+    kernel_poll_interface_in(Path::new("/sys/bus/hid/drivers/hid-steelseries-arctis"), product_id, usb_path)
+}
+
+fn kernel_poll_interface_in(driver: &Path, product_id: i64, usb_path: &str) -> Option<i64> {
+    let interface = match product_id {
+        0x12b6 => 3, // Arctis 1 Xbox
+        0x12ad => 5, // Arctis 7 2018/2019
+        0x12c2 => 0, // Arctis 9
+        _ => return None,
+    };
+    let bound = |e: fs::DirEntry| {
+        let name = e.file_name().to_string_lossy().to_ascii_uppercase();
+        if !name.starts_with(&format!("0003:1038:{product_id:04X}.")) {
+            return false;
+        }
+        // …/1-2:1.5/0003:1038:12AD.0007
+        let Ok(device) = fs::canonicalize(e.path()) else { return false };
+        let usb = device.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy();
+        usb.split_once(':').is_some_and(|(unit, function)| {
+            unit == usb_path && function.rsplit('.').next() == Some(&interface.to_string())
+        })
+    };
+    fs::read_dir(driver).ok()?.flatten().any(bound).then_some(interface)
+}
+
 /// Another process with the USB device open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Holder {
@@ -139,6 +169,28 @@ mod tests {
         assert_eq!(brief, [("/dev/hidraw1", 10), ("/dev/hidraw3", 4)]);
         assert_eq!(nodes[0].identity(), "1038:22a1@1-4.2");
         assert!(scan_in(&t.path().join("none")).is_err());
+    }
+
+    #[test]
+    fn the_kernel_driver_polls_one_interface() {
+        let t = tempfile::tempdir().unwrap();
+        let driver = t.path().join("driver");
+        fs::create_dir(&driver).unwrap();
+        let bind = |device: &str| {
+            let dev = t.path().join(device);
+            fs::create_dir_all(&dev).unwrap();
+            symlink(&dev, driver.join(dev.file_name().unwrap())).unwrap();
+        };
+        let asks = |pid, unit| kernel_poll_interface_in(&driver, pid, unit);
+        assert_eq!(asks(0x12ad, "1-2"), None);
+        bind("1-2:1.3/0003:1038:12AD.0006");
+        bind("1-3:1.0/0003:1038:2202.0008");
+        assert_eq!(asks(0x12ad, "1-2"), None, "bound to another interface");
+        bind("1-2:1.5/0003:1038:12AD.0007");
+        assert_eq!(asks(0x12ad, "1-2"), Some(5));
+        assert_eq!(asks(0x12ad, "1-4"), None, "another unit");
+        assert_eq!((asks(0x12b6, "1-2"), asks(0x2202, "1-3")), (None, None));
+        assert_eq!(kernel_poll_interface_in(&t.path().join("none"), 0x12ad, "1-2"), None);
     }
 
     #[test]

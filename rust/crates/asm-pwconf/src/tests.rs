@@ -283,11 +283,90 @@ fn parse_op(e: &Env, home: &Path, op: &Value, channel: &str) -> Value {
     .into()
 }
 
+/// A recorded file as it is written now.
+fn updated(e: &Env, text: &str) -> String {
+    const PASSIVE: &str = "        node.linger         = true\n";
+    const MODULE: &str = "  { name = libpipewire-module-filter-chain\n";
+    if text.contains("passthrough (all gains = 0)") && !text.contains("sonar-output-eq") {
+        // The pass-through does not pause either.
+        return text.replace(PASSIVE, &format!("{PASSIVE}        node.pause-on-idle  = false\n"));
+    }
+    let off = ["game", "media", "aux"].into_iter().find(|ch| {
+        text.contains(&format!("\"{}\"", hesuvi_input_node(ch))) && !e.spatial_enabled(ch)
+    });
+    if off.is_none() || !text.starts_with("# Auto-generated") || !text.contains("label = convolver") {
+        return text.into();
+    }
+    // Spatial Audio is off: marked so, and without the convolver's module.
+    let (head, modules) = text.split_once("\ncontext.modules = [\n").unwrap();
+    let rest = modules[MODULE.len()..].split_once(MODULE).unwrap().1;
+    format!("{head}  |  Spatial off\ncontext.modules = [\n{MODULE}{rest}")
+}
+
+/// Why a recorded case has another outcome now.
+fn outdated_case(e: &Env, case: &Value) -> Option<&'static str> {
+    let op = case.get("op");
+    let kind = op.get("op").as_str().unwrap();
+    if kind == "eq" {
+        let flat = bands(op.get("bands")).iter().all(|b| !b.enabled || b.kind == "byPass")
+            && list(op.get("macros")).iter().chain([op.get("boost")]).all(|v| pyfmt::float_of(v).unwrap().abs() < 0.01);
+        return (flat && op.get("smart").get("enabled").truthy()).then_some("Smart Volume alone needs its chain");
+    }
+    let read = |p: PathBuf| files::read_text(&p).ok();
+    let has_convolver = |ch: &&str| read(e.hesuvi_conf_path(ch)).is_some_and(|t| e.off_drift(&t, ch));
+    if kind == "regen_hesuvi" && e.device_attached() && e.spatial_channels().iter().any(has_convolver) {
+        return Some("a convolver nobody uses is removed");
+    }
+    if !matches!(kind, "check_fix" | "ensure_eq") || e.safe_mode_active() {
+        return None;
+    }
+    if kind == "check_fix" && e.sonar_mode() {
+        if !e.aux_enabled && (e.eq_conf_path("aux").exists() || e.hesuvi_conf_path("aux").exists()) {
+            return Some("the files of a disabled Aux are removed");
+        }
+        if e.device_attached() && e.spatial_channels().iter().any(has_convolver) {
+            return Some("a convolver nobody uses is removed");
+        }
+    }
+    let sonar = kind == "ensure_eq" || e.sonar_mode();
+    let playback = ["game", "media", "chat"];
+    let checked = |ch: &&str| sonar && (*ch != "aux" || e.aux_enabled) || playback.contains(ch);
+    for ch in ["game", "media", "chat", "aux", "output"].into_iter().filter(checked) {
+        let rewritten = case.get("after").as_dict().unwrap().keys().any(|k| k.ends_with(&format!("sonar-{ch}-eq.conf")));
+        let text = read(e.eq_conf_path(ch));
+        let state = e.load_eq_state(ch);
+        let collapsed = |t: &Option<String>| {
+            kind == "check_fix" && playback.contains(&ch) && t.as_deref().is_some_and(|t| !parse::is_flat_bypass(t))
+        };
+        if e.eq_state_is_neutral(ch) && (rewritten || collapsed(&text)) {
+            return Some("a curve that changes nothing becomes a pass-through");
+        }
+        if state.is_none() && text.as_deref().is_some_and(|t| parse::is_outdated(t) || rewritten && parse::recover_eq(t).is_some()) {
+            return Some("the curve of an outdated file is recovered");
+        }
+        if rewritten && state.is_some_and(|s| smart_only(&s)) {
+            return Some("Smart Volume alone needs its chain");
+        }
+    }
+    let absent = !e.external_output.is_empty() && e.resolve_external_output(None).0.is_none();
+    if absent && parse::written_target(&e.eq_conf_path("output")).is_some() {
+        return Some("the file of an absent output is kept");
+    }
+    None
+}
+
+fn smart_only(s: &EqState) -> bool {
+    s.smart_volume.get("enabled").truthy()
+        && s.bands.iter().all(|b| !b.enabled || b.kind == "byPass")
+        && [s.basses_db, s.voix_db, s.aigus_db, s.boost_db].iter().all(|v| v.abs() < 0.01)
+}
+
 #[test]
 fn replays_the_recorded_cases() {
     let data = parity();
     let mut failures = Vec::new();
     let mut compared = 0;
+    let mut skipped = BTreeMap::new();
     for (i, case) in list(data.get("cases")).iter().enumerate() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path();
@@ -298,19 +377,33 @@ fn replays_the_recorded_cases() {
         let op = case.get("op");
         let kind = op.get("op").as_str().unwrap();
         let env = build_env(home, case.get("env"));
+        if let Some(why) = outdated_case(&env, case) {
+            *skipped.entry(why).or_insert(0) += 1;
+            continue;
+        }
         if let Some(ret) = run_op(&env, home, op) {
             compared += 1;
             let got = ret.dumps_indent2().replace(home.to_str().unwrap(), "@HOME@");
-            let want = case.get("ret").as_str().unwrap();
+            let want = match Value::loads(case.get("ret").as_str().unwrap()) {
+                Ok(Value::Str(text)) => Value::from(updated(&env, &text)).dumps_indent2(),
+                _ => string(case.get("ret")),
+            };
             if got != want {
-                failures.push(format!("case {i} ({kind}): result\n{}", diff(&got, want)));
+                failures.push(format!("case {i} ({kind}): result\n{}", diff(&got, &want)));
             }
         }
         let mut want: BTreeMap<String, String> = before.iter().map(|(k, v)| (k.clone(), string(v))).collect();
         for name in list(case.get("removed")) {
             want.remove(name.as_str().unwrap());
         }
-        want.extend(case.get("after").as_dict().unwrap().iter().map(|(k, v)| (k.clone(), string(v))));
+        // Copied, or no more than the pause line added.
+        let bare = |t: &str| t.lines().filter(|l| !l.contains("node.pause-on-idle")).map(String::from).collect::<Vec<_>>();
+        let as_is = |name: &str, text: &str| {
+            name.ends_with(".bak") || before.get(name).is_some_and(|old| bare(&string(old)) == bare(text))
+        };
+        want.extend(case.get("after").as_dict().unwrap().iter().map(|(k, v)| {
+            (k.clone(), if as_is(k, &string(v)) { string(v) } else { updated(&env, &string(v)) })
+        }));
         let got = snapshot(home);
         for name in want.keys().chain(got.keys().filter(|k| !want.contains_key(*k))) {
             match (got.get(name), want.get(name)) {
@@ -325,7 +418,8 @@ fn replays_the_recorded_cases() {
     }
     let shown = failures.len().min(20);
     assert!(failures.is_empty(), "{} failures\n{}", failures.len(), failures[..shown].join("\n"));
-    assert!(compared > 850, "only {compared} results compared");
+    println!("{compared} compared; skipped: {skipped:?}");
+    assert!(compared > 790, "only {compared} results compared; skipped: {skipped:?}");
 }
 
 #[test]
@@ -426,4 +520,109 @@ fn hrir_is_replaced_whole() {
     assert_eq!(std::fs::read_to_string(env.hrir_dest()).unwrap(), "a WAV");
     let left: Vec<_> = std::fs::read_dir(env.hrir_dest().parent().unwrap()).unwrap().collect();
     assert_eq!(left.len(), 1, "{left:?}");
+}
+
+fn eq_band(freq: f64, gain: f64) -> EqBand {
+    EqBand { freq, gain, q: 1.0, kind: "peakingEQ".into(), enabled: true }
+}
+
+fn conf(env: &Env, channel: &str) -> String {
+    std::fs::read_to_string(env.eq_conf_path(channel)).unwrap()
+}
+
+/// The TV is off: its 7.1 file was rewritten at every start for not being
+/// stereo, and filter-chain restarted.
+#[test]
+fn an_absent_output_keeps_its_file() {
+    struct Tv;
+    impl Host for Tv {
+        fn external_sink(&self, _: &str) -> Option<(String, u32)> {
+            Some(("tv".into(), 8))
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let away = Env { external_output: "TV".into(), ..sonar_home(dir.path()) };
+    let there = Env { host: Arc::new(Tv), ..away.clone() };
+    assert!(there.ensure_sonar_eq_configs());
+    let text = conf(&there, "output");
+    assert!(text.contains("\"tv\"") && text.contains("audio.channels = 8"));
+    assert!(!away.ensure_sonar_eq_configs());
+    assert_eq!(conf(&away, "output"), text);
+    // Nothing chosen any more: the TV is not kept.
+    let none = Env { external_output: String::new(), ..away };
+    assert!(none.ensure_sonar_eq_configs());
+    assert!(!conf(&none, "output").contains("\"tv\""));
+}
+
+/// Files of 1.2.23 and before have no ports. Without saved settings their
+/// curve is in nothing but the file.
+#[test]
+fn the_curve_of_an_old_file_is_recovered() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = sonar_home(dir.path());
+    let p = EqParams {
+        bands: vec![eq_band(100.0, 3.5), EqBand { kind: "lowPass".into(), ..eq_band(9000.0, 0.0) }],
+        voix_db: -2.0,
+        ..Default::default()
+    };
+    for (channel, repair) in [("game", true), ("output", false)] {
+        let text = env.generate_sonar_eq_conf(channel, &p).unwrap();
+        std::fs::remove_file(env.cfg(&format!("sonar_eq_state_{channel}.json"))).unwrap();
+        let old = text.replace("ASM-CONF-VERSION: ", "ASM-CONF-VERSION: 0");
+        let old = old.replacen("ASM-CONF-VERSION: 0", "ASM-CONF-VERSION: 1", 1);
+        std::fs::write(env.eq_conf_path(channel), old).unwrap();
+        let fixed = if repair { env.check_and_fix_stale_configs().0 } else { env.ensure_sonar_eq_configs() };
+        assert!(fixed, "{channel}");
+        assert_eq!(conf(&env, channel), text, "{channel}");
+        let saved = env.load_eq_state(channel).unwrap();
+        assert_eq!(saved.voix_db, -2.0);
+        assert!(saved.bands.contains(&eq_band(100.0, 3.5)));
+        assert_eq!(env.check_and_fix_stale_configs(), (false, false));
+    }
+    assert!(parse::recover_eq("filter.graph = { }").is_none() && parse::recover_eq("").is_none());
+}
+
+#[test]
+fn a_flat_curve_needs_no_filters() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = sonar_home(dir.path());
+    let curve = |gain| EqParams { bands: vec![eq_band(100.0, gain)], ..Default::default() };
+    let flat = |text: &str| parse::is_flat_bypass(text);
+    // Dragged through 0 dB the filters stay, and stay away.
+    assert!(flat(&env.generate_sonar_eq_conf("game", &curve(0.0)).unwrap()));
+    assert!(!flat(&env.generate_sonar_eq_conf("game", &curve(3.0)).unwrap()));
+    assert!(!flat(&env.generate_sonar_eq_conf("game", &curve(0.0)).unwrap()));
+    assert_eq!(env.check_and_fix_stale_configs(), (true, false));
+    assert!(flat(&conf(&env, "game")));
+    assert!(conf(&env, "game").contains("node.pause-on-idle  = false"));
+    assert_eq!(env.check_and_fix_stale_configs(), (false, false));
+    // These filter at any gain.
+    let mut p = curve(0.0);
+    p.bands[0].kind = "highPass".into();
+    assert!(!flat(&env.generate_sonar_eq_conf("game", &p).unwrap()));
+    let p = EqParams { smart_volume: dict! {"enabled" => true}.into(), ..Default::default() };
+    assert!(!flat(&env.generate_sonar_eq_conf("game", &p).unwrap()));
+    assert_eq!(env.check_and_fix_stale_configs(), (false, false));
+}
+
+#[test]
+fn chains_without_a_use_are_not_loaded() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = sonar_home(dir.path());
+    let aux = Env { aux_enabled: true, ..env.clone() };
+    assert_eq!(aux.check_and_fix_stale_configs(), (true, false));
+    assert!(aux.eq_conf_path("aux").exists() && aux.hesuvi_conf_path("aux").exists());
+    assert_eq!(env.check_and_fix_stale_configs(), (true, false));
+    assert!(!env.eq_conf_path("aux").exists() && !env.hesuvi_conf_path("aux").exists());
+    assert_eq!(env.check_and_fix_stale_configs(), (false, false));
+
+    let settings = ".config/arctis_manager/sonar_spatial_audio_media.json";
+    let surround = || std::fs::read_to_string(env.hesuvi_conf_path("media")).unwrap();
+    for (enabled, convolvers) in [("false", 0), ("true", 16)] {
+        put(dir.path(), settings, &format!(r#"{{"enabled": {enabled}}}"#));
+        assert_eq!(env.check_and_fix_stale_configs(), (true, false));
+        assert_eq!(surround().matches("label = convolver").count(), convolvers);
+        assert!(surround().contains(&downmix_input_node("media")) && surround().contains(&levels_input_node("media")));
+        assert_eq!(env.check_and_fix_stale_configs(), (false, false));
+    }
 }

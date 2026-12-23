@@ -30,10 +30,7 @@ export function profileBar(asm, cb) {
         chip.addEventListener('click', () => { setActive(name); cb.apply(name); });
         chip.addEventListener('contextmenu', ev => {
           ev.preventDefault();
-          popupMenu(asm, ev.clientX, ev.clientY, [{ label: t('ui', 'delete'), onclick: async () => {
-            await api('home.profile_delete', { name });
-            refresh();
-          } }]);
+          chipMenu(name, ev.clientX, ev.clientY);
         });
         el.append(chip);
         chips[name] = chip;
@@ -62,6 +59,40 @@ export function profileBar(asm, cb) {
     streamer.classList.add('pb-toggle');
     streamer.title = tip;
     el.append(streamer);
+  }
+
+  async function chipMenu(name, x, y) {
+    popupMenu(asm, x, y, [...await outputItems(name), { label: t('ui', 'delete'), onclick: async () => {
+      await api('home.profile_delete', { name });
+      refresh();
+    } }]);
+  }
+
+  // A profile per output device: ties this one to the output playing now, or
+  // makes it the one for outputs without any; then the feature's switches.
+  async function outputItems(name) {
+    let cfg;
+    try { cfg = await api('home.profile_outputs'); } catch { return []; }   // not in every backend
+    const item = (label, checked, change, disabled = false) => ({ label, checked, disabled,
+      onclick: () => api('home.profile_outputs_set', change).catch(e => asm.toast(e.message)) });
+    const items = [];
+    if (cfg.output) {
+      const mine = cfg.outputs[cfg.output.key]?.profile === name;
+      items.push(item(t('ui', 'output_profile_use_for').replace('{output}', () => cfg.output.label), mine,
+        { output: cfg.output, profile: mine ? null : name }));
+    }
+    const fallback = cfg.fallback === name;
+    items.push(item(t('ui', 'output_profile_fallback'), fallback, { fallback: fallback ? null : name }));
+    const used = Object.values(cfg.outputs).filter(o => o.profile === name).map(o => o.label);
+    if (used.length) {
+      items.push({ label: t('ui', 'output_profile_used_for').replace('{outputs}', () => used.join(', ')),
+        checked: false, disabled: true });
+    }
+    items.push({ separator: true },
+      item(t('ui', 'output_profile_enabled'), cfg.enabled, { enabled: !cfg.enabled }),
+      item(t('ui', 'output_profile_volumes'), cfg.include_volumes, { include_volumes: !cfg.include_volumes }, !cfg.enabled),
+      { separator: true });
+    return items;
   }
 
   async function channelsMenu(x, y) {
@@ -134,7 +165,7 @@ export function profileBar(asm, cb) {
   }
 
   return {
-    el, refresh,
+    el, refresh, setActive,
     // set_streamer: reflect a change made elsewhere without echoing it.
     setStreamer(on) {
       if (streamer && streamer.input.checked !== !!on) streamer.input.checked = !!on;

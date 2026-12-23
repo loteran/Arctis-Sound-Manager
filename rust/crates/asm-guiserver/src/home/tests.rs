@@ -105,6 +105,36 @@ fn volumes_and_moves() {
 }
 
 #[test]
+fn mutes() {
+    let t = testing::ctx();
+    sound(&t);
+    let mute = |card: &str, muted: bool| t.call("home.set_mute", dict! {"card" => card, "muted" => muted});
+    // Before the first poll it is not known which sink that is.
+    assert_eq!(mute("chat", true), Ok(Value::Null));
+    assert_eq!(changes(&t), Vec::<String>::new());
+    let all = |on: &[&str]| -> Value {
+        let cards = ["game", "chat", "media", "ext"];
+        Value::Dict(cards.iter().map(|c| (c.to_string(), on.contains(c).into())).collect())
+    };
+    // There is no Aux, and no headset for Master.
+    assert_eq!(poll(&t).get("muted"), &all(&[]));
+    // The Game sink that plays is the muted one of the two.
+    let muted = SINKS.replace(r#""index":11,"#, r#""index":11,"mute":true,"#);
+    let muted = muted.replace(r#""index":4,"#, r#""index":4,"mute":true,"#);
+    t.runner.on("pactl --format=json list sinks", 0, &muted);
+    assert_eq!(poll(&t).get("muted"), &all(&["game", "ext"]));
+
+    changes(&t);
+    mute("game", false).unwrap();
+    mute("ext", true).unwrap();
+    assert!(mute("mic", true).is_err());
+    assert_eq!(
+        changes(&t),
+        ["pactl set-sink-mute 1 0", "pactl set-sink-mute 11 0", "pactl set-sink-mute 4 1"]
+    );
+}
+
+#[test]
 fn settings_and_mix() {
     let t = testing::ctx();
     let toggle = |ch: &str, on: bool| {

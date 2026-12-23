@@ -41,6 +41,19 @@ const GAIN_STAGE: &str = "gainStage";
 
 const RACK: [&str; 3] = ["peakingEQ", "lowShelving", "highShelving"];
 
+fn silent(gain: f64) -> bool {
+    gain.abs() < 0.01
+}
+
+/// Whether the band leaves the sound as it is.
+fn is_neutral(band: &EqBand) -> bool {
+    RACK.contains(&band.kind.as_str()) && silent(band.gain)
+}
+
+fn smart_volume_on(settings: &Value) -> bool {
+    settings.get("enabled").truthy()
+}
+
 /// The slots of the EQ. Unused ones are there at 0 dB, so that changing a
 /// band changes values only and needs no restart of the chain.
 fn band_rack(active: &[EqBand]) -> Vec<EqBand> {
@@ -79,6 +92,20 @@ fn label(kind: &str) -> &'static str {
     }
 }
 
+/// The filter type written with a label, as far as it can be told.
+pub(crate) fn kind_of(label: &str) -> &'static str {
+    match label {
+        "bq_lowpass" => "lowPass",
+        "bq_highpass" => "highPass",
+        "bq_lowshelf" => "lowShelving",
+        "bq_highshelf" => "highShelving",
+        "bq_notch" => "notchFilter",
+        "bq_allpass" => "allPass",
+        "bq_bandpass" => "bandPassPeak0dB",
+        _ => "peakingEQ",
+    }
+}
+
 /// The bands and macros of a chain, in the order they are connected.
 pub struct Filters {
     pub slots: usize,
@@ -89,7 +116,6 @@ impl Filters {
     /// None when nothing of it would be heard.
     pub fn new(bands: &[EqBand], macros: [f64; 3], boost: f64, needed: bool) -> Option<Self> {
         let active = active(bands);
-        let silent = |g: f64| g.abs() < 0.01;
         if active.is_empty() && silent(boost) && macros.iter().all(|m| silent(*m)) && !needed {
             return None;
         }
@@ -162,7 +188,7 @@ fn headroom_db(active: &[EqBand], macros: [f64; 3]) -> f64 {
 
 /// The Smart Volume compressor's controls, None when it is off.
 fn smart_volume_controls(settings: &Value) -> Option<String> {
-    if !settings.get("enabled").truthy() {
+    if !smart_volume_on(settings) {
         return None;
     }
     // Threshold, ratio, make-up, attack, release, knee.
@@ -206,6 +232,11 @@ pub(crate) struct Output<'a> {
     pub layout: Layout,
     /// ASM links it, not the session manager.
     pub owns_link: bool,
+}
+
+/// Output may pause; the others would lose their sound (#223).
+fn idle_line(channel: &str) -> &'static str {
+    if channel == "output" { "" } else { "        node.pause-on-idle  = false\n" }
 }
 
 impl Env {
@@ -326,13 +357,30 @@ impl Env {
             version_line(),
             self.eq_description(out.channel),
             graph.section(),
-            self.eq_props(out, "")
+            self.eq_props(out, idle_line(out.channel))
         )
     }
 
+    /// Whether the saved EQ of `channel` leaves the sound as it is.
+    pub(crate) fn eq_state_is_neutral(&self, channel: &str) -> bool {
+        self.load_eq_state(channel).is_some_and(|s| {
+            !smart_volume_on(&s.smart_volume)
+                && [s.basses_db, s.voix_db, s.aigus_db, s.boost_db].into_iter().all(silent)
+                && active(&s.bands).iter().all(is_neutral)
+        })
+    }
+
     /// Builds and writes the EQ of "game", "chat", "media", "aux" or
-    /// "output"; returns the text.
+    /// "output"; returns the text. Bands at 0 dB keep the filters the file
+    /// has: dragging one through 0 must not restart the chain.
     pub fn generate_sonar_eq_conf(&self, channel: &str, p: &EqParams) -> io::Result<String> {
+        let path = p.output_path.clone().unwrap_or_else(|| self.eq_conf_path(channel));
+        let flat = files::read_text(&path).is_ok_and(|t| parse::is_flat_bypass(&t));
+        self.write_eq_conf(channel, p, flat)
+    }
+
+    /// `collapse`: bands at 0 dB need no filters.
+    pub(crate) fn write_eq_conf(&self, channel: &str, p: &EqParams, collapse: bool) -> io::Result<String> {
         if !matches!(channel, "game" | "chat" | "media" | "aux" | "output") {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -373,7 +421,14 @@ impl Env {
         let macros = [p.basses_db, p.voix_db, p.aigus_db];
         let owns_link = self.owns_link(channel) || channel == "output";
         let out = Output { channel, target: &target, layout, owns_link };
-        let text = match Filters::new(&p.bands, macros, boost, false) {
+        let smart = smart_volume_on(&p.smart_volume);
+        let shaping = active(&p.bands).iter().any(|b| !(collapse && is_neutral(b)));
+        let filters = if shaping || smart || !macros.into_iter().chain([boost]).all(silent) {
+            Filters::new(&p.bands, macros, boost, smart)
+        } else {
+            None
+        };
+        let text = match filters {
             None => self.bypass_conf(&out),
             Some(f) => {
                 let gain = boost - headroom_db(&active(&p.bands), macros);
@@ -422,7 +477,6 @@ impl Env {
         } else {
             String::new()
         };
-        let idle = if channel == "output" { "" } else { "        node.pause-on-idle  = false\n" };
         format!(
             "{HEADER}{}\
              # Channel: {channel}  |  Band slots: {}  |  Macros: 3\n\
@@ -431,7 +485,7 @@ impl Env {
             filters.slots,
             self.eq_description(channel),
             graph.section(),
-            self.eq_props(out, idle)
+            self.eq_props(out, idle_line(channel))
         )
     }
 }

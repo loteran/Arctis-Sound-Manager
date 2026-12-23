@@ -30,6 +30,14 @@ pub trait Engine: Send + Sync {
     /// Looks once for the headset's microphone, without waiting.
     fn discover_physical_in(&self, vendor: i64, product: i64) -> Option<String>;
 
+    /// Notes that the saved disconnect device is `node` now.
+    fn remember_disconnect_node(&self, device: &str, node: &str);
+    /// Starts the channels that are switched on but have no loopback; whether
+    /// there were any.
+    fn start_missing_channels(&self) -> bool;
+    /// Whether the Sonar EQ chains are in use.
+    fn eq_mode_is_sonar(&self) -> bool;
+
     fn queue_volume_restore(&self, channels: &[String]);
     fn mark_volume_restore(&self, channel: &str);
     fn process_volume_restore(&self);

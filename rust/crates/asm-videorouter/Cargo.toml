@@ -11,9 +11,12 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 asm-base.workspace = true
+asm-gamepresets.workspace = true
+asm-outputprofiles.workspace = true
 asm-pulselive.workspace = true
 asm-pw.workspace = true
 asm-session.workspace = true
+asm-yaml.workspace = true
 libc.workspace = true
 log.workspace = true
 

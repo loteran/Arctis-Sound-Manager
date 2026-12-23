@@ -349,6 +349,109 @@ fn untagged_replies_are_told_apart() {
     assert_eq!(raw("headset_battery_charge"), Some(3), "an unsolicited frame answers nothing");
 }
 
+/// A headset the kernel driver polls as well.
+fn polled(p: &Arc<Profile>, polls: fn(i64, &str) -> Option<i64>) -> Rig {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::<Fake>::default();
+    let parts = Parts { device: Some(fake.clone()), kernel_polls: polls, ..parts(p, dir.path()) };
+    Rig { engine: Engine::new(parts), fake, dir, stop: Arc::default() }
+}
+
+#[test]
+fn the_kernels_status_polls_are_shared() {
+    let p = profile(&format!("{STATUS}  listen_interface_indexes: [3]\n"));
+    let r = polled(&p, |pid, _| (pid == 0x22a1).then_some(3));
+    let sent = || {
+        r.engine.poll_status().unwrap();
+        r.fake.commands()
+    };
+    assert_eq!(sent(), [[0xb0], [0xb1]], "no reply was seen yet");
+    r.engine.handle(&[0xb0, 1, 50]);
+    assert_eq!(sent(), [[0xb1]]);
+    r.engine.request_status().unwrap();
+    assert_eq!(r.fake.commands(), [[0xb0], [0xb1]], "whoever needs an answer asks");
+    Fast.sleep(11.0);
+    assert_eq!(sent(), [[0xb0], [0xb1]], "the driver stopped asking");
+
+    let elsewhere: [fn(i64, &str) -> Option<i64>; 2] = [|_, _| None, |_, _| Some(5)];
+    for polls in elsewhere {
+        let r = polled(&p, polls);
+        r.engine.handle(&[0xb0, 1, 50]);
+        r.engine.poll_status().unwrap();
+        assert_eq!(r.fake.commands(), [[0xb0], [0xb1]], "its replies cannot be read here");
+    }
+}
+
+/// The Arctis 9 answers without an opcode: what was not asked for here
+/// answers the kernel.
+#[test]
+fn untagged_replies_to_the_kernel_count() {
+    let p = profile(
+        "  listen_interface_indexes: [3]\n  status:\n    request: 0x0020\n    response_mapping:\n      \
+         - {reply_to: 0x0020, charge: 1}\n",
+    );
+    let r = polled(&p, |_, _| Some(3));
+    r.engine.handle(&[7, 40]);
+    assert!(r.engine.raw_status("charge").is_null(), "the driver is not known to ask");
+    r.engine.poll_status().unwrap();
+    r.engine.handle(&[7, 41]);
+    r.engine.handle(&[7, 42]);
+    assert_eq!(r.engine.raw_status("charge"), Value::Int(42));
+    r.fake.commands();
+    r.engine.poll_status().unwrap();
+    assert!(r.fake.commands().is_empty());
+}
+
+#[test]
+fn a_failing_extra_request_does_not_fail_the_poll() {
+    let p = profile(&STATUS.replace("[0xb1]", "[0xb1, 0xb2]"));
+    let r = polled(&p, |_, _| None);
+    *r.fake.failing.lock().unwrap() = 1;
+    assert!(r.engine.request_status().is_err());
+    *r.fake.failing.lock().unwrap() = 1;
+    r.engine.request_extra_status().unwrap();
+    assert_eq!(r.fake.commands(), [[0xb2]]);
+    r.fake.unplugged.store(true, Ordering::SeqCst);
+    assert!(matches!(r.engine.request_extra_status(), Err(HidError::Gone)));
+}
+
+/// The Nova 5's QuickSwitch button chooses its audio source, too.
+#[test]
+fn nova_5_audio_source() {
+    let p = named("nova_5.yaml");
+    let source = |r: &Rig| r.engine.status().get("audio_source").cloned().unwrap_or_default();
+    let fake = Arc::<Fake>::default().answering(answers(0xab, &[0xab, 1, 0]));
+    let r = rig(&p, fake);
+    r.engine.init();
+    assert_eq!(r.engine.setting_value("audio_source"), 1, "never chosen here");
+    r.fake.commands();
+    r.engine.request_status().unwrap();
+    assert!(r.fake.commands().iter().any(|f| f[0] == 0xab));
+    eventually(|| source(&r).as_str() == Some("audio_source_bluetooth"));
+    r.engine.handle(&[0xaa, 0, 3]);
+    assert_eq!(source(&r).as_str(), Some("audio_source_dongle"));
+
+    r.engine.set_setting("audio_source", 1).unwrap();
+    r.engine.set_setting("wireless_mode", 0).unwrap();
+    let sent = r.fake.commands();
+    assert!(sent.iter().any(|f| f.starts_with(&[0xaa, 1])), "{sent:?}");
+    r.engine.replay();
+    let sent = r.fake.commands();
+    assert!(sent.iter().any(|f| f.starts_with(&[0x35, 0])), "{sent:?}");
+    assert!(!sent.iter().any(|f| f[0] == 0xaa), "the button's choice stays: {sent:?}");
+}
+
+/// The Nova 5's EQ gains are encoded in a way of its own.
+#[test]
+fn probe_replies_say_how_gains_are_encoded() {
+    let encoding = |file: &str| {
+        let r = rig(&named(file), Arc::default());
+        let probed = r.engine.probe_device(0.01);
+        probed["replies"].as_list().unwrap()[0].get("gain_encoding").clone()
+    };
+    assert_eq!(encoding("nova_5.yaml").as_str(), Some("offset_binary"));
+}
+
 #[test]
 fn read_loop_ends() {
     let p = profile(STATUS);
@@ -397,6 +500,14 @@ fn attaches_the_preferred_unit() {
     let to = |preferred: &str| attach_on(&bus, &ps, preferred, |p, _| parts(p, dir.path()));
     assert_eq!(to("").unwrap().usb_path, "1-1");
     assert_eq!(to("1038:22a1@9-9").unwrap().usb_path, "1-1");
+    // The only one of its model was moved to another port.
+    let mut other = node(5, 0x22a1, 3, "1-4");
+    other.0.product_id = 0x22a5;
+    let two = FakeBus(vec![node(0, 0x22a1, 3, "1-1"), other]);
+    let mut both = (*ps[0]).clone();
+    both.product_ids.push(0x22a5);
+    let e = attach_on(&two, &[Arc::new(both)], "1038:22a5@9-9", |p, _| parts(p, dir.path())).unwrap();
+    assert_eq!(e.usb_path, "1-4");
     let e = to("1038:22a1@1-2").unwrap();
     assert_eq!(e.usb_path, "1-2");
 

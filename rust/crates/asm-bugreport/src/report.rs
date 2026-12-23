@@ -79,6 +79,8 @@ const COREDUMP: &str = "<!-- Captured from the systemd coredump store. Empty on 
      distros or when no coredump was recorded. -->";
 const CONFS: &str = "<!-- A LADSPA plugin referenced here but absent on the host filesystem
      is the most likely segfault cause (issue #88). -->";
+const SAVED_ROUTING: &str = "<!-- The router re-applies these every few seconds. A stale entry here
+     sends an app back to the wrong output however it is moved (#444). -->";
 const NO_KERNEL_LOG: &str = "(none — or kernel journal unreadable: needs the systemd-journal/wheel \
                              group and a persistent journal)";
 
@@ -301,6 +303,17 @@ impl Machine {
             "PipeWire logs (`journalctl --user -u pipewire`, last 20)",
             "",
             tail(&self.unit_log("pipewire", "20"), 3000),
+        );
+        let overrides = match self.read(&format!("{}/.config/arctis_manager/routing_overrides.json", self.home)) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => "(none saved)".into(),
+            Err(e) => format!("(could not read: {e})"),
+        };
+        out.block("Saved app routing (`routing_overrides.json`)", SAVED_ROUTING, "json", tail(&overrides, 3000));
+        out.section(
+            "Media router logs (`journalctl --user -u arctis-video-router`, last 60)",
+            "",
+            tail(&self.unit_log("arctis-video-router", "60"), 5000),
         );
         out.section(
             "filter-chain logs (`journalctl --user -u filter-chain`, last 80)",

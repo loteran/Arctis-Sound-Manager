@@ -5,7 +5,9 @@ mod iso;
 mod xruns;
 
 pub use iso::{iso_utc, parse_iso};
-pub use xruns::{NOTIFY_XRUNS_ARGV, XRUN_NODE_FRAGMENTS, XRUN_SAMPLE_PERIOD, XrunWatch, notify_xruns, watch_xruns};
+pub use xruns::{
+    NOTIFY_XRUNS_ARGV, XRUN_NODE_FRAGMENTS, XRUN_SAMPLE_PERIOD, XrunSample, XrunWatch, notify_xruns, watch_xruns,
+};
 
 use asm_base::{Clock, Dict, Value, dict};
 use asm_svc::{Controller, Opts};

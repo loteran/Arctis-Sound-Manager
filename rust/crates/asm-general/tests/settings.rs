@@ -108,7 +108,7 @@ fn processes_do_not_lose_each_others_settings() {
 fn defaults_and_order() {
     let s = home().load();
     let d = s.to_dict();
-    assert_eq!(d.len(), 74);
+    assert_eq!(d.len(), 76);
     assert_eq!(d.keys().next().unwrap(), "redirect_audio_on_connect");
     assert_eq!(d.keys().last().unwrap(), "theme");
     assert_eq!(d["weather_lat"], Value::Float(0.0));
@@ -214,4 +214,15 @@ fn descriptions() {
     );
     assert!(find_config("theme").is_none());
     assert!(!c.valid(&Value::Bool(true)) && !c.valid(&Value::Float(1.0)) && c.valid(&Value::Int(3)));
+}
+
+/// The port is all that tells two units of a model apart.
+#[test]
+fn the_preferred_headset_on_another_port() {
+    let ids = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let one = ids(&["1038:2202@1-4", "1038:12e0@1-2"]);
+    assert_eq!(same_model_unit("1038:2202@3-1", &one), Some("1038:2202@1-4"));
+    assert_eq!(same_model_unit("1038:2202@3-1", &ids(&["1038:2202@1-4", "1038:2202@1-5"])), None, "which?");
+    assert_eq!(same_model_unit("1038:2202@3-1", &ids(&["1038:12e0@1-2"])), None);
+    assert_eq!(same_model_unit("", &one), None);
 }

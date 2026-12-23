@@ -47,7 +47,7 @@ checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 
 [[package]]
 name = "asm-autostart"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-svc",
@@ -57,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "asm-base"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "indexmap",
  "libc",
@@ -68,14 +68,14 @@ dependencies = [
 
 [[package]]
 name = "asm-batterysummary"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
 ]
 
 [[package]]
 name = "asm-bugreport"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-general",
@@ -92,13 +92,16 @@ dependencies = [
 
 [[package]]
 name = "asm-cli"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-autostart",
  "asm-base",
  "asm-bugreport",
+ "asm-general",
+ "asm-guiserver",
  "asm-hidraw",
  "asm-loopback",
+ "asm-pulselive",
  "asm-pw",
  "asm-svc",
  "asm-sysdeps",
@@ -112,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "asm-clips"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-general",
@@ -131,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "asm-core"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "asm-base",
@@ -158,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "asm-daemon"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-autostart",
  "asm-base",
@@ -194,7 +197,7 @@ dependencies = [
 
 [[package]]
 name = "asm-dbussvc"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-device",
@@ -209,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "asm-device"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-general",
@@ -223,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "asm-devoverride"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "log",
@@ -232,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "asm-devstate"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "log",
@@ -240,7 +243,7 @@ dependencies = [
 
 [[package]]
 name = "asm-diagdinit"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-svc",
@@ -249,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "asm-gamepresets"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-clips",
@@ -266,7 +269,7 @@ dependencies = [
 
 [[package]]
 name = "asm-general"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-yaml",
@@ -276,7 +279,7 @@ dependencies = [
 
 [[package]]
 name = "asm-gui"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-autostart",
  "asm-base",
@@ -286,12 +289,14 @@ dependencies = [
  "asm-guiserver",
  "asm-hrir",
  "asm-i18n",
+ "asm-outputprofiles",
  "asm-pulselive",
  "asm-pw",
  "asm-pwconf",
  "asm-pwlive",
  "asm-sonarrt",
  "asm-svc",
+ "asm-videorouter",
  "asm-yaml",
  "cairo-rs",
  "gtk",
@@ -311,7 +316,7 @@ dependencies = [
 
 [[package]]
 name = "asm-guiserver"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-autostart",
  "asm-base",
@@ -321,6 +326,7 @@ dependencies = [
  "asm-general",
  "asm-hrir",
  "asm-i18n",
+ "asm-outputprofiles",
  "asm-pulselive",
  "asm-pw",
  "asm-pwconf",
@@ -343,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "asm-health"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-svc",
@@ -352,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "asm-hidraw"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "libc",
@@ -361,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "asm-hrir"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "tempfile",
@@ -369,14 +375,14 @@ dependencies = [
 
 [[package]]
 name = "asm-hweq"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
 ]
 
 [[package]]
 name = "asm-i18n"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "indexmap",
@@ -385,7 +391,7 @@ dependencies = [
 
 [[package]]
 name = "asm-loopback"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "asm-base",
@@ -397,7 +403,7 @@ dependencies = [
 
 [[package]]
 name = "asm-oled"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-hidraw",
@@ -410,8 +416,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "asm-outputprofiles"
+version = "2.2.0"
+dependencies = [
+ "asm-base",
+ "asm-general",
+ "asm-pw",
+ "indexmap",
+ "log",
+ "tempfile",
+]
+
+[[package]]
 name = "asm-profile"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-yaml",
@@ -420,7 +438,7 @@ dependencies = [
 
 [[package]]
 name = "asm-pulselive"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "libpulse-binding",
@@ -429,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "asm-pw"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-pwlive",
@@ -443,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "asm-pwconf"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "flate2",
@@ -455,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "asm-pwlive"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "libc",
@@ -465,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "asm-session"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-pwlive",
@@ -476,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "asm-settingssanity"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-general",
@@ -484,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "asm-setup"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-autostart",
  "asm-base",
@@ -501,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "asm-sonarrt"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-hrir",
@@ -518,7 +536,7 @@ dependencies = [
 
 [[package]]
 name = "asm-streamguard"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-pwlive",
@@ -530,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "asm-svc"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "libc",
@@ -540,7 +558,7 @@ dependencies = [
 
 [[package]]
 name = "asm-sysdeps"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-general",
@@ -556,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "asm-udevcheck"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-profile",
@@ -568,11 +586,12 @@ dependencies = [
 
 [[package]]
 name = "asm-updatecheck"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "asm-health",
  "asm-svc",
+ "flate2",
  "log",
  "regex",
  "tempfile",
@@ -581,13 +600,16 @@ dependencies = [
 
 [[package]]
 name = "asm-videorouter"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "asm-base",
+ "asm-gamepresets",
+ "asm-outputprofiles",
  "asm-pulselive",
  "asm-pw",
  "asm-session",
+ "asm-yaml",
  "flate2",
  "libc",
  "log",
@@ -596,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "asm-watchdog"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "asm-base",
@@ -609,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "asm-yaml"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "asm-base",
  "flate2",

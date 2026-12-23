@@ -1,7 +1,7 @@
 //! Replays what the Go was checked against.
 
 use crate::*;
-use asm_base::{Clock, Cmd, Output, RunError, Runner, Value};
+use asm_base::{Clock, Cmd, Output, RunError, Runner, Value, dict};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -156,6 +156,13 @@ fn expected(text: &str) -> String {
     plain(&text).replace("\"password\": \"x\"", "\"password\": \"<redacted>\"")
 }
 
+/// The recorded reports are older than the section on the saved routing.
+fn without_routing(report: &str) -> String {
+    let Some(start) = report.find("## Saved app routing") else { return report.into() };
+    let end = start + report[start..].find("```\n\n").unwrap() + 5;
+    [&report[..start], &report[end..]].concat()
+}
+
 /// Without Python's words for a number that is none and a missing command.
 fn plain(text: &str) -> String {
     let error = r#"ValueError("invalid literal for int() with base 10: 'x\\n'")"#;
@@ -218,7 +225,7 @@ fn reports() {
             ("short_full", info.short_report(&traceback, attachment, Some(&live))),
             ("written", full.clone()),
         ] {
-            same(&format!("{name} {key}"), &got, &expected(text(out, key)));
+            same(&format!("{name} {key}"), &without_routing(&got), &expected(text(out, key)));
         }
         let rules = ["/etc/udev/rules.d/91-steelseries-arctis.rules", "/nope.rules"];
         same(name, &m.usb_access(&rules), text(out, "usb_access_direct"));
@@ -228,6 +235,23 @@ fn reports() {
         assert_eq!(path, text(out, "written_path"));
         assert_eq!(m.read(&path).unwrap(), full);
     }
+}
+
+/// A stale entry there sends an app back to the wrong output (#444).
+#[test]
+fn the_saved_routing_and_the_routers_log_are_included() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = r#"["journalctl", "--user", "-u", "arctis-video-router", "-n", "60", "--no-pager"]"#;
+    let (mut m, _) = machine(dir.path(), &dict! {log => dict! {"stdout" => "Manual move detected"}}.into());
+    m.which = Arc::new(|c| Some(format!("/usr/bin/{c}")));
+    let report = m.collect().report("", None);
+    assert!(report.contains("-->\n```json\n(none saved)\n```\n"), "{report}");
+    assert!(report.contains("last 60)\n```\nManual move detected\n```\n"), "{report}");
+    let file = dir.path().join("home/u/.config/arctis_manager/routing_overrides.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, r#"{"Firefox": "alsa_output.hdmi"}"#).unwrap();
+    let report = m.collect().report("", None);
+    assert!(report.contains(r#"{"Firefox": "alsa_output.hdmi"}"#), "{report}");
 }
 
 #[test]

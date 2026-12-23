@@ -361,7 +361,7 @@ impl Ctx {
         Ok(())
     }
 
-    fn apply_all(self: &Arc<Self>) -> bool {
+    pub(crate) fn apply_all(self: &Arc<Self>) -> bool {
         self.try_apply_all().inspect_err(|e| log::error!("could not apply the equalizers: {e}")).is_ok()
     }
 

@@ -48,6 +48,9 @@ pub fn timed_out(e: &HidError) -> bool {
     matches!(e, HidError::Io(e) if e.raw_os_error() == Some(libc::ETIMEDOUT))
 }
 
+/// How long a correction of the settings is shown.
+const FIXES_SHOWN_S: f64 = 300.0;
+
 /// What the display asks of the desktop.
 pub trait Desktop: Send + Sync {
     fn now_playing(&self) -> String;
@@ -67,6 +70,7 @@ impl<C: Caller> Desktop for DesktopSession<C> {
 pub trait Redirect: Send + Sync {
     fn redirect_to_media_sink(&self);
     fn redirect_audio_on_disconnect(&self);
+    fn remember_disconnect_node(&self);
     fn schedule_offline_redirect(&self);
     fn cancel_offline_redirect(&self);
     fn wake_from_idle_cut(&self);
@@ -78,6 +82,9 @@ impl Redirect for Arc<Watchdog> {
     }
     fn redirect_audio_on_disconnect(&self) {
         Watchdog::redirect_audio_on_disconnect(self);
+    }
+    fn remember_disconnect_node(&self) {
+        Watchdog::remember_disconnect_node(self);
     }
     fn schedule_offline_redirect(&self) {
         Watchdog::schedule_offline_redirect(self);
@@ -131,7 +138,13 @@ struct State {
     sink_ids_migrated: bool,
     /// The headset the settings were checked with.
     checked_for: Option<String>,
-    findings: Vec<String>,
+    /// What was put right in the settings, until the user has seen it.
+    fixes: Vec<String>,
+    /// When the user first got to see them.
+    fixes_seen: Option<f64>,
+    /// What the settings name that is not there.
+    missing: Vec<String>,
+    missing_checked: f64,
     logged_no_device: bool,
     logged_no_sink: bool,
     logged_no_generic: bool,
@@ -221,6 +234,7 @@ impl Core {
     pub fn stop(&self) {
         log::info!("Stopping the audio engine...");
         lock(&self.state).stopping = true;
+        self.parts.tools.shut_down();
         let device = self.device_state();
         self.parts.hush.for_shutdown(device.outputs().into_iter().collect());
         self.redirect(|r| r.redirect_audio_on_disconnect());
@@ -246,9 +260,22 @@ impl Core {
         (st.profile, st.engine, st.ready) = (None, None, false);
     }
 
+    /// The user sees [`Core::health_json`]: what was put right in the
+    /// settings is shown for a while from here on.
+    pub fn health_seen(&self) {
+        let now = self.parts.tools.clock.monotonic();
+        let mut st = lock(&self.state);
+        if !st.fixes.is_empty() && now - *st.fixes_seen.get_or_insert(now) >= FIXES_SHOWN_S {
+            (st.fixes, st.fixes_seen) = (Vec::new(), None);
+        }
+    }
+
     /// The report behind D-Bus GetHealth.
     pub fn health_json(&self, engine: Option<&Engine>) -> String {
-        let findings = lock(&self.state).findings.clone();
+        let findings = {
+            let st = lock(&self.state);
+            [&st.fixes[..], &st.missing].concat()
+        };
         self.parts.health.json(&asm_health::Snapshot {
             headset_online: engine.map(Engine::online),
             transport: if engine.is_some() { "hidraw" } else { "" },

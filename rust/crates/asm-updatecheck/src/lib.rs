@@ -1,8 +1,10 @@
 //! Looking for a newer version of ASM where it was installed from, and what
 //! upgrades it.
 
+mod ppa;
 mod version;
 
+pub use ppa::PpaStuck;
 pub use version::{normalize_pkg_version, version_gt};
 
 use asm_base::{Clock, Cmd, ExecRunner, Output, RealClock, RunError, Runner, Value, dict};
@@ -49,13 +51,19 @@ pub struct Offer {
 /// Gets a URL: address, headers, seconds.
 pub type Fetch = Arc<dyn Fn(&str, &[(&str, &str)], f64) -> Result<Vec<u8>, String> + Send + Sync>;
 
+/// The error of a page that is not there.
+pub const NOT_FOUND: &str = "404 not found";
+
 /// [`Fetch`] for real. An HTTP error status is an error.
 pub fn http_get(url: &str, headers: &[(&str, &str)], timeout: f64) -> Result<Vec<u8>, String> {
     const LIMIT: u64 = 256 << 20;
     let timeout = std::time::Duration::from_secs_f64(timeout);
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(timeout)).build().into();
     let request = headers.iter().fold(agent.get(url), |r, (k, v)| r.header(*k, *v));
-    let mut response = request.call().map_err(|e| e.to_string())?;
+    let mut response = request.call().map_err(|e| match e {
+        ureq::Error::StatusCode(404) => NOT_FOUND.into(),
+        e => e.to_string(),
+    })?;
     response.body_mut().with_config().limit(LIMIT).read_to_vec().map_err(|e| e.to_string())
 }
 
@@ -68,6 +76,15 @@ pub struct Checker {
     pub module_path: PathBuf,
     /// What GitHub said last, good for a day.
     pub cache_file: PathBuf,
+    /// "/", where the system describes itself.
+    pub root: PathBuf,
+}
+
+/// The newest release on GitHub.
+struct Release {
+    offer: Offer,
+    /// "" when not known.
+    published: String,
 }
 
 impl Default for Checker {
@@ -86,6 +103,7 @@ impl Checker {
             clock: Arc::new(RealClock),
             module_path: exe.canonicalize().unwrap_or(exe),
             cache_file: asm_base::assets::config_dir().join(".update_check_cache"),
+            root: "/".into(),
         }
     }
 
@@ -150,6 +168,8 @@ impl Checker {
     pub fn package_manager_command(&self, method: Method) -> Option<String> {
         let upgrade = match method {
             Method::Rpm => format!("sudo dnf upgrade --refresh {}", self.package(method)),
+            // Does nothing where the PPA has nothing new to offer.
+            Method::Apt if let Some(stuck) = self.ppa_stuck_now() => return Some(stuck.deb_command),
             Method::Apt => format!("sudo apt update && sudo apt upgrade {}", self.package(method)),
             Method::Pacman => {
                 let package = self.package(method);
@@ -201,16 +221,17 @@ impl Checker {
     // ── what is newer ───────────────────────────────────────────────────────
 
     /// The version to update to, if any. The package's repository has the
-    /// last word; GitHub is asked when there is none, and for pacman, where
-    /// the AUR may lag behind. `force` ignores what GitHub said today.
+    /// last word; GitHub is asked when there is none, for pacman, where the AUR
+    /// may lag behind, and on an Ubuntu that the PPA no longer serves. `force` ignores what GitHub said today.
     pub fn check(&self, current: &str, force: bool) -> Option<Offer> {
         Version::parse(current)?;
-        let github = || {
-            self.github_offer(current, force).unwrap_or_else(|e| {
+        let release = || {
+            self.github_release(current, force).unwrap_or_else(|e| {
                 log::debug!("Update check failed: {e}");
                 None
             })
         };
+        let github = || release().map(|r| r.offer);
         let methods = self.detect_all_install_methods();
         let in_repo = methods
             .iter()
@@ -229,40 +250,62 @@ impl Checker {
                 }
             }
         };
-        version_gt(&offer.version, current).then_some(offer)
+        if version_gt(&offer.version, current) {
+            return Some(offer);
+        }
+        if !methods.contains(&Method::Apt) {
+            return None;
+        }
+        let mut newest = None;
+        self.ppa_stuck(|| {
+            newest = release();
+            newest.as_ref().map(Release::dated)
+        })?;
+        let newest = newest.or_else(release)?.offer;
+        version_gt(&newest.version, current).then(|| Offer { wheel_url: String::new(), ..newest })
     }
 
-    fn github_offer(&self, current: &str, force: bool) -> Result<Option<Offer>, String> {
+    /// [`PpaStuck`] by the release the last check found.
+    pub fn ppa_stuck_now(&self) -> Option<PpaStuck> {
+        self.ppa_stuck(|| self.read_cache().as_ref().map(Release::dated))
+    }
+
+    fn github_release(&self, current: &str, force: bool) -> Result<Option<Release>, String> {
         if let Some(cached) = self.read_cache().filter(|_| !force) {
             return Ok(Some(cached));
         }
-        let offer = self.fetch_release(current)?;
-        if let Some(offer) = &offer {
-            self.write_cache(offer);
+        let release = self.fetch_release(current)?;
+        if let Some(release) = &release {
+            self.write_cache(release);
         }
-        Ok(offer)
+        Ok(release)
     }
 
-    fn read_cache(&self) -> Option<Offer> {
+    fn read_cache(&self) -> Option<Release> {
         let cache = Value::loads(&std::fs::read_to_string(&self.cache_file).ok()?).ok()?;
         let text = |k| cache.get(k).as_str().map(String::from);
         let age = self.clock.wall() - asm_health::parse_iso(cache.get("last_check").as_str()?)?;
         // A stamp from the future (the clock was wrong) would last for ever.
         (0.0..86400.0).contains(&age).then_some(())?;
-        Some(Offer {
+        let offer = Offer {
             version: text("latest_version")?,
             url: text("release_url")?,
             wheel_url: text("wheel_url").unwrap_or_default(),
-        })
+        };
+        Some(Release { offer, published: text("published_at").unwrap_or_default() })
     }
 
-    fn write_cache(&self, offer: &Offer) {
-        let cache = Value::from(dict! {
+    fn write_cache(&self, Release { offer, published }: &Release) {
+        let mut cache = dict! {
             "last_check" => asm_health::iso_utc(self.clock.wall()),
             "latest_version" => &offer.version,
             "release_url" => &offer.url,
             "wheel_url" => &offer.wheel_url,
-        });
+        };
+        if !published.is_empty() {
+            cache.insert("published_at".into(), published.into());
+        }
+        let cache = Value::from(cache);
         let dir = self.cache_file.parent().map_or(Ok(()), std::fs::create_dir_all);
         if let Err(e) = dir.and_then(|()| std::fs::write(&self.cache_file, cache.dumps())) {
             log::debug!("could not cache the update check: {e}");
@@ -270,7 +313,7 @@ impl Checker {
     }
 
     /// The newest release; a beta is offered betas as well.
-    fn fetch_release(&self, current: &str) -> Result<Option<Offer>, String> {
+    fn fetch_release(&self, current: &str) -> Result<Option<Release>, String> {
         let beta = current.contains('b') || current.contains("dev");
         let query = if beta { "?per_page=5" } else { "/latest" };
         let url = format!("https://api.github.com/repos/{REPO}/releases{query}");
@@ -293,11 +336,13 @@ impl Checker {
                 name.ends_with(".whl") && name.contains("arctis_sound_manager")
             })
             .find_map(|a| a.get("browser_download_url").as_str());
-        Ok(Some(Offer {
+        let text = |key| release.get(key).as_str().unwrap_or_default().to_string();
+        let offer = Offer {
             version: tag.trim_start_matches('v').into(),
-            url: release.get("html_url").as_str().unwrap_or_default().into(),
+            url: text("html_url"),
             wheel_url: wheel.unwrap_or_default().into(),
-        }))
+        };
+        Ok(Some(Release { offer, published: text("published_at") }))
     }
 
     // ── installing it ───────────────────────────────────────────────────────
@@ -340,6 +385,13 @@ impl Checker {
         let stderr = out.err();
         log::error!("Install failed: {stderr}");
         Err(stderr.trim().lines().last().unwrap_or("the installer failed").into())
+    }
+}
+
+impl Release {
+    /// (version, when it was published)
+    fn dated(&self) -> (String, String) {
+        (self.offer.version.clone(), self.published.clone())
     }
 }
 

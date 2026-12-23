@@ -1,5 +1,5 @@
-//! asm-cli: udev rules, desktop entries, channel volumes, the state of the
-//! headset, and tools for bug reports.
+//! asm-cli: udev rules, desktop entries, channel volumes, presets and routes,
+//! the state of the headset, and tools for bug reports.
 
 mod args;
 mod bus;
@@ -9,6 +9,7 @@ mod diagnose;
 mod eq;
 mod help;
 mod probe;
+mod remote;
 mod rules;
 mod spec;
 mod status;

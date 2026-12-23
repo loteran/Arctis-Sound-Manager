@@ -3,6 +3,7 @@
 use crate::args::{Matches, Stop};
 use crate::bus::{self, BusError};
 use crate::help::Screen;
+use crate::remote::{self, Ask};
 use crate::spec;
 use asm_base::value::JsonError;
 use asm_base::{Clock, Cmd, ExecRunner, Output, RealClock, RunError, Runner, assets, pyfmt};
@@ -41,6 +42,9 @@ impl<T> OnFile<T> for io::Result<T> {
 type Interactive = Box<dyn Fn(&[String], Option<f64>) -> Result<i32, RunError>>;
 type Bus = Box<dyn Fn(&str, &str, f64) -> Result<String, BusError>>;
 type Asset = Box<dyn Fn(&str, &str) -> PathBuf>;
+type Window = Box<dyn Fn(Ask) -> Result<asm_base::Value, String>>;
+/// Whether a file may be accessed so (`libc::R_OK`, `W_OK`).
+type Access = fn(&Path, libc::c_int) -> bool;
 type ResetUsb = Box<dyn Fn(&str) -> io::Result<()>>;
 
 pub struct Cli {
@@ -61,6 +65,9 @@ pub struct Cli {
     /// Runs a command on this terminal.
     pub interactive: Interactive,
     pub bus: Bus,
+    /// What the window's code does.
+    pub window: Window,
+    pub may: Access,
     pub clock: Arc<dyn Clock>,
     pub init: Init,
     pub temp_dir: PathBuf,
@@ -165,6 +172,8 @@ impl Cli {
             runner: Arc::new(ExecRunner),
             interactive: Box::new(interactive),
             bus: Box::new(bus::call),
+            window: Box::new(remote::ask_window),
+            may: crate::udev::access,
             clock: Arc::new(RealClock),
             temp_dir: std::env::temp_dir(),
             sys_usb: "/sys/bus/usb/devices".into(),
@@ -283,6 +292,10 @@ impl Cli {
             ["volume"] if m.flag("list") => self.list_volumes().map(|()| 0),
             ["volume"] => self.change_volumes(m.words("args")),
             ["status"] => Ok(self.status(m.flag("json"))),
+            ["preset"] => self.preset(m.text("channel"), m.text("name"), m.flag("json")),
+            ["route"] => self.route(m.text("app"), m.text("channel"), m.flag("json")),
+            ["profile"] => self.profile(m.text("name"), m.flag("auto"), m.flag("json")),
+            ["repair"] => Ok(self.repair()),
             ["usb", "reset"] => Ok(self.usb_reset(vendor)),
             ["usb", _] => Ok(self.usb_reenumerate(vendor)),
             _ => {

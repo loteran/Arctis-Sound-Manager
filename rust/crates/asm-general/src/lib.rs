@@ -23,6 +23,9 @@ static DEFAULTS: LazyLock<Dict> = LazyLock::new(|| {
         "redirect_audio_on_connect_channel" => 0,
         "redirect_audio_on_disconnect" => false,
         "redirect_audio_on_disconnect_device" => Value::Null,
+        // The node that device last was, and the device that was noted for.
+        "redirect_audio_on_disconnect_node" => Value::Null,
+        "redirect_audio_on_disconnect_node_for" => Value::Null,
         "auto_repair_audio" => true,
         "external_output_device" => Value::Null,
         "external_max_channels" => true,
@@ -99,6 +102,17 @@ static DEFAULTS: LazyLock<Dict> = LazyLock::new(|| {
 /// Whether `name` is a general setting.
 pub fn has(name: &str) -> bool {
     DEFAULTS.contains_key(name)
+}
+
+/// The connected unit a `preferred_device` (`vendor:product@port`) still means
+/// on another USB port: the only one of its model. Two are told apart by
+/// nothing but the port.
+pub fn same_model_unit<'a>(preferred: &str, connected_ids: &'a [String]) -> Option<&'a str> {
+    let model = |id: &'a str| id.split('@').next();
+    let wanted = preferred.split('@').next().filter(|m| !m.is_empty())?;
+    let mut same = connected_ids.iter().map(String::as_str).filter(|id| model(id) == Some(wanted));
+    let first = same.next()?;
+    same.all(|id| id == first).then_some(first)
 }
 
 /// `~/.config/arctis_manager/settings/general_settings.yaml`.

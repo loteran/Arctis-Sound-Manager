@@ -12,6 +12,7 @@ mod options;
 mod pulse;
 mod quirks;
 mod reconfig;
+mod redirect_target;
 mod routing;
 mod sinks;
 mod swdsp;
@@ -26,6 +27,7 @@ pub use options::*;
 pub use pulse::*;
 pub use quirks::*;
 pub use reconfig::*;
+pub use redirect_target::*;
 pub use routing::*;
 pub use sinks::*;
 pub use swdsp::*;
@@ -35,6 +37,7 @@ pub use asm_pwlive::{Dump, Live};
 use asm_base::{Clock, Cmd, ExecRunner, Output, RealClock, RunError, Runner, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
@@ -55,6 +58,7 @@ pub struct Tools {
     pub pipewire_config_name: String,
     /// `~/.config/arctis_manager`.
     pub config_dir: PathBuf,
+    stopping: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -90,6 +94,7 @@ impl Tools {
             host_exec: Vec::new(),
             pipewire_config_name: String::new(),
             config_dir: config_dir.into(),
+            stopping: AtomicBool::new(false),
             state: Mutex::default(),
         }
     }
@@ -99,8 +104,18 @@ impl Tools {
         self
     }
 
+    /// From here on nothing waits for a sink that is not there: its card may
+    /// be going away as well.
+    pub fn shut_down(&self) {
+        self.stopping.store(true, Ordering::Relaxed);
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn stopping(&self) -> bool {
+        self.stopping.load(Ordering::Relaxed)
     }
 
     pub(crate) fn run<S: AsRef<str>>(&self, timeout: f64, argv: &[S]) -> Result<Output> {

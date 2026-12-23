@@ -63,7 +63,7 @@ impl Action {
 }
 
 impl Cli {
-    fn pactl(&self, args: &[&str]) -> Result<String, Unreachable> {
+    pub fn pactl(&self, args: &[&str]) -> Result<String, Unreachable> {
         let out = self.capture(&[&["pactl"], args].concat(), Some(10.0));
         out.ok().filter(|o| o.ok()).map(|o| o.out()).ok_or(Unreachable)
     }

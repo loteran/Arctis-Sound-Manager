@@ -430,3 +430,51 @@ fn an_attach_error_is_logged_once() {
     assert_eq!(log.len(), 2, "{log:?}");
     assert!(log[0].1.contains("udev") && log[1].1.contains("busy"));
 }
+
+/// Answers the status request, and notes every command.
+#[derive(Default)]
+struct Radio(Mutex<Vec<u8>>, Mutex<VecDeque<Vec<u8>>>);
+
+impl Hid for Radio {
+    fn write(&self, frame: &[u8]) -> Result<(), HidError> {
+        self.0.lock().unwrap().push(frame[0]);
+        if frame[0] == 0xb0 {
+            self.1.lock().unwrap().push_back(vec![0xb0, 0, 0, 0, 0, 0, 0]);
+        }
+        Ok(())
+    }
+    fn write_output(&self, _: &[u8]) -> Result<(), HidError> {
+        Ok(())
+    }
+    fn set_feature(&self, _: &[u8]) -> Result<(), HidError> {
+        Ok(())
+    }
+    fn get_feature(&self, _: u8, _: usize) -> Result<Vec<u8>, HidError> {
+        Err(HidError::Gone)
+    }
+    fn read(&self, _: f64) -> Result<Option<Vec<u8>>, HidError> {
+        std::thread::sleep(MS);
+        Ok(self.1.lock().unwrap().pop_front())
+    }
+    fn close(&self) {}
+}
+
+/// The Nova 5 is not polled: its audio source is asked for when it comes on.
+#[test]
+fn the_whole_status_is_asked_for_after_power_on() {
+    let mut p = asm_profile::load_file(&assets::devices().join("nova_5.yaml")).unwrap();
+    assert_eq!(p.status_poll_interval, 0.0);
+    p.radio_reconnect_probe_delay_ms = 20;
+    let (dir, radio) = (tempfile::tempdir().unwrap(), Arc::new(Radio::default()));
+    let parts = asm_device::Parts::new(Arc::new(p), 0x2232, dir.path(), dir.path().into(), Arc::new(RealClock));
+    let e = Engine::new(asm_device::Parts { device: Some(radio.clone()), ..parts });
+    let stop = Arc::new(AtomicBool::new(false));
+    let reader = std::thread::spawn({
+        let (e, stop) = (e.clone(), stop.clone());
+        move || e.read_loop(&stop)
+    });
+    wait_for_radio(&e);
+    stop.store(true, Ordering::Relaxed);
+    reader.join().unwrap().unwrap();
+    assert_eq!(radio.0.lock().unwrap().last(), Some(&0xab));
+}

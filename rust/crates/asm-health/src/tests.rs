@@ -192,7 +192,7 @@ fn xruns() {
             // "raise": the counters could not be read.
             let counts = s.get("sample").as_dict().into_iter().flatten();
             let counts: HashMap<_, _> = counts.map(|(k, v)| (k.clone(), v.as_i64().unwrap())).collect();
-            (s.get("quantum").as_i64() == Some(0)).then_some(counts)
+            if s.get("quantum").as_i64() == Some(0) { XrunSample::Counts(counts) } else { XrunSample::Settled }
         };
         watch_xruns(wait, sample, || notified.push(turn.get() as i64 - 1));
         let want: Vec<_> = list(case.get("notified_at")).iter().filter_map(Value::as_i64).collect();
@@ -200,6 +200,27 @@ fn xruns() {
         told += want.len();
     }
     assert!(told > 0);
+}
+
+/// Glitches count while an application plays, and only in a row.
+#[test]
+fn silence_ends_a_streak_of_xruns() {
+    let told_at = |idle: Option<i64>| {
+        let turn = std::cell::Cell::new(0);
+        let wait = |_| {
+            turn.set(turn.get() + 1);
+            turn.get() <= 6
+        };
+        let sample = || match turn.get() {
+            n if Some(n) == idle => XrunSample::Idle,
+            n => XrunSample::Counts([("sonar-game".to_string(), n * 10)].into()),
+        };
+        let mut told = None;
+        watch_xruns(wait, sample, || told = Some(turn.get()));
+        told
+    };
+    assert_eq!(told_at(None), Some(4));
+    assert_eq!(told_at(Some(3)), None);
 }
 
 #[test]

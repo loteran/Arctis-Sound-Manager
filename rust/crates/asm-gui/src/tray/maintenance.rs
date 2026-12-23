@@ -1,6 +1,7 @@
 //! The Maintenance entries, and the services at the start and the end.
 
 use super::{Severity, Tray};
+use crate::settings::{self, flag};
 use asm_general::Settings;
 use asm_pw::DEFAULT_RECONFIG_WINDOW_S;
 use asm_pwconf::Env;
@@ -82,38 +83,38 @@ impl Tray {
     }
 
     /// The output that takes over when the headset is off, as a node name.
-    fn redirect_target(&self, settings: &Settings) -> Option<String> {
-        let device = settings.get_str("redirect_audio_on_disconnect_device");
-        if !settings.get_bool("redirect_audio_on_disconnect") || device.is_empty() {
-            return None;
-        }
+    fn redirect_target(&self) -> Option<String> {
         let sinks = self
             .tools
             .pulse_sinks()
             .inspect_err(|e| log::debug!("could not resolve the redirect device: {e}"))
             .ok()?;
-        let sink = sinks.iter().find(|s| {
-            [s.prop("node.nick"), s.prop("node.name"), &s.name].contains(&device.as_str())
-        })?;
-        let name = sink.prop("node.name");
-        Some(if name.is_empty() { sink.name.clone() } else { name.to_string() })
+        asm_videorouter::redirect_target(&self.settings, &sinks).map(|s| s.name.clone())
     }
 
     /// What "Exit" does before the GUI goes: ASM's services stop and the
-    /// sound goes to a real output.
-    pub fn stop_services(&self) {
+    /// sound goes to a real output. Without `wait` the stop is only queued,
+    /// and the daemon takes care of the sound on its way out.
+    pub fn stop_services(&self, wait: bool) {
         let set_default = |sink: &str| {
             if let Err(e) = self.tools.set_default_sink(sink) {
                 log::warn!("{e}");
             }
         };
-        let target = self.redirect_target(&Settings::load(Some(asm_hrir::valid)));
+        let redirects = flag(&settings::read(&self.settings), "redirect_audio_on_disconnect", false);
+        let target = if redirects && wait { self.redirect_target() } else { None };
         let before = self.state().default_sink.clone().unwrap_or_default();
         let ours = before.starts_with("Arctis_") || before.starts_with("effect_input.");
-        if target.is_none() && !before.is_empty() && !ours {
+        // That output is as old as this tray: with the redirect on it is not
+        // what the user wants, even if theirs is not there.
+        if !redirects && !before.is_empty() && !ours {
             set_default(&before);
         }
         let services = ["arctis-manager", "arctis-video-router", "filter-chain"];
+        if !wait {
+            self.services.stop_no_block(Opts::timeout(3.0), &services);
+            return;
+        }
         let stopped = self.services.stop(Opts::timeout(10.0), &services);
         if !stopped && self.services.init() == Init::Systemd {
             log::warn!("service stop failed/timed out — killing services");

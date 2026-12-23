@@ -5,7 +5,7 @@ mod device;
 mod sysfs;
 
 pub use device::{Device, HidError, Locate, Options};
-pub use sysfs::{Holder, Node, find, reset_usb, scan, usb_holders};
+pub use sysfs::{Holder, Node, find, kernel_poll_interface, reset_usb, scan, usb_holders};
 
 /// What the rest of ASM needs of an open interface; tests put a fake here.
 pub trait Hid: Send + Sync {

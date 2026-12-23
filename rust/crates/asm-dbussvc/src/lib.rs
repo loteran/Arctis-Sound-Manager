@@ -52,6 +52,10 @@ pub trait Daemon: Send + Sync {
     fn reset_filter_chain_safe_mode(&self);
     fn apply_spatial_audio(&self);
     fn regenerate_hesuvi(&self) -> bool;
+    /// The ChatMix balance as JSON, "{}" while it is unknown.
+    fn chat_mix_json(&self) -> String;
+    /// The user is about to see [`Daemon::health_json`].
+    fn health_seen(&self);
     fn health_json(&self) -> String;
     fn repair_audio(&self) -> String;
 }

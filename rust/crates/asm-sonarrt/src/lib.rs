@@ -30,6 +30,8 @@ pub trait Services: Send + Sync {
     /// None where the service manager does not count.
     fn nrestarts(&self, service: &str) -> Option<i64>;
     fn init(&self) -> Init;
+    /// False under an init system ASM cannot drive.
+    fn can_manage(&self) -> bool;
 }
 
 impl Services for Controller {
@@ -47,6 +49,9 @@ impl Services for Controller {
     }
     fn init(&self) -> Init {
         Controller::init(self)
+    }
+    fn can_manage(&self) -> bool {
+        self.manager_available()
     }
 }
 

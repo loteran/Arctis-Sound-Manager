@@ -301,6 +301,9 @@ impl Redirect for World {
     fn redirect_audio_on_disconnect(&self) {
         self.log("redirect away");
     }
+    fn remember_disconnect_node(&self) {
+        self.log("note the node");
+    }
     fn schedule_offline_redirect(&self) {
         self.log("redirect away soon");
     }
@@ -555,4 +558,73 @@ fn an_action_that_hangs_or_panics_does_not_stop_the_others() {
     assert_eq!(rig.core.run_audio_action(Box::new(move || world.log("ran")), 5.0), Ok(()));
     assert_eq!(rig.core.queue.timeouts(), 2);
     assert_eq!((rig.world.count("ran late"), rig.world.count("ran")), (0, 1));
+}
+
+fn findings(rig: &Rig) -> Vec<String> {
+    let v = Value::loads(&rig.core.health_json(None)).unwrap();
+    v.get("settings_findings").as_list().unwrap().iter().map(|f| f.as_str().unwrap().to_string()).collect()
+}
+
+/// A correction is shown for a while, a missing device while it is missing.
+#[test]
+fn notes_on_the_settings_go_away() {
+    let rig = Rig::new();
+    let p = profile("nova_7_perc_battery");
+    rig.world.plug_headset(&p);
+    rig.set("redirect_audio_on_disconnect", true);
+    rig.set("redirect_audio_on_disconnect_device", "Q95A");
+    rig.set("external_output_device", "Arctis_Game");
+    rig.core.configure(&engine(&rig, p, None));
+    let notes = findings(&rig);
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[0].starts_with("external_output_device='Arctis_Game'") && notes[1].contains("matches no output"));
+
+    // Nobody has looked yet.
+    rig.world.sleep(1000.0);
+    rig.core.audio_health_tick(true);
+    rig.core.health_seen();
+    assert_eq!(findings(&rig).len(), 2);
+    rig.world.add_sink(5, "alsa_output.hdmi", dict! {"node.nick" => "Q95A"});
+    rig.core.audio_health_tick(true);
+    assert_eq!(findings(&rig).len(), 2, "looked for moments ago");
+    rig.world.sleep(11.0);
+    rig.core.audio_health_tick(true);
+    assert_eq!(findings(&rig), notes[..1]);
+    rig.world.sleep(300.0);
+    rig.core.health_seen();
+    assert!(findings(&rig).is_empty());
+}
+
+#[test]
+fn the_disconnect_device_is_noted_with_its_node() {
+    let rig = Rig::new();
+    rig.set("redirect_audio_on_disconnect_device", "Q95A");
+    rig.core.remember_disconnect_node("Q95A", "alsa_output.hdmi");
+    let general = &rig.core.parts.general;
+    let noted = || ["node", "node_for"].map(|k| general.get_str(&format!("redirect_audio_on_disconnect_{k}")));
+    assert_eq!(noted(), ["alsa_output.hdmi", "Q95A"]);
+    // The GUI saved another device meanwhile.
+    let gui = Settings::load_from(rig.dir.path().join("general.yaml"), None);
+    gui.set("redirect_audio_on_disconnect_device", "Digital").unwrap();
+    rig.core.remember_disconnect_node("Q95A", "alsa_output.other");
+    assert_ne!(noted()[1], "Digital");
+    assert_ne!(noted()[1], "Q95A");
+}
+
+/// Aux was switched on in a way that rebuilt nothing.
+#[test]
+fn an_enabled_aux_channel_is_started() {
+    let rig = Rig::new();
+    let p = profile("nova_7_perc_battery");
+    rig.world.plug_headset(&p);
+    assert!(!rig.core.start_missing_channels());
+    rig.core.configure(&engine(&rig, p, None));
+    assert!(!rig.core.start_missing_channels(), "it is off");
+    rig.set("aux_enabled", true);
+    assert!(rig.core.start_missing_channels());
+    assert_eq!(rig.world.channels().len(), 4);
+    assert!(!rig.core.start_missing_channels());
+    assert_eq!(rig.world.count("start Arctis_Game"), 1, "the others play on");
+    rig.core.teardown();
+    assert!(!rig.core.start_missing_channels());
 }

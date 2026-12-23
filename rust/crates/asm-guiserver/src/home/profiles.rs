@@ -4,6 +4,7 @@ use super::apps::CARDS;
 use super::mix::percent;
 use crate::{Answer, Call, Ctx, store};
 use asm_base::{Dict, Value, dict, pyfmt};
+use asm_outputprofiles::{CONFIG_FILE, Config, Output, active_output};
 use asm_pw::{Sink, is_external_output_sink, volume_flat};
 use asm_pwconf::Env;
 use std::path::PathBuf;
@@ -245,6 +246,52 @@ impl Ctx {
         }
         write(".active_profile".into(), name_of(profile));
     }
+
+    fn profile(&self, name: &str) -> Result<Dict, String> {
+        let profile = self.profiles().into_iter().find(|p| name_of(p) == name);
+        profile.ok_or_else(|| format!("no profile {}", Value::from(name).dumps_js()))
+    }
+
+    /// What of a profile a change of the output applies.
+    fn automatic_part(&self, mut profile: Dict) -> Dict {
+        let mut clear = |key: &str| drop(profile.insert(key.into(), Dict::new().into()));
+        for key in ["output_devices", "dac", "channels"] {
+            clear(key);
+        }
+        if !Config::load(&self.config.join(CONFIG_FILE)).include_volumes {
+            clear("volumes");
+        }
+        // A game that is running keeps its own preset.
+        let games = self.xdg_config.join("arctis_manager/game_presets.json");
+        let state = self.config.join(".game_preset_state.json");
+        if asm_gamepresets::Config::load(&games).enabled
+            && asm_gamepresets::State::load(&state).game.is_some()
+        {
+            for key in ["presets", "macros"] {
+                if let Some(channels) = profile.get_mut(key).and_then(Value::as_dict_mut) {
+                    channels.shift_remove("game");
+                }
+            }
+        }
+        profile
+    }
+
+    /// Applies a profile and lets it be heard, which the Home page does with
+    /// a second call.
+    pub(crate) fn apply_profile_fully(self: &Arc<Self>, name: &str, auto: bool) -> Result<(), String> {
+        let profile = self.profile(name)?;
+        let profile = if auto { self.automatic_part(profile) } else { profile };
+        let before = self.eq_mode();
+        self.apply_profile(&profile);
+        let mode = self.eq_mode();
+        if mode != before {
+            self.ask_daemon("Config", "RecreateLoopbacks", 120.0, &[]);
+        }
+        if mode == "sonar" && !self.apply_all() {
+            return Err("the equalizers could not be applied".into());
+        }
+        Ok(())
+    }
 }
 
 fn list(ctx: &Arc<Ctx>, _: &Value) -> Answer {
@@ -254,8 +301,7 @@ fn list(ctx: &Arc<Ctx>, _: &Value) -> Answer {
 
 fn apply(ctx: &Arc<Ctx>, a: &Value) -> Answer {
     let name = a.get("name").as_str().unwrap_or_default();
-    let profile = ctx.profiles().into_iter().find(|p| name_of(p) == name);
-    ctx.apply_profile(&profile.ok_or_else(|| format!("no profile {}", Value::from(name).dumps_js()))?);
+    ctx.apply_profile(&ctx.profile(name)?);
     ctx.hub.publish("settings", dict! {"name" => "profile", "value" => name});
     Ok(Value::Null)
 }
@@ -291,9 +337,46 @@ fn update(ctx: &Arc<Ctx>, _: &Value) -> Answer {
     ctx.save_profile(ctx.snapshot(&name)).map(|()| true.into())
 }
 
+/// The profiles per output, and the output of now: `{enabled,
+/// include_volumes, fallback, outputs: {key: {label, profile}},
+/// output: {key, label} | null}`.
+fn outputs(ctx: &Arc<Ctx>, _: &Value) -> Answer {
+    let mut all = Config::load(&ctx.config.join(CONFIG_FILE)).to_value();
+    if let Some(all) = all.as_dict_mut() {
+        all.insert("output".into(), active_output(&ctx.tools).map(|o| o.to_value()).into());
+    }
+    Ok(all)
+}
+
+/// `{enabled?, include_volumes?, fallback?, output?: {key, label}, profile?}`:
+/// what is given changes. Null for a profile takes it away.
+fn set_outputs(ctx: &Arc<Ctx>, a: &Value) -> Answer {
+    let path = ctx.config.join(CONFIG_FILE);
+    let mut config = Config::load(&path);
+    let given = a.as_dict().ok_or("no arguments")?;
+    if let Some(on) = given.get("enabled") {
+        config.enabled = on.truthy();
+    }
+    if let Some(on) = given.get("include_volumes") {
+        config.include_volumes = on.truthy();
+    }
+    if let Some(profile) = given.get("fallback") {
+        config.fallback = profile.as_str().map(Into::into);
+    }
+    if let Some(output) = given.get("output") {
+        let text = |key| output.get(key).as_str().map(String::from).ok_or("no output");
+        let output = Output { key: text("key")?, label: text("label")? };
+        config.tie(&output, a.get("profile").as_str());
+    }
+    config.save(&path).map_err(|e| crate::os_error(&e, &path))?;
+    Ok(Value::Null)
+}
+
 pub(crate) const CALLS: &[Call] = &[
     Call::plain("home.profiles", list),
     Call::plain("home.profile_apply", apply),
+    Call::plain("home.profile_outputs", outputs),
+    Call::plain("home.profile_outputs_set", set_outputs),
     Call::plain("home.profile_delete", delete),
     Call::plain("home.profile_save", save),
     Call::plain("home.profile_update", update),
@@ -377,6 +460,70 @@ mod tests {
         t.call("home.profile_delete", named("Late Night")).unwrap();
         assert_eq!(t.config("profiles/late_night.json"), "");
         assert!(t.call("home.profile_save", named(" ")).is_err());
+    }
+
+    #[test]
+    fn profiles_per_output() {
+        let t = testing::ctx();
+        t.runner.on("pactl --format=json info", 0, r#"{"default_sink_name": "alsa_output.tv"}"#);
+        t.runner.on("pactl --format=json list sinks", 0,
+            r#"[{"index": 2, "name": "alsa_output.tv", "description": "TV"}]"#);
+        let tv = dict! {"key" => "alsa_output.tv", "label" => "TV"};
+        let all = || t.call("home.profile_outputs", Value::Null).unwrap();
+        assert_eq!(all(), dict! {
+            "enabled" => false, "include_volumes" => true, "fallback" => Value::Null,
+            "outputs" => Dict::new(), "output" => tv.clone(),
+        }.into());
+        let set = |change: Dict| t.call("home.profile_outputs_set", change);
+        set(dict! {"output" => tv.clone(), "profile" => "Speakers"}).unwrap();
+        set(dict! {"fallback" => "Default", "enabled" => true, "include_volumes" => false}).unwrap();
+        assert_eq!(all(), dict! {
+            "enabled" => true, "include_volumes" => false, "fallback" => "Default",
+            "outputs" => dict! {"alsa_output.tv" => dict! {"label" => "TV", "profile" => "Speakers"}},
+            "output" => tv.clone(),
+        }.into());
+        set(dict! {"output" => tv, "profile" => Value::Null}).unwrap();
+        set(dict! {"fallback" => Value::Null}).unwrap();
+        assert_eq!((all().get("outputs"), all().get("fallback")), (&Dict::new().into(), &Value::Null));
+        assert!(set(dict! {"output" => "x"}).is_err());
+    }
+
+    #[test]
+    fn an_automatic_apply_does_less() {
+        let t = testing::ctx();
+        let profile = r#"{"name": "TV", "presets": {"game": "A", "chat": "B"}, "macros": {"game": {}, "chat": {}},
+            "spatial_audio": {}, "volumes": {"game": 50}, "eq_mode": "custom", "dac": {"oled_brightness": 3},
+            "output_devices": {"game": "hdmi"}, "channels": {"aux": true, "output": false}}"#;
+        t.write_config("profiles/tv.json", profile);
+        t.write_config(".eq_mode", "sonar");
+        t.runner.on("pactl --format=json list sinks", 0,
+            r#"[{"index": 1, "name": "Arctis_Game", "volume": {"mono": {"value": 65536}}}]"#);
+        t.runner.on("pactl set-", 0, "");
+        let apply = |auto| {
+            t.write_config(".sonar_preset_game", "Doom");
+            t.ctx.apply_profile_fully("TV", auto).unwrap();
+            t.ctx.finish();
+            t.runner.commands().into_iter().filter(|c| c.contains(" set-")).collect::<Vec<_>>()
+        };
+        assert_eq!(apply(true), ["pactl set-sink-volume 1 32768"]);
+        assert_eq!((t.config(".sonar_preset_game"), t.config(".active_profile")), ("A".into(), "TV".into()));
+        assert_eq!(t.config("channel_output_devices.json"), "");
+        assert!(!t.ctx.general().get_bool("aux_enabled"));
+        // Only the change of the mode concerns the daemon.
+        let calls: Vec<_> = t.daemon.calls.lock().unwrap().iter().map(|c| c.0.clone()).collect();
+        assert_eq!(calls, ["Config.RecreateLoopbacks"]);
+
+        t.write_config("output_profiles.json", r#"{"include_volumes": false}"#);
+        t.write_config("game_presets.json", r#"{"enabled": true}"#);
+        t.write_config(".game_preset_state.json", r#"{"game": {"key": "steam:1", "title": "Doom"}}"#);
+        assert!(apply(true).is_empty());
+        assert_eq!((t.config(".sonar_preset_game"), t.config(".sonar_preset_chat")), ("Doom".into(), "B".into()));
+
+        // By hand it is all of it.
+        assert_eq!(apply(false).len(), 1);
+        assert_eq!(t.config("channel_output_devices.json"), r#"{"game": "hdmi"}"#);
+        assert!(t.ctx.general().get_bool("aux_enabled"));
+        assert!(t.ctx.apply_profile_fully("Gone", true).is_err());
     }
 
     #[test]

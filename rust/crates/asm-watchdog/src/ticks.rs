@@ -6,6 +6,7 @@ use asm_loopback::{STREAM_MIX_INPUT_NODE, Spec};
 use asm_pw::{Dump, resolve_unique_node_id};
 use asm_session::{IdleTracker, Transition, active_channels};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 pub const WATCHDOG_INTERVAL_S: f64 = 5.0;
 /// Ticks a loopback may be unlinkable before something is done about it.
@@ -91,7 +92,7 @@ fn channels_of(specs: &[Spec]) -> Vec<String> {
 
 impl Watchdog {
     /// Checks every 5 s while there is a device, until the daemon stops.
-    pub fn run(&self) {
+    pub fn run(self: &Arc<Self>) {
         let mut ticks = Ticks::default();
         self.state().idle = Some(IdleTracker::default());
         while !self.engine.stopping() {
@@ -102,7 +103,7 @@ impl Watchdog {
         }
     }
 
-    fn tick(&self, st: &mut Ticks) {
+    fn tick(self: &Arc<Self>, st: &mut Ticks) {
         let now = self.clock.monotonic();
         self.engine.bluetooth_tick(now);
         self.note_session(st);
@@ -118,6 +119,10 @@ impl Watchdog {
         }
 
         let restarted = self.loopbacks.restart_dead(&cooled.iter().map(String::as_str).collect::<Vec<_>>());
+        // All at once is PipeWire having restarted.
+        if !restarted.is_empty() && restarted.len() == self.loopbacks.specs().len() {
+            self.pipewire_restarted();
+        }
         for ch in &restarted {
             st.channel(ch).unlinked_ticks = 0;
             st.restarted(ch, now);
@@ -130,6 +135,7 @@ impl Watchdog {
                 c.logged = true;
             }
         }
+        reroute |= self.engine.start_missing_channels();
         self.engine.process_volume_restore();
 
         let Some(data) = self.engine.pw_dump_or_none() else {
@@ -278,10 +284,15 @@ impl Watchdog {
         let cut = self.state().idle.as_ref().is_some_and(IdleTracker::is_idle);
         let skip =
             if cut && self.idle_off_minutes() > 0 { self.engine.device_state().outputs() } else { vec![] };
-        let channels = self.sonar.spatial_channels();
-        self.enforce_hop(st, "spatial EQ", data, |d| {
-            self.sonar.ensure_spatial_eq_links(&channels, Some(d), &skip)
-        });
+        // Without the Sonar chains there is nothing to link.
+        if self.engine.eq_mode_is_sonar() {
+            let channels = self.sonar.spatial_channels();
+            self.enforce_hop(st, "spatial EQ", data, |d| {
+                self.sonar.ensure_spatial_eq_links(&channels, Some(d), &skip)
+            });
+        } else {
+            st.hop_fails.remove("spatial EQ");
+        }
         self.enforce_hop(st, "physical output", data, |d| {
             self.sonar.ensure_physical_output_links(Some(d), &skip)
         });

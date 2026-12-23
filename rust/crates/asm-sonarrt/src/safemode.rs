@@ -148,7 +148,15 @@ impl Runtime {
             log::warn!("filter-chain not restarted: safe mode is active");
             return;
         }
-        self.services.restart(Opts::timeout(RESTART_TIMEOUT), FILTER_CHAIN);
+        if !self.services.can_manage() {
+            log::info!("filter-chain not restarted: its init system is not one ASM can drive (#320)");
+            return;
+        }
+        if !self.services.restart(Opts::timeout(RESTART_TIMEOUT), FILTER_CHAIN) {
+            // It says nothing about filter-chain crashing.
+            log::warn!("filter-chain could not be restarted");
+            return;
+        }
         if !self.poll_filter_chain_stable() {
             log::warn!("filter-chain did not stay up after its restart");
             self.enter_filter_chain_safe_mode();
@@ -176,9 +184,17 @@ impl Runtime {
         if !CONFS.iter().any(|n| dir.join(n).exists()) {
             return true;
         }
+        // What cannot be started has not crashed.
+        if !self.services.can_manage() {
+            log::info!("filter-chain not checked: its init system is not one ASM can drive (#320)");
+            return true;
+        }
         let healthy = if !self.services.is_active(FILTER_CHAIN) {
             log::warn!("filter-chain is not running — starting it");
-            self.services.start(FILTER_CHAIN);
+            if !self.services.start(FILTER_CHAIN) {
+                log::warn!("filter-chain could not be started");
+                return true;
+            }
             self.poll_filter_chain_stable()
         } else {
             match self.services.nrestarts(FILTER_CHAIN) {

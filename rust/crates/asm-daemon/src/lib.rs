@@ -364,7 +364,7 @@ impl Daemon {
                     let due = last_request.is_none_or(|t| t.elapsed() >= interval);
                     if !interval.is_zero() && due && !e.poll_paused() {
                         last_request = Some(Instant::now());
-                        let asked = e.request_status();
+                        let asked = e.poll_status();
                         if matches!(asked, Err(HidError::Gone)) {
                             return self.detach(false);
                         }
@@ -474,6 +474,10 @@ fn wait_for_radio(e: &Engine) {
     for i in 1..=RADIO_PROBES {
         std::thread::sleep(delay);
         if e.probe_status(delay.as_secs_f64()) {
+            // Not every headset is polled for these.
+            if let Err(e) = e.request_extra_status() {
+                log::debug!("asking for the rest of the status failed: {e}");
+            }
             return log::info!("The headset answered after {i} tries");
         }
     }

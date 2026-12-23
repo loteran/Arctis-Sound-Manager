@@ -128,7 +128,7 @@ impl Screen {
         Piece { text, width: parts.iter().map(|(_, part)| len(part)).sum() }
     }
 
-    fn usage_pieces(&self, parser: &Parser) -> (Vec<Piece>, Option<Piece>) {
+    fn usage_pieces(&self, parser: &Parser) -> (Vec<Piece>, Vec<Piece>) {
         let (label, action) = ("\x1b[33m", "\x1b[32m");
         let options = parser.options().map(|o| {
             let name = o.names[0];
@@ -143,18 +143,19 @@ impl Screen {
             self.piece(&parts)
         });
         let rest = match parser.rest {
-            Rest::Nothing => None,
-            Rest::Words { metavar, .. } => Some(format!("[{metavar} ...]")),
-            Rest::Commands { .. } => Some(format!("{} ...", command_names(parser))),
+            Rest::Nothing => Vec::new(),
+            Rest::Words { metavar, .. } => vec![format!("[{metavar} ...]")],
+            Rest::Optional(words) => words.iter().map(|w| format!("[{}]", w.key)).collect(),
+            Rest::Commands { .. } => vec![format!("{} ...", command_names(parser))],
         };
-        (options.collect(), rest.map(|r| self.piece(&[(action, &r), (RESET, "")])))
+        let rest = rest.iter().map(|r| self.piece(&[(action, r), (RESET, "")]));
+        (options.collect(), rest.collect())
     }
 
     /// "usage: …", with a line break at the end.
     pub fn usage(&self, parser: &Parser, prog: &str) -> String {
         let prefix = "usage: ";
         let (options, rest) = self.usage_pieces(parser);
-        let rest: Vec<_> = rest.into_iter().collect();
         let all = [options.as_slice(), &rest].concat();
         let start = len(prefix) + len(prog) + 1;
         let used = start - 1 + all.iter().map(|p| p.width + 1).sum::<i64>();
@@ -200,6 +201,9 @@ impl Screen {
         let word = |name: &str| self.piece(&[("\x1b[1;32m", name), (RESET, "")]);
         let positionals: Vec<Row> = match parser.rest {
             Rest::Nothing => Vec::new(),
+            Rest::Optional(words) => {
+                words.iter().map(|w| Row { indent: 2, label: word(w.key), help: w.help }).collect()
+            }
             Rest::Words { metavar, help, .. } => vec![Row { indent: 2, label: word(metavar), help }],
             Rest::Commands { commands, .. } => {
                 let all = Row { indent: 2, label: word(&command_names(parser)), help: "" };

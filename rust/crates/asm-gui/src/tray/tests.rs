@@ -114,9 +114,6 @@ impl Host for FakeHost {
     fn exit(&self) {
         self.0.say("exit");
     }
-    fn first_status(&self) {
-        self.0.say("first status");
-    }
     fn apply_profile(&self, name: &str) -> Result<(), String> {
         self.0.say(format!("profile {name}"));
         Ok(())
@@ -124,9 +121,6 @@ impl Host for FakeHost {
     fn apply_sonar_preset(&self, channel: &str, name: &str) -> Result<(), String> {
         self.0.say(format!("preset {channel}/{name}"));
         if name == "bad" { Err("no".into()) } else { Ok(()) }
-    }
-    fn game_presets(&self) -> Vec<String> {
-        vec!["Flat".into(), "Doom".into()]
     }
 }
 
@@ -137,7 +131,8 @@ impl Runner for Commands {
         let line = cmd.argv.join(" ");
         let out = match line.as_str() {
             "pactl --format=json info" => r#"{"default_sink_name": "speakers"}"#,
-            "pactl --format=json list sinks" => r#"[{"index": 7, "name": "Arctis_Game"}]"#,
+            "pactl --format=json list sinks" => r#"[{"index": 7, "name": "Arctis_Game"},
+                {"index": 8, "name": "alsa_output.tv", "properties": {"node.nick": "Q95A"}}]"#,
             "pactl --format=json list sink-inputs" => {
                 r#"[{"index": 1, "sink": 7, "properties": {"application.name": "Doom"}}]"#
             }
@@ -201,6 +196,7 @@ impl Rig {
             host: Arc::new(FakeHost(r())),
             settings: cfg.join("general_settings.yaml"),
             games: cfg.join("game_presets.json"),
+            game_state: cfg.join("game_state.json"),
         })
         .unwrap();
         Some(Rig { tray, said, heard: RefCell::default(), panel, bus })
@@ -251,7 +247,6 @@ fn the_panel_sees_the_item() {
     let tray = &rig.tray;
     tray.start();
     rig.expect(&format!("registered {}", tray.name));
-    rig.expect("first status");
     assert!(tray.name.starts_with("org.kde.StatusNotifierItem-"));
 
     let item = rig.proxy(ITEM_PATH, "org.kde.StatusNotifierItem");
@@ -262,9 +257,18 @@ fn the_panel_sees_the_item() {
     assert!(!item.get_property::<bool>("ItemIsMenu").unwrap());
     let menu = item.get_property::<zvariant::OwnedObjectPath>("Menu").unwrap();
     assert_eq!(menu.as_str(), MENU_PATH);
-    let tip: OwnedValue = item.get_property("ToolTip").unwrap();
-    let tip = tip.downcast_ref::<Structure>().unwrap();
-    assert_eq!(tip.fields()[2], Variant::from("Arctis — 64%"));
+    let tip = |text: &str| {
+        // A new proxy: this one remembers the first answer.
+        let item = rig.proxy(ITEM_PATH, "org.kde.StatusNotifierItem");
+        let tip: OwnedValue = item.get_property("ToolTip").unwrap();
+        assert_eq!(tip.downcast_ref::<Structure>().unwrap().fields()[2], Variant::from(text));
+    };
+    tip("Arctis — 64%");
+    tray.on_mix(Some(Mix { channels: vec!["game".into()], level: 100, chat: 60 }));
+    tip("Arctis — 64%\nChatMix: Game 100% · Chat 60%");
+    // An update of the status keeps it.
+    tray.on_status(Value::Null);
+    tip("Arctis Sound Manager\nChatMix: Game 100% · Chat 60%");
     let icon: Vec<icon::Pixmap> = item.get_property("IconPixmap").unwrap();
     assert_eq!((icon.len(), icon[0].0, icon[0].1, icon[0].2.len()), (1, 64, 64, 64 * 64 * 4));
 
@@ -354,34 +358,97 @@ fn exit_stops_the_services() {
     let Some(rig) = Rig::new(true) else { return };
     rig.tray.prepare_audio();
     rig.expect("ran systemctl --user start filter-chain");
-    rig.tray.stop_services();
+    rig.tray.stop_services(true);
     rig.expect("ran pactl set-default-sink speakers");
-    rig.expect(
-        "ran systemctl --user stop arctis-manager arctis-video-router filter-chain",
-    );
+    rig.expect("ran systemctl --user stop arctis-manager arctis-video-router filter-chain");
 }
 
-/// The game's preset is applied, one picked by hand becomes the game's, and
-/// the menu offers the choice.
+#[test]
+fn a_profile_of_a_new_output_is_told_once() {
+    let Some(rig) = Rig::new(false) else { return };
+    let write = |seq: i64| {
+        let text = format!(r#"{{"event": {{"seq": {seq}, "profile": "Speakers", "output": "TV"}}}}"#);
+        std::fs::write(rig.tray.cfg.join(STATE_FILE), text).unwrap();
+    };
+    assert_eq!(rig.tray.on_output_profile(), None);
+    write(3);
+    assert_eq!(rig.tray.on_output_profile().as_deref(), Some("Speakers"));
+    let text = rig.tray.i18n.ui("output_profile_applied");
+    rig.expect(&format!("notified {}", text.replace("{profile}", "Speakers").replace("{output}", "TV")));
+    assert_eq!(rig.tray.on_output_profile(), None);
+    // The file was reset.
+    write(1);
+    assert_eq!(rig.tray.on_output_profile(), None);
+    write(2);
+    assert!(rig.tray.on_output_profile().is_some());
+}
+
+/// #478: systemd may hold these stops back until the tray is gone.
+#[test]
+fn a_signal_only_queues_the_stop() {
+    let Some(rig) = Rig::new(true) else { return };
+    rig.tray.stop_services(false);
+    rig.expect("ran systemctl --user stop --no-block arctis-manager arctis-video-router filter-chain");
+    assert!(rig.said.try_recv().is_err());
+}
+
+/// With the redirect on, the default of when the tray started is not put
+/// back, even while the chosen device goes by another nick.
+#[test]
+fn exit_redirects_to_another_output() {
+    let Some(rig) = Rig::new(true) else { return };
+    rig.tray.prepare_audio();
+    let settings = "redirect_audio_on_disconnect: true\nredirect_audio_on_disconnect_device: HDMI 0\n";
+    std::fs::write(&rig.tray.settings, settings).unwrap();
+    rig.tray.stop_services(true);
+    rig.expect("ran pactl set-default-sink alsa_output.tv");
+    assert!(!rig.heard.borrow().iter().any(|s| s.ends_with("speakers")));
+}
+
+/// The menu offers the choice for the game, and what the runner did is told
+/// once.
 #[test]
 fn presets_follow_games() {
     let Some(rig) = Rig::new(false) else { return };
     let cfg = rig.bus.dir.path().join("arctis_manager");
-    let file = cfg.join("game_presets.json");
-    let tray = rig.tray.clone();
-    std::thread::spawn(move || tray.games.run(&tray));
-    std::fs::write(&file, r#"{"enabled": true}"#).unwrap();
-    rig.tray.games.settings_changed();
-    rig.expect("preset game/Doom");
-    rig.expect("notified Sonar preset: Doom");
-    wait("the game's menu", || find(rig.tray.menu(), "Preset for Doom").is_some());
+    let write = |name: &str, text: &str| std::fs::write(cfg.join(name), text).unwrap();
+    let state = |seq: i64, kind: &str| {
+        let text = r#"{"game": {"key": "exe:doom", "title": "Doom"},
+            "event": {"seq": SEQ, "kind": "KIND", "preset": "Doom Eternal", "game": "Doom"}}"#;
+        write("game_state.json", &text.replace("SEQ", &seq.to_string()).replace("KIND", kind));
+    };
+    let has_menu = || find(rig.tray.menu(), "Preset for Doom").is_some();
+    write("game_presets.json", r#"{"enabled": false}"#);
+    state(3, "applied");
+    // Done before the tray started.
+    let old = Games::new(cfg.join("game_presets.json"), cfg.join("game_state.json"));
+    assert_eq!(old.news(), None);
 
-    // As if the user had chosen it in the window.
-    std::fs::write(cfg.join(".sonar_preset_game"), "Doom").unwrap();
-    std::fs::write(cfg.join(".sonar_favorites_game.json"), r#"["Halo"]"#).unwrap();
+    assert_eq!(rig.tray.on_games().as_deref(), Some("Doom Eternal"));
+    rig.expect("notified Sonar preset: Doom Eternal");
+    assert!(!has_menu(), "the feature is off");
+    write("game_presets.json", r#"{"enabled": true}"#);
+    assert_eq!(rig.tray.on_games(), None);
+    assert!(has_menu());
+
+    state(4, "remembered");
+    assert_eq!(rig.tray.on_games(), None);
+    let text = rig.tray.i18n.ui("auto_preset_remembered");
+    rig.expect(&format!("notified {}", text.replace("{preset}", "Doom Eternal").replace("{game}", "Doom")));
+    // The file was reset.
+    state(1, "applied");
+    assert_eq!(rig.tray.on_games(), None);
+    state(2, "applied");
+    assert!(rig.tray.on_games().is_some());
+    rig.expect("notified Sonar preset: Doom Eternal");
+    let more = rig.said.recv_timeout(Duration::from_millis(100));
+    assert!(more.is_err() && rig.heard.borrow().is_empty(), "{more:?}");
+
+    write(".sonar_favorites_game.json", r#"["Halo"]"#);
     rig.tray.rebuild_menu();
     rig.click("    Halo");
-    rig.expect("preset game/Halo");
-    let saved = Value::loads(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    assert_eq!(saved.get("games").get("exe:doom").get("preset").as_str(), Some("Halo"));
+    let saved = || Value::loads(&std::fs::read_to_string(cfg.join("game_presets.json")).unwrap()).unwrap();
+    wait("the choice", || saved().get("games").get("exe:doom").get("preset").as_str() == Some("Halo"));
+    // Applying it is the runner's.
+    assert!(rig.said.recv_timeout(Duration::from_millis(100)).is_err());
 }

@@ -31,8 +31,16 @@ pub struct Command {
 pub enum Rest {
     Nothing,
     Words { key: &'static str, metavar: &'static str, help: &'static str },
+    /// Up to one word for each of these.
+    Optional(&'static [Word]),
     /// One of these must follow.
     Commands { key: &'static str, commands: &'static [Command] },
+}
+
+pub struct Word {
+    /// Also what the help calls it.
+    pub key: &'static str,
+    pub help: &'static str,
 }
 
 pub struct Parser {
@@ -190,6 +198,7 @@ impl Parser {
         let mut unknown = Vec::new();
         let mut nested = Vec::new();
         let mut had_rest = false;
+        let mut given = 0;
         let mut i = 0;
         while i < args.len() {
             if let Some(Some(found)) = options.get(i) {
@@ -228,6 +237,16 @@ impl Parser {
                     }
                     out.args.push((key, Arg::Words(words)));
                     had_rest = true;
+                }
+                Rest::Optional(words) => {
+                    let texts = args[i..end].iter().enumerate();
+                    for (_, text) in texts.filter(|(n, _)| i + n != last) {
+                        match words.get(given) {
+                            Some(word) => out.args.push((word.key, Arg::Text(text.clone()))),
+                            None => unknown.push(text.clone()),
+                        }
+                        given += 1;
+                    }
                 }
                 _ => unknown.extend_from_slice(&args[i..end]),
             }
