@@ -151,14 +151,29 @@ pub fn native_streams(data: &Dump) -> Vec<NativeStream> {
                     .map(|k| prop(o, k))
                     .find(|v| v.truthy());
                 let (Some(app), Value::Dict(props)) = (app, o.get("info").get("props")) else { continue };
-                let pid = props.get("application.process.id").map_or_else(|| "0".into(), pyfmt::str);
                 let s = NativeStream {
-                    id, app_name: pyfmt::str(app), pid, props: props.clone(), sink_name: None, sink_id: None,
+                    id, app_name: pyfmt::str(app), pid: String::new(), props: props.clone(), sink_name: None,
+                    sink_id: None,
                 };
                 streams.insert(id, s);
             }
             _ => {}
         }
+    }
+    // PipeWire's ALSA plugin names the process on the client only, so a Wine
+    // game that plays through it could not be told from any other program.
+    let clients: HashMap<i64, &Value> =
+        of_kind(data, "Client").filter_map(|o| Some((id_of(o.get("id"))?, o))).collect();
+    for s in streams.values_mut() {
+        if let Some(client) = s.props.get("client.id").and_then(id_of).and_then(|id| clients.get(&id)) {
+            for key in ["application.process.binary", "application.process.id", "pipewire.sec.pid"] {
+                let value = prop(client, key);
+                if value.truthy() && !s.props.get(key).is_some_and(Value::truthy) {
+                    s.props.insert(key.into(), value.clone());
+                }
+            }
+        }
+        s.pid = s.props.get("application.process.id").map_or_else(|| "0".into(), pyfmt::str);
     }
     for o in of_kind(data, "Link") {
         let (Some(src), Some(dst)) = (info_id(o, "output-node-id"), info_id(o, "input-node-id")) else {

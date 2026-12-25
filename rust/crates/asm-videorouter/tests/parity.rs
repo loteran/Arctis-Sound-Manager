@@ -521,6 +521,48 @@ fn a_new_stream_is_not_a_move() {
     assert_eq!(app.pins(), dict! {"Chromium|game" => "Arctis_Media"}.into());
 }
 
+/// PipeWire's ALSA plugin tells the program and its process on the client
+/// only, not on the stream.
+#[test]
+fn games_that_play_through_alsa() {
+    let route = |binary: &str, steam: bool| {
+        let world = World::new();
+        let proc = world.home.path().join("proc/4321");
+        std::fs::create_dir_all(&proc).unwrap();
+        std::fs::write(proc.join("environ"), if steam { "A=b\0SteamGameId=238960\0" } else { "A=b\0" }).unwrap();
+        let object = |id: i64, kind: &str, props: Dict| {
+            let kind = format!("PipeWire:Interface:{kind}");
+            Value::from(dict! {"id" => id, "type" => kind, "info" => dict! {"props" => props}})
+        };
+        let app = format!("PipeWire ALSA [{binary}]");
+        let stream = dict! {
+            "application.name" => app.clone(), "client.id" => 7, "media.class" => "Stream/Output/Audio",
+            "node.name" => format!("alsa_playback.{binary}"),
+        };
+        let client = dict! {
+            "application.name" => app.clone(), "application.process.binary" => binary,
+            "application.process.id" => 4321, "client.api" => "alsa", "pipewire.sec.pid" => 4321,
+        };
+        let link = dict! {"output-node-id" => 8, "input-node-id" => 2};
+        let dump = vec![
+            object(2, "Node", dict! {"media.class" => "Audio/Sink", "node.name" => "Arctis_Media"}),
+            object(8, "Node", stream),
+            object(7, "Client", client),
+            dict! {"id" => 9, "type" => "PipeWire:Interface:Link", "info" => link}.into(),
+        ];
+        let sinks = ["Arctis_Game", "Arctis_Media"].iter().zip(1..);
+        let sinks: Vec<_> = sinks.map(|(n, i)| Value::from(dict! {"index" => i, "name" => *n})).collect();
+        let state = dict! {"sinks" => sinks, "default" => "Arctis_Media", "dump" => dump};
+        world.step(&dict! {"files" => dict! {"overrides" => "{}"}, "state" => state}.into());
+        world.router().process_tick().unwrap();
+        let pins = Value::loads(world.overrides().as_str().unwrap()).unwrap();
+        pins.get(&app).as_str().map(str::to_string)
+    };
+    assert_eq!(route("wine64-preloader", false).as_deref(), Some("Arctis_Game"));
+    assert_eq!(route("tf_linux64", true).as_deref(), Some("Arctis_Game"));
+    assert_eq!(route("aplay", false), None);
+}
+
 /// Moved back from the speakers in the desktop's sound settings (#444).
 #[test]
 fn back_to_the_headset_undoes_a_pin_elsewhere() {
