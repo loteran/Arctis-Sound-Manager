@@ -428,8 +428,9 @@ fn nova_5_audio_source() {
     r.engine.request_status().unwrap();
     assert!(r.fake.commands().iter().any(|f| f[0] == 0xab));
     eventually(|| source(&r).as_str() == Some("audio_source_bluetooth"));
-    r.engine.handle(&[0xaa, 0, 3]);
-    assert_eq!(source(&r).as_str(), Some("audio_source_dongle"));
+    // Behind the replies still to be read, as on the wire.
+    r.fake.push(&[0xaa, 0, 3]);
+    eventually(|| source(&r).as_str() == Some("audio_source_dongle"));
 
     r.engine.set_setting("audio_source", 1).unwrap();
     r.engine.set_setting("wireless_mode", 0).unwrap();
