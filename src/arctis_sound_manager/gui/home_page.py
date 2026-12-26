@@ -1023,10 +1023,8 @@ class AudioCard(QWidget):
         self._output_picker = picker
         self._output_btn.setVisible(picker is not None)
         if picker is not None:
-            # Both a user pick and an automatic fallback/return move the live
-            # label; only the former changes the saved device. The Output
-            # selector exposes them as separate signals, the per-channel ones
-            # only have target_changed.
+            # Follow picks, Output's automatic fallback/return, and external
+            # changes the Equalizer selectors pick up before Home polls again.
             for signal_name in ("target_changed", "live_target_changed", "labels_changed",
                                 "configured_target_changed"):
                 signal = getattr(picker, signal_name, None)

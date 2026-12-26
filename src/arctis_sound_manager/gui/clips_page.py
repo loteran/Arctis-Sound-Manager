@@ -737,22 +737,22 @@ class ClipsPage(QWidget):
                 "Your desktop did not offer a shortcut editor."))
 
     def _update_shortcut_label(self) -> None:
-        self._shortcut_btn.setEnabled(bool(self._shortcut and self._shortcut.available))
-        trigger = self._shortcut.current_trigger() if self._shortcut else None
+        registered = bool(self._shortcut and self._shortcut.registered())
+        self._shortcut_btn.setEnabled(registered)
+        trigger = self._shortcut.current_trigger() if registered else None
         if trigger:
             # Just the combination: the row it sits in is already labelled
             # "Shortcut:", and repeating it read as "Shortcut: Shortcut: Alt+F".
             self._shortcut_lbl.setText(str(trigger))
-        elif self._shortcut is not None and self._shortcut.available:
+        elif registered:
             # Bound, but the compositor has not reported the combination yet.
             self._shortcut_lbl.setText(_tr(
                 "clips_shortcut_pending",
                 "Shortcut registered — see your system shortcut settings."))
         else:
             self._shortcut_lbl.setText(_tr(
-                "clips_shortcut_none",
-                "No global shortcut — this desktop does not offer the "
-                "GlobalShortcuts portal."))
+                "clips_shortcut_unassigned",
+                "No global shortcut is set for saving clips."))
 
     # ── capture control ───────────────────────────────────────────────────────
 

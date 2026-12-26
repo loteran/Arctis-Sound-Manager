@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, QThreadPool, QTimer, Signal, Slot
 
 from arctis_sound_manager.clip_shortcut import DEFAULT_TRIGGER, SHORTCUT_ID, GlobalShortcuts
 from arctis_sound_manager.device_shortcuts import cycle_configured, load_shortcuts, portal_trigger
+from arctis_sound_manager.gui.hyprland_shortcuts import HyprlandShortcuts, socket_path
 from arctis_sound_manager.i18n import I18n
 from arctis_sound_manager.remote_control import RemoteError
 
@@ -26,12 +27,19 @@ class ShortcutController(QObject):
         super().__init__(parent)
         self._portal = None
         self._binding = None
+        self._dialog = None
         self._clip = None
         self._keys = {}
         self._requested = {}
         self._pending = set()
         self._closed = False
         self._finished.connect(self._report)
+        path = socket_path()
+        self._hyprland = HyprlandShortcuts(path, self) if path else None
+        if self._hyprland:
+            self._hyprland.activated.connect(self._cycle)
+            self._hyprland.notify.connect(self.notify)
+            self._hyprland.changed.connect(self.changed)
 
     def set_clip(self, callback):
         self._clip = callback
@@ -42,24 +50,52 @@ class ShortcutController(QObject):
         if self._clip and not self._closed:
             self._clip()
 
+    def _clip_trigger(self):
+        if not self._clip:
+            return None
+        # Desktops report a localized display string. Use it when it can
+        # be parsed and reserve the preferred key otherwise.
+        actual = self.current_trigger()
+        if isinstance(actual, str) and actual:
+            return portal_trigger(actual) or DEFAULT_TRIGGER
+        return DEFAULT_TRIGGER
+
     def reload(self, *, retry=False):
         if self._closed:
             return
         actions = {}
-        if self._clip:
-            actions[SHORTCUT_ID] = (I18n.translate("ui", "clips_save"), DEFAULT_TRIGGER,
-                                    self._save_clip)
+        keys = {}
+        direct = {}
+
+        def activate(sid, callback, *args):
+            # Ignore activations from pending or superseded sessions.
+            if self._keys is keys and self.registered(sid):
+                callback(*args)
+
+        clip_trigger = self._clip_trigger()
+        if clip_trigger:
+            keys[SHORTCUT_ID] = DEFAULT_TRIGGER
+            actions[SHORTCUT_ID] = (I18n.translate("ui", "clips_save"), clip_trigger,
+                                    partial(activate, SHORTCUT_ID, self._save_clip))
         for channel, entry in load_shortcuts().items():
             trigger = portal_trigger(entry["key"])
+            if trigger and self._hyprland and entry.get("hyprland"):
+                direct[channel] = entry["key"]
+                continue
             if trigger:
+                sid = "cycle-" + channel
+                keys[sid] = trigger
                 description = I18n.translate("ui", "device_cycle_action").format(_label(channel))
-                # If Clips was enabled later, let the desktop offer a free key.
-                preferred = "" if self._clip and trigger == DEFAULT_TRIGGER else trigger
-                actions["cycle-" + channel] = (description, preferred, partial(self._cycle, channel))
+                # If Clips was enabled later, let the desktop offer a free key
+                # without treating the existing device preference as changed.
+                preferred = "" if trigger == clip_trigger else trigger
+                actions[sid] = (description, preferred, partial(activate, sid, self._cycle, channel))
+
+        if self._hyprland:
+            self._hyprland.apply(direct, force=retry)
 
         # Editing the order alone must not prompt again. Each activation
         # reads the saved list, just like a desktop binding invoking asm-cli.
-        keys = {sid: action[1] for sid, action in actions.items()}
         if keys == self._requested and not retry:
             return
         self._requested = keys
@@ -69,9 +105,9 @@ class ShortcutController(QObject):
         if self.available and keys == self._keys and all(self.current_trigger(s) for s in keys):
             return
 
-        # Never leave a removed binding active. When only adding a shortcut,
-        # keep the previous session (including Clips) if the user cancels.
-        if self._portal and not self._keys.items() <= keys.items():
+        # A session cannot unbind individual actions. Keep it until the
+        # replacement succeeds only if some shortcuts are still wanted.
+        if self._portal and not (self._keys.items() & keys.items()):
             self._portal.close()
             self._portal = None
             self._keys = {}
@@ -92,23 +128,40 @@ class ShortcutController(QObject):
     def available(self):
         return bool(self._portal and self._portal.available)
 
+    def registered(self, sid=SHORTCUT_ID):
+        # Stop dispatching and advertising an old binding as soon as its
+        # preference changes, even while the portal prompt is still open.
+        return bool(self.available and sid in self._keys
+                    and self._keys[sid] == self._requested.get(sid)
+                    and self._portal.registered(sid))
+
     def current_trigger(self, sid=SHORTCUT_ID):
-        return self._portal.current_trigger(sid) if self.available else None
+        return self._portal.current_trigger(sid) if self.registered(sid) else None
 
     def triggers(self):
-        if not self.available:
+        direct = self._hyprland.active if self._hyprland else {}
+        if not self.available and not direct:
             return None
-        return {sid.removeprefix("cycle-"): trigger for sid in self._keys
-                if sid.startswith("cycle-") and (trigger := self.current_trigger(sid))}
+        portal = {sid.removeprefix("cycle-"): trigger for sid in self._keys
+                  if sid.startswith("cycle-") and (trigger := self.current_trigger(sid))}
+        return {**portal, **direct}
 
     def configure(self):
         return self.available and self._portal.configure()
 
     def edit(self, parent):
+        if self._closed:
+            return
+        if self._dialog is not None:
+            self._dialog.raise_()
+            self._dialog.activateWindow()
+            return
         from arctis_sound_manager.gui.device_shortcuts_dialog import DeviceShortcutsDialog
         dlg = DeviceShortcutsDialog(parent, triggers=self.triggers(),
-                                    clip_trigger=DEFAULT_TRIGGER if self._clip else None,
+                                    check_hyprland=self._hyprland.check if self._hyprland else None,
+                                    clip_trigger=self._clip_trigger(),
                                     configure=self.configure if self.available else None)
+        self._dialog = dlg
 
         def update():
             dlg.update_triggers(self.triggers())
@@ -117,9 +170,10 @@ class ShortcutController(QObject):
         try:
             accepted = dlg.exec()
         finally:
+            self._dialog = None
             self.changed.disconnect(update)
             dlg.deleteLater()
-        if accepted:
+        if accepted and not self._closed:
             self.reload(retry=True)
             if any(s.startswith("cycle-") and not self.current_trigger(s) for s in self._requested):
                 self.notify.emit(I18n.translate("ui", "device_cycle_fallback"))
@@ -149,6 +203,10 @@ class ShortcutController(QObject):
 
     def close(self):
         self._closed = True
+        if self._hyprland:
+            self._hyprland.close()
+        if self._dialog is not None:
+            self._dialog.reject()
         if self._binding:
             self._binding.close()
             self._binding = None

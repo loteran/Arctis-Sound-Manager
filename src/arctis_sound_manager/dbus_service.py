@@ -468,6 +468,12 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
         generic = self.core_engine.generic_devices() if hasattr(self.core_engine, 'generic_devices') else None
         if generic is not None:
             settings['generic_device'] = generic
+        if self.core_engine.device_config:
+            # Node names, including in generic mode where there are no HID
+            # settings. Chat can be a different PCM from Game on one card.
+            settings['physical_out'] = device_state.get_physical_out_game()
+            settings['physical_out_chat'] = device_state.get_physical_out_chat()
+            settings['physical_in'] = device_state.get_physical_in()
         if self.core_engine.device_config and self.core_engine.device_settings:
             settings.update({'device': self.core_engine.device_settings.settings})
             settings['settings_config'].update({
@@ -482,9 +488,6 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
             }
             # Expose device identification for the GUI (headset page, telemetry)
             settings['device_name'] = device_state.get_device_name()
-            # The headset sink ASM feeds, so GUI pickers can name the right
-            # device when more than one SteelSeries headset is plugged in.
-            settings['physical_out'] = device_state.get_physical_out_game()
             settings['vendor_id']   = f"0x{self.core_engine.device_config.vendor_id:04x}"
             settings['product_id']  = (
                 f"0x{self.core_engine.usb_device.idProduct:04x}"

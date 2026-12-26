@@ -45,7 +45,7 @@ class GlobalShortcuts:
         self._notify = on_changed
         self.session: str | None = None
         self.available = False
-        self._shortcuts: dict[str, str] = {}
+        self._shortcuts: dict[str, str | None] = {}
         self._subscriptions: list[int] = []
         self._loop = None
 
@@ -167,22 +167,22 @@ class GlobalShortcuts:
         """Record what the compositor actually bound, per shortcut id."""
         self._shortcuts.clear()
         for entry in shortcuts:
-            try:
-                sid, props = entry[0], entry[1]
-            except (TypeError, IndexError):
+            if not isinstance(entry, (tuple, list)) or len(entry) != 2:
                 continue
-            if sid not in self._actions or not isinstance(props, dict):
+            sid, props = entry
+            if not isinstance(sid, str) or sid not in self._actions or not isinstance(props, dict):
                 continue
+            # Some desktops register an action but report no physical key.
+            # An omitted action, in contrast, must not receive activations.
             trigger = props.get("trigger_description") or props.get("trigger")
-            if isinstance(trigger, str):
-                self._shortcuts[sid] = trigger
+            self._shortcuts[sid] = trigger if isinstance(trigger, str) and trigger.strip() else None
 
     def _on_activated(self, _c, _s, _p, _i, _sig, params) -> None:
         try:
             session, shortcut_id = params.unpack()[:2]
         except Exception:
             return
-        if not self.available or session != self.session or shortcut_id not in self._actions:
+        if session != self.session or not self.registered(shortcut_id):
             return
         try:
             self._actions[shortcut_id][2]()
@@ -208,6 +208,10 @@ class GlobalShortcuts:
                 self._notify()
 
     # ── queries ───────────────────────────────────────────────────────────────
+
+    def registered(self, shortcut_id: str) -> bool:
+        """Whether the latest portal response includes this action."""
+        return self.available and shortcut_id in self._shortcuts
 
     def current_trigger(self, shortcut_id: str) -> str | None:
         """What the compositor bound, or None if it has not said yet.

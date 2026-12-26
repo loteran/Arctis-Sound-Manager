@@ -833,6 +833,16 @@ The tray requests shortcuts through the desktop's
 using PyGObject. The desktop can assign a different key. Reopen the editor
 to see the binding it reports, or use **Desktop settings** where available.
 
+On [Hyprland with Lua](https://wiki.hypr.land/0.57.0/configuring/core/binds/),
+check **Bind directly in Hyprland while ASM is running** for each channel
+you want ASM to handle. This is optional. It works even if the portal
+leaves the key unassigned. ASM checks existing bindings with `hyprctl`,
+listens for [Hyprland events](https://wiki.hypr.land/ipc/), and restores
+its bindings on startup and configuration reload. It leaves your config
+files untouched and releases its own bindings on exit. If a key is in use,
+pick a free one or keep your existing desktop binding and use the CLI.
+Linux keyboards may report F16 as Launch (7).
+
 For an exact desktop binding or a macropad, leave the preferred key blank,
 save your list, and use **Copy command**. These commands use the same lists
 and work with the tray closed as long as the daemon is running.

@@ -89,6 +89,34 @@ def test_one_session_dispatches_each_action_and_reports_granted_triggers(portal)
     assert portal.call_sync.call_args.args[3] == "ConfigureShortcuts"
 
 
+def test_registration_without_a_key_is_distinct_from_an_omitted_action(portal):
+    fired = []
+    keys = GlobalShortcuts({
+        SHORTCUT_ID: ("Clip", DEFAULT_TRIGGER, lambda: fired.append("clip")),
+        "mic": ("Microphone", "F16", lambda: fired.append("mic")),
+    })
+    portal.response = (0, {"shortcuts": [(SHORTCUT_ID, {"trigger_description": ""})]})
+    assert keys.bind()
+
+    def activate(sid):
+        portal.signals["Activated"](None, None, None, None, None, _params(keys.session, sid))
+
+    activate("mic")
+    activate(SHORTCUT_ID)
+    assert fired == ["clip"]
+    assert keys.registered(SHORTCUT_ID) and keys.current_trigger(SHORTCUT_ID) is None
+    assert not keys.registered("mic")
+    portal.signals["ShortcutsChanged"](
+        None, None, None, None, None, _params(keys.session, [("mic", {})]))
+    activate(SHORTCUT_ID)
+    activate("mic")
+    assert fired == ["clip", "mic"]
+    assert not keys.registered(SHORTCUT_ID)
+    assert keys.registered("mic") and keys.current_trigger("mic") is None
+    keys.close()
+    assert not keys.registered("mic")
+
+
 def test_missing_portal_is_not_a_global_binding(monkeypatch):
     monkeypatch.setitem(sys.modules, "gi", None)
     keys = GlobalShortcuts({"mic": ("Microphone", "F16", Mock())})

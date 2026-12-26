@@ -33,8 +33,13 @@ def load_shortcuts() -> dict:
         return {}
     if not isinstance(data, dict):
         return {}
-    return {ch: {"devices": entry["devices"], "key": entry.get("key", "")}
-            for ch, entry in data.items() if _valid_entry(ch, entry)}
+    result = {}
+    for channel, entry in data.items():
+        if _valid_entry(channel, entry):
+            result[channel] = {"devices": entry["devices"], "key": entry.get("key", "")}
+            if entry.get("hyprland") is True and entry.get("key"):
+                result[channel]["hyprland"] = True
+    return result
 
 
 def save_shortcuts(config: dict) -> None:
@@ -99,7 +104,3 @@ def portal_trigger(text: str) -> str:
     else:
         return ""
     return "+".join([*parts, symbol]) if symbol else ""
-
-
-def validate_key(text: str) -> bool:
-    return not text or bool(portal_trigger(text))

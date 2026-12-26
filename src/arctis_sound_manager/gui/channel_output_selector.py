@@ -32,6 +32,7 @@ from arctis_sound_manager.gui.channel_outputs import (
     channel_output_options, load_channel_outputs, set_channel_output,
 )
 from arctis_sound_manager.i18n import I18n
+from arctis_sound_manager.pw_utils import resolve_device_name
 
 logger = logging.getLogger("ChannelOutputSelector")
 
@@ -48,8 +49,8 @@ class ChannelOutputSelector(QWidget):
     """A plain "send this channel's audio to…" combo, bound to one channel."""
 
     target_changed = Signal(str)
-    # The list or its labels changed (a device came or went) without the
-    # selection changing: anything echoing current_label() must re-read it.
+    # A refresh changed the devices or the saved selection (e.g. asm-cli).
+    # Anything echoing current_label() must re-read it, without applying a pick.
     labels_changed = Signal()
 
     def __init__(self, channel: str, parent=None):
@@ -122,15 +123,20 @@ class ChannelOutputSelector(QWidget):
 
     def refresh(self) -> None:
         devices = self._available()
+        current = load_channel_outputs().get(self._channel, "")
+        if not isinstance(current, str):
+            current = ""
+        if devices == self._devices and current == self._current:
+            return
+        self._current = current
         if devices != self._devices:
             self._devices = devices
             self._rebuild_combo()
-            self.labels_changed.emit()
-
-        current = load_channel_outputs().get(self._channel, "")
-        if current != self._current:
-            self._current = current
-            self._select(current)
+        # Match the daemon's profile rename and headset fallback, while
+        # keeping the saved id for Home's poll and a later reconnection.
+        candidates = ((name, "") for name, _ in devices)
+        self._select(resolve_device_name(current, candidates) or "")
+        self.labels_changed.emit()
 
     def _rebuild_combo(self) -> None:
         self._suppress = True
@@ -140,7 +146,6 @@ class ChannelOutputSelector(QWidget):
                 self._combo.addItem(label, device_id)
         finally:
             self._suppress = False
-        self._select(self._current)
 
     def _select(self, device_id: str) -> None:
         self._suppress = True

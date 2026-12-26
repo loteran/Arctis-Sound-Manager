@@ -7,12 +7,15 @@ import fcntl
 import json
 import os
 from collections import Counter
+from collections.abc import Iterable
+from contextlib import suppress
 from pathlib import Path
 
 from arctis_sound_manager import constants, pw_utils as pw, shared_pulse
-from arctis_sound_manager.external_output import pick_external_sink
+from arctis_sound_manager.external_output import load_output_passthrough, pick_external_sink
 from arctis_sound_manager.gui import channel_outputs as co
 from arctis_sound_manager.output_memory import OutputMemory
+from arctis_sound_manager.power_status import HeadsetPower, power_status_from_json
 from arctis_sound_manager.remote_control import RemoteError, _eq_mode
 
 CHANNELS = ("micro", "game", "chat", "media", "aux", "output")
@@ -28,6 +31,8 @@ def _call(member: str, *args: str):
     async def request():
         if member == "ApplyChannelOutputs":
             path, interface = constants.DBUS_CONFIG_OBJECT_PATH, constants.DBUS_CONFIG_INTERFACE_NAME
+        elif member == "GetStatus":
+            path, interface = constants.DBUS_STATUS_OBJECT_PATH, constants.DBUS_STATUS_INTERFACE_NAME
         else:
             path, interface = constants.DBUS_SETTINGS_OBJECT_PATH, constants.DBUS_SETTINGS_INTERFACE_NAME
         bus = await MessageBus().connect()
@@ -67,8 +72,14 @@ def _options(channel: str):
     options = co.channel_output_options(sinks)
     # The picker's synthetic default means "back to the headset". A hotkey
     # should never select it when the headset is not connected.
-    if not any(not pw.is_external_output_sink(s) for s in physical):
+    headsets = [s for s in physical if not pw.is_external_output_sink(s)]
+    if not headsets:
         options = options[1:]
+    elif len(headsets) > 1:
+        # Until the daemon identifies the active device, don't guess from
+        # enumeration order. The editor runs before Home has polled settings.
+        from arctis_sound_manager.i18n import I18n
+        options[0] = ("", I18n.translate("ui", "headset_output"))
     return options, sinks
 
 
@@ -82,8 +93,16 @@ def device_options(channel: str) -> list[tuple[str, str]]:
         raise RemoteError("could not list the audio devices") from exc
 
 
+def resolve_devices(channel: str, devices: Iterable[str], available: Iterable[str]) -> list[str]:
+    """Follow sink profile changes, keeping order and unavailable choices."""
+    if channel != "micro":
+        candidates = [(name, "") for name in available]
+        devices = (pw.resolve_device_name(d, candidates) or d for d in devices)
+    return list(dict.fromkeys(devices))
+
+
 def _next(devices: list[str], available: dict[str, str], current: str | None) -> str:
-    choices = list(dict.fromkeys(d for d in devices if d in available))
+    choices = [d for d in devices if d in available]
     if not choices or choices == [current]:
         raise RemoteError("no other selected device is connected")
     if current not in choices:
@@ -103,6 +122,126 @@ def _mic_source(graph: list, capture: str) -> str | None:
     return None
 
 
+def _offline_nodes(settings: dict) -> set[str]:
+    """Only a positive OFF reading disqualifies the active receiver's nodes."""
+    nodes = {settings.get(k) for k in ("physical_out", "physical_out_chat", "physical_in")}
+    nodes -= {None, ""}
+    if nodes and "generic_device" not in settings:
+        with suppress(RemoteError):
+            if power_status_from_json(_call("GetStatus")) is HeadsetPower.OFF:
+                return nodes
+    return set()
+
+
+def _linked_to(channel: str, target: str, graph: list) -> bool:
+    """Check all outgoing links of the selected EQ, including its DSP stage."""
+    nodes = {o["id"]: o["info"]["props"].get("node.name") for o in graph
+             if o["type"].endswith(":Node")}
+    counts = Counter(nodes.values())
+
+    def destination(playback: str) -> str | None:
+        if counts[playback] != 1:
+            return None
+        sinks = set()
+        for obj in graph:
+            if not obj["type"].endswith(":Link"):
+                continue
+            info = obj["info"]
+            props = info["props"]
+            if nodes.get(props.get("link.output.node")) == playback:
+                if info.get("state") == "error":
+                    return None
+                sinks.add(nodes.get(props.get("link.input.node")))
+        return sinks.pop() if len(sinks) == 1 else None
+
+    sink = destination(f"effect_output.sonar-{channel}-eq")
+    if sink and sink.startswith("effect_input."):
+        # Downmix, HeSuVi and the surround-levels stage all have paired
+        # effect_input.* / effect_output.* nodes.
+        sink = destination(sink.replace("effect_input.", "effect_output.", 1))
+    return sink == target and counts[target] == 1
+
+
+def _apply(channel: str, target: str) -> None:
+    # ApplyChannelOutputs acknowledges a full pass, not this particular
+    # route. A disappearing target may even have fallen back to the headset.
+    if not _call("ApplyChannelOutputs"):
+        raise RemoteError(f"could not apply the {channel} output")
+    pw.invalidate_pw_snapshot()
+    graph = pw.pw_dump_or_none() or []
+    if channel == "output" and load_output_passthrough():
+        # The router places apps on the sink directly. The EQ must be idle.
+        if pw.pw_node_exists(target, graph):
+            return
+    elif _linked_to(channel, target, graph):
+        return
+    raise RemoteError(f"could not link {channel} to {target}")
+
+
+def _switch_mixer(channel, devices, labels, live, settings) -> str:
+    physical = settings.get("physical_out")
+    if "generic_device" in settings:
+        # Older daemons only exposed the generic device's display name.
+        physical = physical or pw.resolve_device_name(
+            settings["general"].get("generic_output_device"), pw.sink_candidates(live))
+    elif channel == "chat":
+        physical = settings.get("physical_out_chat", physical)
+    headset = next((s for s in live if s.name == physical), None)
+    if headset is not None and physical not in labels:
+        labels[""] = pw.sink_label(headset, pw.unstable_nicks(live)) or physical
+
+    saved = co.load_channel_outputs()
+    previous = saved.get(channel)
+    current = pw.resolve_device_name(previous, pw.sink_candidates(live)) or physical
+    if current == physical and "" in labels:
+        current = ""
+    target = _next(devices, labels, current)
+    if target:
+        saved[channel] = target
+    else:
+        saved.pop(channel, None)
+    co.save_channel_outputs(saved)
+    try:
+        _apply(channel, target or physical)
+    except Exception:
+        # The GUI can change a sibling channel while we wait for the daemon.
+        saved = co.load_channel_outputs()
+        if saved.get(channel, "") == target:
+            if previous is None:
+                saved.pop(channel, None)
+            else:
+                saved[channel] = previous
+            co.save_channel_outputs(saved)
+            with suppress(RemoteError):
+                _call("ApplyChannelOutputs")
+        raise
+    return labels[target]
+
+
+def _switch_output(devices, labels, sinks, live, graph, previous) -> str:
+    # Auto-detection might pick a newly connected HDMI sink while Output
+    # still plays through the speakers. Passthrough bypasses the EQ.
+    configured = pick_external_sink(live, previous)
+    current = configured.name if configured else None
+    if not current or (not previous and not load_output_passthrough()):
+        current = pw.loopback_link_target(pw.SONAR_OUTPUT_NODE, graph) or current
+    target = _next(devices, labels, current)
+    sink = next(s for s in live if s.name == target)
+    key = pw.sink_identity(sink, pw.unstable_nicks(sinks))
+    _call("SetSetting", "external_output_device", json.dumps(key))
+    try:
+        _apply("output", target)
+    except Exception:
+        _call("SetSetting", "external_output_device", json.dumps(previous))
+        with suppress(RemoteError):
+            _call("ApplyChannelOutputs")
+        raise
+    memory = OutputMemory.load()
+    memory.remember(target)
+    memory.save()
+    return labels[target]
+
+
 def _cycle(channel: str, devices: list[str]) -> str:
     options, sinks = _options(channel)
     graph = pw.pw_dump_or_none() or []
@@ -111,52 +250,35 @@ def _cycle(channel: str, devices: list[str]) -> str:
     capture = f"effect_input.sonar-{channel}-eq"
     if names[capture] != 1:
         raise RemoteError(f"the Sonar {channel} channel is unavailable")
-    # Pulse may still list a device just unplugged. Reject ambiguous node
-    # names too, before persisting a target the link layer would refuse.
-    labels = {key: label for key, label in options if not key or names[key] == 1}
-    if channel != "micro":
-        # Switching a card profile can rename a sink (stereo to surround).
-        candidates = [(name, "") for name in labels]
-        devices = [pw.resolve_device_name(d, candidates) or d for d in devices]
     settings = json.loads(_call("GetSettings"))
     general = settings["general"]
-
+    offline = _offline_nodes(settings)
+    # Resolve the current route and alternatives against the same snapshot.
+    # Pulse may still list a target that PipeWire has already dropped.
+    labels = {key: label for key, label in options
+              if key and names[key] == 1 and key not in offline}
+    devices = resolve_devices(channel, devices, labels)
     if channel == "micro":
-        current = general.get("micro_input_source")
-        if current not in labels:
-            current = _mic_source(graph, capture)
+        previous = general.get("micro_input_source")
+        current = previous if previous in labels else _mic_source(graph, capture)
         target = _next(devices, labels, current)
         _call("SetSetting", "micro_input_source", json.dumps(target))
-        if not pw.ensure_capture_link(target, capture):
-            raise RemoteError("microphone selected but not linked to Sonar yet")
-    elif channel == "output":
-        configured = pick_external_sink(sinks, general.get("external_output_device"))
-        current = (configured.name if configured else
-                   pw.loopback_link_target(pw.SONAR_OUTPUT_NODE, graph))
-        target = _next(devices, labels, current)
-        sink = next(s for s in sinks if s.name == target)
-        key = pw.sink_identity(sink, pw.unstable_nicks(sinks))
-        _call("SetSetting", "external_output_device", json.dumps(key))
-        memory = OutputMemory.load()
-        memory.remember(target)
-        memory.save()
-        _call("ApplyChannelOutputs")
-    else:
-        saved = co.load_channel_outputs()
-        current = pw.resolve_device_name(saved.get(channel, ""), pw.sink_candidates(sinks))
-        physical = settings.get("physical_out")
-        if names[physical] != 1 or not any(s.name == physical for s in sinks):
-            labels.pop("", None)
-        if not current or current == physical:
-            current = "" if "" in labels else physical
-        target = _next(devices, labels, current)
-        if target:
-            saved[channel] = target
-        else:
-            saved.pop(channel, None)
-        co.save_channel_outputs(saved)
-        _call("ApplyChannelOutputs")
-    return labels[target]
+        try:
+            if not pw.ensure_capture_link(target, capture):
+                raise RemoteError("could not link microphone to Sonar")
+        except Exception:
+            _call("SetSetting", "micro_input_source", json.dumps(previous))
+            if current in labels:
+                pw.ensure_capture_link(current, capture)
+            raise
+        return labels[target]
+
+    live = [s for s in sinks if names[s.name] == 1 and s.name not in offline
+            and pw.is_external_output_sink(s, allow_headset=True)]
+    if channel == "output":
+        return _switch_output(devices, labels, sinks, live, graph,
+                              general.get("external_output_device"))
+    return _switch_mixer(channel, devices, labels, live, settings)
 
 
 def cycle_device(channel: str, devices: list[str]) -> str:

@@ -140,6 +140,52 @@ def test_clips_shortcut_conflict_is_explained(editor):
     assert "Alt+F" in dialog._error.text()
 
 
+def test_clips_enabled_later_does_not_block_a_reassigned_shortcut(editor, monkeypatch):
+    config = {"game": {"devices": ["", "usb"], "key": "Alt+F"}}
+    monkeypatch.setattr(device_shortcuts, "load_shortcuts", lambda: config)
+    dialog = DeviceShortcutsDialog(triggers={"game": "F18"}, clip_trigger="ALT+f")
+    dialog._tabs.setCurrentIndex(device_cycle.CHANNELS.index("game"))
+    dialog._list.setCurrentRow(1)
+    dialog._move(-1)
+    dialog._tabs.setCurrentIndex(0)
+    dialog.accept()
+    _, saved, _ = editor
+    assert saved == [{"game": {"devices": ["usb", ""], "key": "Alt+F"}}]
+    dialog.deleteLater()
+
+
+def test_profile_rename_keeps_order_and_a_different_offline_connector(editor, monkeypatch):
+    dialog, saved, _ = editor
+    old = "alsa_output.card.hdmi-surround71"
+    hdmi = "alsa_output.card.hdmi-stereo"
+    offline = old + "-extra1"
+    dialog._draft["game"]["devices"] = [old, offline, "", hdmi]
+    monkeypatch.setattr(device_cycle, "device_options", lambda ch: [("", "Arctis"), (hdmi, "TV")])
+    dialog._tabs.setCurrentIndex(device_cycle.CHANNELS.index("game"))
+    assert dialog._list.count() == 3
+    assert dialog._list.item(0).text() == "TV"
+    assert dialog._list.item(0).checkState() == Qt.CheckState.Checked
+    assert offline in dialog._list.item(1).text()
+    dialog.accept()
+    assert saved[0]["game"]["devices"] == [hdmi, offline, ""]
+
+
+def test_two_profiles_of_one_device_are_not_a_pair_even_on_an_unvisited_tab(editor, monkeypatch):
+    dialog, saved, _ = editor
+    hdmi = "alsa_output.card.hdmi-stereo"
+    dialog._draft["game"]["devices"] = [hdmi.replace("stereo", "surround71"), hdmi]
+    monkeypatch.setattr(device_cycle, "device_options", lambda ch: [("", "Arctis"), (hdmi, "TV")])
+    dialog.accept()
+    assert not saved
+    assert dialog._channel == "game"
+    assert dialog._error.text()
+    assert dialog._list.count() == 2
+    assert dialog._list.item(0).text() == "TV"
+    dialog._list.item(1).setCheckState(Qt.CheckState.Checked)
+    dialog.accept()
+    assert saved[0]["game"]["devices"] == [hdmi, ""]
+
+
 def test_settings_opens_editor_and_cancel_leaves_disk_untouched(monkeypatch, tmp_path):
     from unittest.mock import Mock
     from PySide6.QtCore import QTimer
