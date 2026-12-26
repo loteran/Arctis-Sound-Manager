@@ -1,0 +1,762 @@
+[
+ {
+  "name": "empty",
+  "case": {
+   "name": "empty"
+  },
+  "stdout": "============================================================\n  ASM dinit diagnostic\n  Read-only — no changes made to your system\n============================================================\n\n────────────────────────────────────────────────────────────\n  A. Init system\n────────────────────────────────────────────────────────────\n  [!!]  PID 1 is NOT dinit — wrong diagnostic script?  →  found: unknown\n  [!!]  dinitctl not found or not accessible\n  [--]  dinit service dir: ~HOME~/.config/dinit.d  →  absent\n  [--]  dinit service dir: /etc/dinit.d  →  absent\n  [--]  dinit service dir: /usr/lib/dinit.d  →  absent\n\n────────────────────────────────────────────────────────────\n  B. ASM dinit service files\n────────────────────────────────────────────────────────────\n\n  ── arctis-manager\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-manager\n  [--]  dinitctl status arctis-manager  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-manager  →  absent — service won't autostart after next login\n\n  ── arctis-video-router\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-video-router\n  [--]  dinitctl status arctis-video-router  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-video-router  →  absent — service won't autostart after next login\n\n  ── arctis-stream-guard\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-stream-guard\n  [--]  dinitctl status arctis-stream-guard  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-stream-guard  →  absent — service won't autostart after next login\n\n  ── pipewire-filter-chain\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/pipewire-filter-chain\n  [--]  dinitctl status pipewire-filter-chain  →  not running\n  [--]  autostart (waits-for.d symlink) for pipewire-filter-chain  →  absent — service won't autostart after next login\n\n  ── arctis-gui (XDG autostart)\n  [--]  XDG autostart entry for arctis-gui  →  absent — GUI won't start on login\n\n────────────────────────────────────────────────────────────\n  C. PipeWire\n────────────────────────────────────────────────────────────\n  [--]  PipeWire NOT running (pactl info failed)\n  [--]  dinitctl status pipewire  →  not running via dinit\n  [--]  filter-chain process running (checked via /proc)\n  [--]  wpctl status failed — PipeWire not reachable?\n  [--]  virtual-sinks conf  →  ~HOME~/.config/pipewire/pipewire.conf.d/10-arctis-virtual-sinks.conf\n  [--]  filter-chain HeSuVi conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf\n  [--]  filter-chain HeSuVi media conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi-media.conf\n\n────────────────────────────────────────────────────────────\n  D. ASM install state\n────────────────────────────────────────────────────────────\n  [--]  asm-daemon  →  not in PATH\n  [--]  asm-gui  →  not in PATH\n  [--]  asm-router  →  not in PATH\n  [--]  asm-stream-guard  →  not in PATH\n  [--]  asm-clipd  →  not in PATH\n  [--]  asm-cli  →  not in PATH\n  [--]  asm-diag-dinit  →  not in PATH\n  [--]  ASM version  →  could not determine\n  [--]  HRIR file  →  absent\n\n────────────────────────────────────────────────────────────\n  E. udev rules\n────────────────────────────────────────────────────────────\n  [--]  udev rules file absent  →  /etc/udev/rules.d/91-steelseries-arctis.rules\n  [--]  early uaccess ACL rules file absent  →  /etc/udev/rules.d/70-steelseries-arctis-uaccess.rules\n  [--]  lsusb not available\n\n────────────────────────────────────────────────────────────\n  F. D-Bus session\n────────────────────────────────────────────────────────────\n  [--]  DBUS_SESSION_BUS_ADDRESS not set\n  [--]  dbus-send available  →  absent\n  [--]  D-Bus session bus reachable (Peer.Ping)\n\n────────────────────────────────────────────────────────────\n  G. Dinit implementation checks\n────────────────────────────────────────────────────────────\n  [--]  filter-chain.conf path (service file absent or command not parsed)\n  [--]  filter-chain.conf file check skipped\n  [--]  arctis-manager service file present\n  [--]  depends-on = pipewire present in arctis-manager  →  no depends-on found\n  [--]  pipewire service exists in dinit (dinitctl status pipewire)  →  not detected via dinitctl\n  [--]  XDG autostart for arctis-gui present  →  ~/.config/autostart/arctis-gui-autostart.desktop\n\n============================================================\n  JSON summary\n============================================================\n{\n  \"init\": \"unknown\",\n  \"dinitctl_version\": null,\n  \"services_present\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"services_running\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"services_enabled\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"xdg_autostart\": false,\n  \"filter_chain_conf_absolute\": null,\n  \"filter_chain_conf_exists\": null,\n  \"filter_chain_running\": false,\n  \"virtual_sinks_visible\": false,\n  \"udev_rules\": false,\n  \"udev_uaccess_rules\": false,\n  \"hrir\": false,\n  \"dbus_ok\": false,\n  \"asm_version\": null,\n  \"pipewire_version\": null,\n  \"corrections\": {\n    \"correction_b_absolute\": null,\n    \"correction_b_exists\": null,\n    \"correction_c_am_present\": false,\n    \"correction_c_depends_pipewire\": false,\n    \"pipewire_via_dinit\": false,\n    \"xdg_autostart\": false\n  }\n}\n\n============================================================\n  Paste the output above in GitHub issue #25:\n  https://github.com/loteran/Arctis-Sound-Manager/issues/25\n============================================================\n",
+  "calls": [
+   {
+    "argv": [
+     "dinitctl",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-manager"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-video-router"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-stream-guard"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire-filter-chain"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "pactl",
+     "info"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "wpctl",
+     "status"
+    ],
+    "timeout": 5
+   },
+   {
+    "argv": [
+     "asm-daemon",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dbus-send",
+     "--session",
+     "--dest=org.freedesktop.DBus",
+     "--type=method_call",
+     "--print-reply",
+     "/org/freedesktop/DBus",
+     "org.freedesktop.DBus.Peer.Ping"
+    ],
+    "timeout": 4
+   }
+  ],
+  "exit": 0,
+  "error": null
+ },
+ {
+  "name": "healthy",
+  "case": {
+   "name": "healthy",
+   "files": {
+    "/proc/1/comm": "dinit\n",
+    "/proc/123/cmdline": "/usr/bin/pipewire\u0000-c\u0000filter-chain.conf\u0000",
+    "/proc/self/cmdline": "pipewire filter-chain",
+    "/proc/77/cmdline": "bash\u0000",
+    "~/.config/dinit.d/arctis-manager": "type = process\ncommand = /usr/bin/asm-daemon\nrestart = true\ndepends-on = pipewire\nlogfile = /tmp/arctis-manager.log\n",
+    "~/.config/dinit.d/arctis-video-router": "type = process\ncommand = /usr/bin/asm-router\nrestart = true\ndepends-on = arctis-manager\nlogfile = /tmp/arctis-video-router.log\n",
+    "~/.config/dinit.d/arctis-stream-guard": "type = process\ncommand = /usr/bin/asm-stream-guard\n",
+    "~/.config/dinit.d/pipewire-filter-chain": "type = process\ncommand = /usr/bin/pipewire -c ~HOME~/.config/pipewire/filter-chain.conf\nrestart = true\n# Adjust depends-on if PipeWire has a different service name on your distro.\ndepends-on = pipewire\nlogfile = /tmp/pipewire-filter-chain.log\n",
+    "~/.config/dinit.d/boot.d/arctis-manager": "",
+    "~/.config/dinit.d/boot.d/pipewire-filter-chain": "",
+    "/etc/dinit.d/user.waits-for.d/arctis-video-router": "",
+    "/usr/lib/dinit.d/README": "",
+    "~/.config/pipewire/filter-chain.conf": "# fc\n",
+    "~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf": "x",
+    "~/.config/autostart/arctis-gui-autostart.desktop": "[Desktop Entry]\n",
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "RIFF....",
+    "/etc/udev/rules.d/91-steelseries-arctis.rules": "SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"1038\"\n",
+    "/etc/udev/rules.d/70-steelseries-arctis-uaccess.rules": "x\n"
+   },
+   "which": [
+    "dinitctl",
+    "asm-daemon",
+    "asm-gui",
+    "asm-router",
+    "asm-stream-guard",
+    "asm-clipd",
+    "asm-cli",
+    "asm-diag-dinit",
+    "lsusb",
+    "dbus-send",
+    "pactl",
+    "wpctl"
+   ],
+   "env": {
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus,guid=0123456789abcdef0123456789abcdef-é-and-more-text"
+   },
+   "cmds": {
+    "dinitctl --version": {
+     "rc": 0,
+     "stdout": "  Dinit version 0.19.0.\nCopyright\n"
+    },
+    "dinitctl status arctis-manager": {
+     "rc": 0,
+     "stdout": "Service: x\n    State: STARTED\n"
+    },
+    "dinitctl status arctis-video-router": {
+     "rc": 0,
+     "stdout": "State: started\n"
+    },
+    "dinitctl status arctis-stream-guard": {
+     "rc": 1,
+     "stdout": "    State: STOPPED\n"
+    },
+    "dinitctl status pipewire-filter-chain": {
+     "rc": 0,
+     "stdout": "Service: x\n    State: STARTED\n"
+    },
+    "dinitctl status pipewire": {
+     "rc": 0,
+     "stdout": "Service: x\n    State: STARTED\n"
+    },
+    "pactl info": {
+     "rc": 0,
+     "stdout": "Server String: /run/user/1000/pulse/native\r\nLibrary Protocol Version: 35\nServer Name: PulseAudio (on PipeWire 1.4.2)\nServer Version: 15.0.0\n"
+    },
+    "wpctl status": {
+     "rc": 0,
+     "stdout": "Audio\n ├─ Sinks:\n │  *   45. Arctis_Game [vol: 1.00]\n │      46. Arctis_Chat [vol: 1.00]\n │      47. Arctis_Media [vol: 1.00]\n │  48. Arctis_Game monitor\n │  49. Arctis_Chat monitor\n │  50. Arctis_Media monitor\n │  51. Arctis_Game extra\n"
+    },
+    "asm-daemon --version": {
+     "rc": 0,
+     "stdout": "1.7.15\n"
+    },
+    "lsusb": {
+     "rc": 0,
+     "stdout": "Bus 001 Device 002: ID 8087:0029 Intel Corp.\nBus 003 Device 005: ID 1038:12e0 SteelSeries ApS Arctis Nova Pro Wireless  \nBus 003 Device 006: ID 0000:0000 SteelSeries thing\n"
+    },
+    "dbus-send --session --dest=org.freedesktop.DBus --type=method_call --print-reply /org/freedesktop/DBus org.freedesktop.DBus.Peer.Ping": {
+     "rc": 0,
+     "stdout": "method return\n"
+    }
+   }
+  },
+  "stdout": "============================================================\n  ASM dinit diagnostic\n  Read-only — no changes made to your system\n============================================================\n\n────────────────────────────────────────────────────────────\n  A. Init system\n────────────────────────────────────────────────────────────\n  [ok]  PID 1 is dinit  →  dinit\n  [ok]  dinitctl accessible  →  Dinit version 0.19.0.\n  [ok]  dinit service dir: ~HOME~/.config/dinit.d  →  exists\n  [ok]  dinit service dir: /etc/dinit.d  →  exists\n  [ok]  dinit service dir: /usr/lib/dinit.d  →  exists\n\n────────────────────────────────────────────────────────────\n  B. ASM dinit service files\n────────────────────────────────────────────────────────────\n\n  ── arctis-manager\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/arctis-manager\n  [ok]  dinitctl status arctis-manager  →  Service: x\n  [ok]  autostart (waits-for.d symlink) for arctis-manager  →  found\n  [ii]  depends-on  →  pipewire\n\n  ── arctis-video-router\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/arctis-video-router\n  [ok]  dinitctl status arctis-video-router  →  State: started\n  [ok]  autostart (waits-for.d symlink) for arctis-video-router  →  found\n  [ii]  depends-on  →  arctis-manager\n\n  ── arctis-stream-guard\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/arctis-stream-guard\n  [--]  dinitctl status arctis-stream-guard  →  State: STOPPED\n  [--]  autostart (waits-for.d symlink) for arctis-stream-guard  →  absent — service won't autostart after next login\n  [--]  no depends-on found in service file\n\n  ── pipewire-filter-chain\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/pipewire-filter-chain\n  [ok]  dinitctl status pipewire-filter-chain  →  Service: x\n  [ok]  autostart (waits-for.d symlink) for pipewire-filter-chain  →  found\n  [ii]  depends-on  →  pipewire\n  [ii]  command  →  /usr/bin/pipewire -c ~HOME~/.config/pipewire/filter-chain.conf\n  [ok]  filter-chain.conf path is absolute  →  ~HOME~/.config/pipewire/filter-chain.conf\n  [ok]  filter-chain.conf file exists  →  ~HOME~/.config/pipewire/filter-chain.conf\n\n  ── arctis-gui (XDG autostart)\n  [ok]  XDG autostart entry for arctis-gui  →  ~HOME~/.config/autostart/arctis-gui-autostart.desktop\n\n────────────────────────────────────────────────────────────\n  C. PipeWire\n────────────────────────────────────────────────────────────\n  [ok]  PipeWire running (pactl info)  →  15.0.0\n      Server Name: PulseAudio (on PipeWire 1.4.2)\n      Server Version: 15.0.0\n  [ok]  dinitctl status pipewire  →  Service: x\n  [ok]  filter-chain process running (checked via /proc)\n  [ok]  ASM virtual sinks visible in wpctl\n      │  *   45. Arctis_Game [vol: 1.00]\n      │  48. Arctis_Game monitor\n      │  51. Arctis_Game extra\n      │      46. Arctis_Chat [vol: 1.00]\n      │  49. Arctis_Chat monitor\n      │      47. Arctis_Media [vol: 1.00]\n  [--]  virtual-sinks conf  →  ~HOME~/.config/pipewire/pipewire.conf.d/10-arctis-virtual-sinks.conf\n  [ok]  filter-chain HeSuVi conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf\n  [--]  filter-chain HeSuVi media conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi-media.conf\n\n────────────────────────────────────────────────────────────\n  D. ASM install state\n────────────────────────────────────────────────────────────\n  [ok]  asm-daemon  →  /usr/bin/asm-daemon\n  [ok]  asm-gui  →  /usr/bin/asm-gui\n  [ok]  asm-router  →  /usr/bin/asm-router\n  [ok]  asm-stream-guard  →  /usr/bin/asm-stream-guard\n  [ok]  asm-clipd  →  /usr/bin/asm-clipd\n  [ok]  asm-cli  →  /usr/bin/asm-cli\n  [ok]  asm-diag-dinit  →  /usr/bin/asm-diag-dinit\n  [ok]  ASM version  →  1.7.15\n  [ok]  HRIR file  →  ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n────────────────────────────────────────────────────────────\n  E. udev rules\n────────────────────────────────────────────────────────────\n  [ok]  udev rules file present  →  /etc/udev/rules.d/91-steelseries-arctis.rules\n  [ok]  SteelSeries vendor ID 0x1038 found in rules\n  [ok]  early uaccess ACL rules file present  →  /etc/udev/rules.d/70-steelseries-arctis-uaccess.rules\n  [ok]  SteelSeries devices found via lsusb\n      Bus 003 Device 005: ID 1038:12e0 SteelSeries ApS Arctis Nova Pro Wireless\n      Bus 003 Device 006: ID 0000:0000 SteelSeries thing\n\n────────────────────────────────────────────────────────────\n  F. D-Bus session\n────────────────────────────────────────────────────────────\n  [ok]  DBUS_SESSION_BUS_ADDRESS set  →  unix:path=/run/user/1000/bus,guid=0123456789abcdef0123456789abcdef-é-a\n  [ok]  dbus-send available  →  /usr/bin/dbus-send\n  [ok]  D-Bus session bus reachable (Peer.Ping)\n\n────────────────────────────────────────────────────────────\n  G. Dinit implementation checks\n────────────────────────────────────────────────────────────\n  [ok]  filter-chain.conf path is absolute\n  [ok]  filter-chain.conf file exists at that path\n  [ok]  arctis-manager service file present\n  [ok]  depends-on = pipewire present in arctis-manager  →  found: ['pipewire']\n  [ok]  pipewire service exists in dinit (dinitctl status pipewire)  →  running\n  [ok]  XDG autostart for arctis-gui present  →  ~/.config/autostart/arctis-gui-autostart.desktop\n\n============================================================\n  JSON summary\n============================================================\n{\n  \"init\": \"dinit\",\n  \"dinitctl_version\": \"Dinit version 0.19.0.\",\n  \"services_present\": {\n    \"arctis-manager\": true,\n    \"arctis-video-router\": true,\n    \"arctis-stream-guard\": true,\n    \"pipewire-filter-chain\": true\n  },\n  \"services_running\": {\n    \"arctis-manager\": true,\n    \"arctis-video-router\": true,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": true\n  },\n  \"services_enabled\": {\n    \"arctis-manager\": true,\n    \"arctis-video-router\": true,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": true\n  },\n  \"xdg_autostart\": true,\n  \"filter_chain_conf_absolute\": true,\n  \"filter_chain_conf_exists\": true,\n  \"filter_chain_running\": true,\n  \"virtual_sinks_visible\": true,\n  \"udev_rules\": true,\n  \"udev_uaccess_rules\": true,\n  \"hrir\": true,\n  \"dbus_ok\": true,\n  \"asm_version\": \"1.7.15\",\n  \"pipewire_version\": \"15.0.0\",\n  \"corrections\": {\n    \"correction_b_absolute\": true,\n    \"correction_b_exists\": true,\n    \"correction_c_am_present\": true,\n    \"correction_c_depends_pipewire\": true,\n    \"pipewire_via_dinit\": true,\n    \"xdg_autostart\": true\n  }\n}\n\n============================================================\n  Paste the output above in GitHub issue #25:\n  https://github.com/loteran/Arctis-Sound-Manager/issues/25\n============================================================\n",
+  "calls": [
+   {
+    "argv": [
+     "dinitctl",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-manager"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-video-router"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-stream-guard"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire-filter-chain"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "pactl",
+     "info"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "wpctl",
+     "status"
+    ],
+    "timeout": 5
+   },
+   {
+    "argv": [
+     "asm-daemon",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "lsusb"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dbus-send",
+     "--session",
+     "--dest=org.freedesktop.DBus",
+     "--type=method_call",
+     "--print-reply",
+     "/org/freedesktop/DBus",
+     "org.freedesktop.DBus.Peer.Ping"
+    ],
+    "timeout": 4
+   }
+  ],
+  "exit": 0,
+  "error": null
+ },
+ {
+  "name": "relative_and_broken",
+  "case": {
+   "name": "relative_and_broken",
+   "files": {
+    "/proc/1/comm": "systemd\n",
+    "~/.config/dinit.d/arctis-manager": "type = process\ncommand=/usr/bin/asm-daemon\n",
+    "~/.config/dinit.d/arctis-video-router": "",
+    "~/.config/dinit.d/pipewire-filter-chain": "command = pipewire -c filter-chain.conf\ndepends-on=pipewire\n",
+    "/etc/dinit.d/boot.d/x": "",
+    "/etc/udev/rules.d/91-steelseries-arctis.rules": "nothing here\n",
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "",
+    "~/proj/pyproject.toml": "[project]\nname = \"x\"\n  version = \"9.8.7\"\nversion = \"1\"\n",
+    "~/.config/pipewire/pipewire.conf.d/10-arctis-virtual-sinks.conf": "x"
+   },
+   "which": [
+    "dinitctl",
+    "lsusb",
+    "pactl"
+   ],
+   "env": {
+    "DBUS_SESSION_BUS_ADDRESS": "short"
+   },
+   "cmds": {
+    "dinitctl --version": {
+     "rc": 0,
+     "stdout": ""
+    },
+    "dinitctl status arctis-manager": {
+     "rc": 1,
+     "stdout": "started? no\n"
+    },
+    "dinitctl status pipewire": {
+     "rc": 3,
+     "stdout": ""
+    },
+    "dinitctl status arctis-stream-guard": {
+     "exc": "timeout"
+    },
+    "pactl info": {
+     "rc": 0,
+     "stdout": "Server Name: PipeWire\n"
+    },
+    "wpctl status": {
+     "rc": 0,
+     "stdout": "nothing\n"
+    },
+    "asm-daemon --version": {
+     "rc": 0,
+     "stdout": "  \n"
+    },
+    "lsusb": {
+     "rc": 0,
+     "stdout": "Bus 001 Device 002: ID 8087:0029 Intel Corp.\n"
+    }
+   }
+  },
+  "stdout": "============================================================\n  ASM dinit diagnostic\n  Read-only — no changes made to your system\n============================================================\n\n────────────────────────────────────────────────────────────\n  A. Init system\n────────────────────────────────────────────────────────────\n  [!!]  PID 1 is NOT dinit — wrong diagnostic script?  →  found: systemd\n  [ok]  dinitctl accessible\n  [ok]  dinit service dir: ~HOME~/.config/dinit.d  →  exists\n  [ok]  dinit service dir: /etc/dinit.d  →  exists\n  [--]  dinit service dir: /usr/lib/dinit.d  →  absent\n\n────────────────────────────────────────────────────────────\n  B. ASM dinit service files\n────────────────────────────────────────────────────────────\n\n  ── arctis-manager\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/arctis-manager\n  [--]  dinitctl status arctis-manager  →  started? no\n  [--]  autostart (waits-for.d symlink) for arctis-manager  →  absent — service won't autostart after next login\n  [--]  no depends-on found in service file\n\n  ── arctis-video-router\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/arctis-video-router\n  [--]  dinitctl status arctis-video-router  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-video-router  →  absent — service won't autostart after next login\n\n  ── arctis-stream-guard\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-stream-guard\n  [--]  dinitctl status arctis-stream-guard  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-stream-guard  →  absent — service won't autostart after next login\n\n  ── pipewire-filter-chain\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/pipewire-filter-chain\n  [--]  dinitctl status pipewire-filter-chain  →  not running\n  [--]  autostart (waits-for.d symlink) for pipewire-filter-chain  →  absent — service won't autostart after next login\n  [ii]  depends-on  →  pipewire\n  [ii]  command  →  pipewire -c filter-chain.conf\n  [!!]  filter-chain.conf path is RELATIVE — must be absolute  →  filter-chain.conf\n  [--]  filter-chain.conf file does NOT exist  →  filter-chain.conf\n\n  ── arctis-gui (XDG autostart)\n  [--]  XDG autostart entry for arctis-gui  →  absent — GUI won't start on login\n\n────────────────────────────────────────────────────────────\n  C. PipeWire\n────────────────────────────────────────────────────────────\n  [ok]  PipeWire running (pactl info)\n      Server Name: PipeWire\n  [--]  dinitctl status pipewire  →  not running via dinit\n  [--]  filter-chain process running (checked via /proc)\n  [--]  ASM virtual sinks not found in wpctl output\n  [ok]  virtual-sinks conf  →  ~HOME~/.config/pipewire/pipewire.conf.d/10-arctis-virtual-sinks.conf\n  [--]  filter-chain HeSuVi conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf\n  [--]  filter-chain HeSuVi media conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi-media.conf\n\n────────────────────────────────────────────────────────────\n  D. ASM install state\n────────────────────────────────────────────────────────────\n  [--]  asm-daemon  →  not in PATH\n  [--]  asm-gui  →  not in PATH\n  [--]  asm-router  →  not in PATH\n  [--]  asm-stream-guard  →  not in PATH\n  [--]  asm-clipd  →  not in PATH\n  [--]  asm-cli  →  not in PATH\n  [--]  asm-diag-dinit  →  not in PATH\n  [ok]  ASM version  →  9.8.7\n  [--]  HRIR file  →  ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n────────────────────────────────────────────────────────────\n  E. udev rules\n────────────────────────────────────────────────────────────\n  [ok]  udev rules file present  →  /etc/udev/rules.d/91-steelseries-arctis.rules\n  [!!]  SteelSeries vendor ID 0x1038 NOT found in rules\n  [--]  early uaccess ACL rules file absent  →  /etc/udev/rules.d/70-steelseries-arctis-uaccess.rules\n  [--]  no SteelSeries USB devices found via lsusb\n\n────────────────────────────────────────────────────────────\n  F. D-Bus session\n────────────────────────────────────────────────────────────\n  [ok]  DBUS_SESSION_BUS_ADDRESS set  →  short\n  [--]  dbus-send available  →  absent\n  [--]  D-Bus session bus reachable (Peer.Ping)\n\n────────────────────────────────────────────────────────────\n  G. Dinit implementation checks\n────────────────────────────────────────────────────────────\n  [!!]  filter-chain.conf path is RELATIVE\n  [!!]  filter-chain.conf file does NOT exist at that path\n  [ok]  arctis-manager service file present\n  [--]  depends-on = pipewire present in arctis-manager  →  no depends-on found\n  [--]  pipewire service exists in dinit (dinitctl status pipewire)  →  not detected via dinitctl\n  [--]  XDG autostart for arctis-gui present  →  ~/.config/autostart/arctis-gui-autostart.desktop\n\n============================================================\n  JSON summary\n============================================================\n{\n  \"init\": \"systemd\",\n  \"dinitctl_version\": \"\",\n  \"services_present\": {\n    \"arctis-manager\": true,\n    \"arctis-video-router\": true,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": true\n  },\n  \"services_running\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"services_enabled\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"xdg_autostart\": false,\n  \"filter_chain_conf_absolute\": false,\n  \"filter_chain_conf_exists\": false,\n  \"filter_chain_running\": false,\n  \"virtual_sinks_visible\": false,\n  \"udev_rules\": true,\n  \"udev_uaccess_rules\": false,\n  \"hrir\": false,\n  \"dbus_ok\": false,\n  \"asm_version\": \"9.8.7\",\n  \"pipewire_version\": null,\n  \"corrections\": {\n    \"correction_b_absolute\": false,\n    \"correction_b_exists\": false,\n    \"correction_c_am_present\": true,\n    \"correction_c_depends_pipewire\": false,\n    \"pipewire_via_dinit\": false,\n    \"xdg_autostart\": false\n  }\n}\n\n============================================================\n  Paste the output above in GitHub issue #25:\n  https://github.com/loteran/Arctis-Sound-Manager/issues/25\n============================================================\n",
+  "calls": [
+   {
+    "argv": [
+     "dinitctl",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-manager"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-video-router"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-stream-guard"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire-filter-chain"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "pactl",
+     "info"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "wpctl",
+     "status"
+    ],
+    "timeout": 5
+   },
+   {
+    "argv": [
+     "asm-daemon",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "lsusb"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dbus-send",
+     "--session",
+     "--dest=org.freedesktop.DBus",
+     "--type=method_call",
+     "--print-reply",
+     "/org/freedesktop/DBus",
+     "org.freedesktop.DBus.Peer.Ping"
+    ],
+    "timeout": 4
+   }
+  ],
+  "exit": 0,
+  "error": null
+ },
+ {
+  "name": "abs_missing_conf_no_c",
+  "case": {
+   "name": "abs_missing_conf_no_c",
+   "files": {
+    "/proc/1/comm": "dinit",
+    "~/.config/dinit.d/pipewire-filter-chain": "command = /usr/bin/pipewire -c /nonexistent/fc.conf\n",
+    "~/.config/dinit.d/arctis-manager": "depends-on = dbus\ndepends-on = pipewire\n",
+    "~/.config/dinit.d/a.waits-for.d/arctis-stream-guard": "",
+    "~/proj/pyproject.toml": "version=\"bad\"\n"
+   },
+   "which": [
+    "lsusb",
+    "dbus-send"
+   ],
+   "cmds": {
+    "dinitctl status pipewire": {
+     "rc": 0,
+     "stdout": "nope\n"
+    },
+    "lsusb": {
+     "rc": 1,
+     "stdout": "1038 SteelSeries"
+    },
+    "wpctl status": {
+     "exc": "oserror"
+    },
+    "pactl info": {
+     "rc": 0,
+     "stdout_b64": "U2VydmVyIFZlcnNpb246IP8K"
+    }
+   }
+  },
+  "stdout": "============================================================\n  ASM dinit diagnostic\n  Read-only — no changes made to your system\n============================================================\n\n────────────────────────────────────────────────────────────\n  A. Init system\n────────────────────────────────────────────────────────────\n  [ok]  PID 1 is dinit  →  dinit\n  [!!]  dinitctl not found or not accessible\n  [ok]  dinit service dir: ~HOME~/.config/dinit.d  →  exists\n  [--]  dinit service dir: /etc/dinit.d  →  absent\n  [--]  dinit service dir: /usr/lib/dinit.d  →  absent\n\n────────────────────────────────────────────────────────────\n  B. ASM dinit service files\n────────────────────────────────────────────────────────────\n\n  ── arctis-manager\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/arctis-manager\n  [--]  dinitctl status arctis-manager  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-manager  →  absent — service won't autostart after next login\n  [ii]  depends-on  →  dbus, pipewire\n\n  ── arctis-video-router\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-video-router\n  [--]  dinitctl status arctis-video-router  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-video-router  →  absent — service won't autostart after next login\n\n  ── arctis-stream-guard\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-stream-guard\n  [--]  dinitctl status arctis-stream-guard  →  not running\n  [ok]  autostart (waits-for.d symlink) for arctis-stream-guard  →  found\n\n  ── pipewire-filter-chain\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/pipewire-filter-chain\n  [--]  dinitctl status pipewire-filter-chain  →  not running\n  [--]  autostart (waits-for.d symlink) for pipewire-filter-chain  →  absent — service won't autostart after next login\n  [--]  no depends-on found in service file\n  [ii]  command  →  /usr/bin/pipewire -c /nonexistent/fc.conf\n  [ok]  filter-chain.conf path is absolute  →  /nonexistent/fc.conf\n  [!!]  filter-chain.conf file does NOT exist  →  /nonexistent/fc.conf\n\n  ── arctis-gui (XDG autostart)\n  [--]  XDG autostart entry for arctis-gui  →  absent — GUI won't start on login\n\n────────────────────────────────────────────────────────────\n  C. PipeWire\n────────────────────────────────────────────────────────────\n  [--]  PipeWire NOT running (pactl info failed)\n  [--]  dinitctl status pipewire  →  nope\n  [--]  filter-chain process running (checked via /proc)\n  [--]  wpctl status failed — PipeWire not reachable?\n  [--]  virtual-sinks conf  →  ~HOME~/.config/pipewire/pipewire.conf.d/10-arctis-virtual-sinks.conf\n  [--]  filter-chain HeSuVi conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf\n  [--]  filter-chain HeSuVi media conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi-media.conf\n\n────────────────────────────────────────────────────────────\n  D. ASM install state\n────────────────────────────────────────────────────────────\n  [--]  asm-daemon  →  not in PATH\n  [--]  asm-gui  →  not in PATH\n  [--]  asm-router  →  not in PATH\n  [--]  asm-stream-guard  →  not in PATH\n  [--]  asm-clipd  →  not in PATH\n  [--]  asm-cli  →  not in PATH\n  [--]  asm-diag-dinit  →  not in PATH\n  [ok]  ASM version  →  bad\n  [--]  HRIR file  →  absent\n\n────────────────────────────────────────────────────────────\n  E. udev rules\n────────────────────────────────────────────────────────────\n  [--]  udev rules file absent  →  /etc/udev/rules.d/91-steelseries-arctis.rules\n  [--]  early uaccess ACL rules file absent  →  /etc/udev/rules.d/70-steelseries-arctis-uaccess.rules\n\n────────────────────────────────────────────────────────────\n  F. D-Bus session\n────────────────────────────────────────────────────────────\n  [--]  DBUS_SESSION_BUS_ADDRESS not set\n  [ok]  dbus-send available  →  /usr/bin/dbus-send\n  [--]  D-Bus session bus reachable (Peer.Ping)\n\n────────────────────────────────────────────────────────────\n  G. Dinit implementation checks\n────────────────────────────────────────────────────────────\n  [ok]  filter-chain.conf path is absolute\n  [!!]  filter-chain.conf file does NOT exist at that path\n  [ok]  arctis-manager service file present\n  [ok]  depends-on = pipewire present in arctis-manager  →  found: ['dbus', 'pipewire']\n  [--]  pipewire service exists in dinit (dinitctl status pipewire)  →  not detected via dinitctl\n  [--]  XDG autostart for arctis-gui present  →  ~/.config/autostart/arctis-gui-autostart.desktop\n\n============================================================\n  JSON summary\n============================================================\n{\n  \"init\": \"dinit\",\n  \"dinitctl_version\": null,\n  \"services_present\": {\n    \"arctis-manager\": true,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": true\n  },\n  \"services_running\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"services_enabled\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": true,\n    \"pipewire-filter-chain\": false\n  },\n  \"xdg_autostart\": false,\n  \"filter_chain_conf_absolute\": true,\n  \"filter_chain_conf_exists\": false,\n  \"filter_chain_running\": false,\n  \"virtual_sinks_visible\": false,\n  \"udev_rules\": false,\n  \"udev_uaccess_rules\": false,\n  \"hrir\": false,\n  \"dbus_ok\": false,\n  \"asm_version\": \"bad\",\n  \"pipewire_version\": null,\n  \"corrections\": {\n    \"correction_b_absolute\": true,\n    \"correction_b_exists\": false,\n    \"correction_c_am_present\": true,\n    \"correction_c_depends_pipewire\": true,\n    \"pipewire_via_dinit\": false,\n    \"xdg_autostart\": false\n  }\n}\n\n============================================================\n  Paste the output above in GitHub issue #25:\n  https://github.com/loteran/Arctis-Sound-Manager/issues/25\n============================================================\n",
+  "calls": [
+   {
+    "argv": [
+     "dinitctl",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-manager"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-video-router"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-stream-guard"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire-filter-chain"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "pactl",
+     "info"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "wpctl",
+     "status"
+    ],
+    "timeout": 5
+   },
+   {
+    "argv": [
+     "asm-daemon",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "lsusb"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dbus-send",
+     "--session",
+     "--dest=org.freedesktop.DBus",
+     "--type=method_call",
+     "--print-reply",
+     "/org/freedesktop/DBus",
+     "org.freedesktop.DBus.Peer.Ping"
+    ],
+    "timeout": 4
+   }
+  ],
+  "exit": 0,
+  "error": null
+ },
+ {
+  "name": "command_without_c",
+  "case": {
+   "name": "command_without_c",
+   "files": {
+    "/proc/1/comm": "",
+    "~/.config/dinit.d/pipewire-filter-chain": "command = /usr/bin/pipewire\n",
+    "~/proj/pyproject.toml": "x = 1\n"
+   },
+   "cmds": {
+    "pactl info": {
+     "rc": 0,
+     "stdout": "Server Version : 1.2 : 3\n"
+    }
+   }
+  },
+  "stdout": "============================================================\n  ASM dinit diagnostic\n  Read-only — no changes made to your system\n============================================================\n\n────────────────────────────────────────────────────────────\n  A. Init system\n────────────────────────────────────────────────────────────\n  [!!]  PID 1 is NOT dinit — wrong diagnostic script?  →  found: \n  [!!]  dinitctl not found or not accessible\n  [ok]  dinit service dir: ~HOME~/.config/dinit.d  →  exists\n  [--]  dinit service dir: /etc/dinit.d  →  absent\n  [--]  dinit service dir: /usr/lib/dinit.d  →  absent\n\n────────────────────────────────────────────────────────────\n  B. ASM dinit service files\n────────────────────────────────────────────────────────────\n\n  ── arctis-manager\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-manager\n  [--]  dinitctl status arctis-manager  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-manager  →  absent — service won't autostart after next login\n\n  ── arctis-video-router\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-video-router\n  [--]  dinitctl status arctis-video-router  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-video-router  →  absent — service won't autostart after next login\n\n  ── arctis-stream-guard\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-stream-guard\n  [--]  dinitctl status arctis-stream-guard  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-stream-guard  →  absent — service won't autostart after next login\n\n  ── pipewire-filter-chain\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/pipewire-filter-chain\n  [--]  dinitctl status pipewire-filter-chain  →  not running\n  [--]  autostart (waits-for.d symlink) for pipewire-filter-chain  →  absent — service won't autostart after next login\n  [--]  no depends-on found in service file\n  [ii]  command  →  /usr/bin/pipewire\n  [--]  could not extract -c <conf> from command line\n\n  ── arctis-gui (XDG autostart)\n  [--]  XDG autostart entry for arctis-gui  →  absent — GUI won't start on login\n\n────────────────────────────────────────────────────────────\n  C. PipeWire\n────────────────────────────────────────────────────────────\n  [ok]  PipeWire running (pactl info)  →  1.2 : 3\n      Server Version : 1.2 : 3\n  [--]  dinitctl status pipewire  →  not running via dinit\n  [--]  filter-chain process running (checked via /proc)\n  [--]  wpctl status failed — PipeWire not reachable?\n  [--]  virtual-sinks conf  →  ~HOME~/.config/pipewire/pipewire.conf.d/10-arctis-virtual-sinks.conf\n  [--]  filter-chain HeSuVi conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf\n  [--]  filter-chain HeSuVi media conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi-media.conf\n\n────────────────────────────────────────────────────────────\n  D. ASM install state\n────────────────────────────────────────────────────────────\n  [--]  asm-daemon  →  not in PATH\n  [--]  asm-gui  →  not in PATH\n  [--]  asm-router  →  not in PATH\n  [--]  asm-stream-guard  →  not in PATH\n  [--]  asm-clipd  →  not in PATH\n  [--]  asm-cli  →  not in PATH\n  [--]  asm-diag-dinit  →  not in PATH\n  [--]  ASM version  →  could not determine\n  [--]  HRIR file  →  absent\n\n────────────────────────────────────────────────────────────\n  E. udev rules\n────────────────────────────────────────────────────────────\n  [--]  udev rules file absent  →  /etc/udev/rules.d/91-steelseries-arctis.rules\n  [--]  early uaccess ACL rules file absent  →  /etc/udev/rules.d/70-steelseries-arctis-uaccess.rules\n  [--]  lsusb not available\n\n────────────────────────────────────────────────────────────\n  F. D-Bus session\n────────────────────────────────────────────────────────────\n  [--]  DBUS_SESSION_BUS_ADDRESS not set\n  [--]  dbus-send available  →  absent\n  [--]  D-Bus session bus reachable (Peer.Ping)\n\n────────────────────────────────────────────────────────────\n  G. Dinit implementation checks\n────────────────────────────────────────────────────────────\n  [--]  filter-chain.conf path (service file absent or command not parsed)\n  [--]  filter-chain.conf file check skipped\n  [--]  arctis-manager service file present\n  [--]  depends-on = pipewire present in arctis-manager  →  no depends-on found\n  [--]  pipewire service exists in dinit (dinitctl status pipewire)  →  not detected via dinitctl\n  [--]  XDG autostart for arctis-gui present  →  ~/.config/autostart/arctis-gui-autostart.desktop\n\n============================================================\n  JSON summary\n============================================================\n{\n  \"init\": \"\",\n  \"dinitctl_version\": null,\n  \"services_present\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": true\n  },\n  \"services_running\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"services_enabled\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"xdg_autostart\": false,\n  \"filter_chain_conf_absolute\": null,\n  \"filter_chain_conf_exists\": null,\n  \"filter_chain_running\": false,\n  \"virtual_sinks_visible\": false,\n  \"udev_rules\": false,\n  \"udev_uaccess_rules\": false,\n  \"hrir\": false,\n  \"dbus_ok\": false,\n  \"asm_version\": null,\n  \"pipewire_version\": \"1.2 : 3\",\n  \"corrections\": {\n    \"correction_b_absolute\": null,\n    \"correction_b_exists\": null,\n    \"correction_c_am_present\": false,\n    \"correction_c_depends_pipewire\": false,\n    \"pipewire_via_dinit\": false,\n    \"xdg_autostart\": false\n  }\n}\n\n============================================================\n  Paste the output above in GitHub issue #25:\n  https://github.com/loteran/Arctis-Sound-Manager/issues/25\n============================================================\n",
+  "calls": [
+   {
+    "argv": [
+     "dinitctl",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-manager"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-video-router"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-stream-guard"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire-filter-chain"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "pactl",
+     "info"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "wpctl",
+     "status"
+    ],
+    "timeout": 5
+   },
+   {
+    "argv": [
+     "asm-daemon",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dbus-send",
+     "--session",
+     "--dest=org.freedesktop.DBus",
+     "--type=method_call",
+     "--print-reply",
+     "/org/freedesktop/DBus",
+     "org.freedesktop.DBus.Peer.Ping"
+    ],
+    "timeout": 4
+   }
+  ],
+  "exit": 0,
+  "error": null
+ },
+ {
+  "name": "command_empty",
+  "case": {
+   "name": "command_empty",
+   "files": {
+    "~/.config/dinit.d/pipewire-filter-chain": "command =\n# c\n"
+   },
+   "cmds": {
+    "wpctl status": {
+     "rc": 0,
+     "stdout": " Arctis_Chat \n"
+    }
+   }
+  },
+  "stdout": "============================================================\n  ASM dinit diagnostic\n  Read-only — no changes made to your system\n============================================================\n\n────────────────────────────────────────────────────────────\n  A. Init system\n────────────────────────────────────────────────────────────\n  [!!]  PID 1 is NOT dinit — wrong diagnostic script?  →  found: unknown\n  [!!]  dinitctl not found or not accessible\n  [ok]  dinit service dir: ~HOME~/.config/dinit.d  →  exists\n  [--]  dinit service dir: /etc/dinit.d  →  absent\n  [--]  dinit service dir: /usr/lib/dinit.d  →  absent\n\n────────────────────────────────────────────────────────────\n  B. ASM dinit service files\n────────────────────────────────────────────────────────────\n\n  ── arctis-manager\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-manager\n  [--]  dinitctl status arctis-manager  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-manager  →  absent — service won't autostart after next login\n\n  ── arctis-video-router\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-video-router\n  [--]  dinitctl status arctis-video-router  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-video-router  →  absent — service won't autostart after next login\n\n  ── arctis-stream-guard\n  [--]  service file absent  →  ~HOME~/.config/dinit.d/arctis-stream-guard\n  [--]  dinitctl status arctis-stream-guard  →  not running\n  [--]  autostart (waits-for.d symlink) for arctis-stream-guard  →  absent — service won't autostart after next login\n\n  ── pipewire-filter-chain\n  [ok]  service file present  →  ~HOME~/.config/dinit.d/pipewire-filter-chain\n  [--]  dinitctl status pipewire-filter-chain  →  not running\n  [--]  autostart (waits-for.d symlink) for pipewire-filter-chain  →  absent — service won't autostart after next login\n  [--]  no depends-on found in service file\n\n  ── arctis-gui (XDG autostart)\n  [--]  XDG autostart entry for arctis-gui  →  absent — GUI won't start on login\n\n────────────────────────────────────────────────────────────\n  C. PipeWire\n────────────────────────────────────────────────────────────\n  [--]  PipeWire NOT running (pactl info failed)\n  [--]  dinitctl status pipewire  →  not running via dinit\n  [--]  filter-chain process running (checked via /proc)\n  [ok]  ASM virtual sinks visible in wpctl\n      Arctis_Chat\n  [--]  virtual-sinks conf  →  ~HOME~/.config/pipewire/pipewire.conf.d/10-arctis-virtual-sinks.conf\n  [--]  filter-chain HeSuVi conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf\n  [--]  filter-chain HeSuVi media conf  →  ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi-media.conf\n\n────────────────────────────────────────────────────────────\n  D. ASM install state\n────────────────────────────────────────────────────────────\n  [--]  asm-daemon  →  not in PATH\n  [--]  asm-gui  →  not in PATH\n  [--]  asm-router  →  not in PATH\n  [--]  asm-stream-guard  →  not in PATH\n  [--]  asm-clipd  →  not in PATH\n  [--]  asm-cli  →  not in PATH\n  [--]  asm-diag-dinit  →  not in PATH\n  [--]  ASM version  →  could not determine\n  [--]  HRIR file  →  absent\n\n────────────────────────────────────────────────────────────\n  E. udev rules\n────────────────────────────────────────────────────────────\n  [--]  udev rules file absent  →  /etc/udev/rules.d/91-steelseries-arctis.rules\n  [--]  early uaccess ACL rules file absent  →  /etc/udev/rules.d/70-steelseries-arctis-uaccess.rules\n  [--]  lsusb not available\n\n────────────────────────────────────────────────────────────\n  F. D-Bus session\n────────────────────────────────────────────────────────────\n  [--]  DBUS_SESSION_BUS_ADDRESS not set\n  [--]  dbus-send available  →  absent\n  [--]  D-Bus session bus reachable (Peer.Ping)\n\n────────────────────────────────────────────────────────────\n  G. Dinit implementation checks\n────────────────────────────────────────────────────────────\n  [--]  filter-chain.conf path (service file absent or command not parsed)\n  [--]  filter-chain.conf file check skipped\n  [--]  arctis-manager service file present\n  [--]  depends-on = pipewire present in arctis-manager  →  no depends-on found\n  [--]  pipewire service exists in dinit (dinitctl status pipewire)  →  not detected via dinitctl\n  [--]  XDG autostart for arctis-gui present  →  ~/.config/autostart/arctis-gui-autostart.desktop\n\n============================================================\n  JSON summary\n============================================================\n{\n  \"init\": \"unknown\",\n  \"dinitctl_version\": null,\n  \"services_present\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": true\n  },\n  \"services_running\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"services_enabled\": {\n    \"arctis-manager\": false,\n    \"arctis-video-router\": false,\n    \"arctis-stream-guard\": false,\n    \"pipewire-filter-chain\": false\n  },\n  \"xdg_autostart\": false,\n  \"filter_chain_conf_absolute\": null,\n  \"filter_chain_conf_exists\": null,\n  \"filter_chain_running\": false,\n  \"virtual_sinks_visible\": true,\n  \"udev_rules\": false,\n  \"udev_uaccess_rules\": false,\n  \"hrir\": false,\n  \"dbus_ok\": false,\n  \"asm_version\": null,\n  \"pipewire_version\": null,\n  \"corrections\": {\n    \"correction_b_absolute\": null,\n    \"correction_b_exists\": null,\n    \"correction_c_am_present\": false,\n    \"correction_c_depends_pipewire\": false,\n    \"pipewire_via_dinit\": false,\n    \"xdg_autostart\": false\n  }\n}\n\n============================================================\n  Paste the output above in GitHub issue #25:\n  https://github.com/loteran/Arctis-Sound-Manager/issues/25\n============================================================\n",
+  "calls": [
+   {
+    "argv": [
+     "dinitctl",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-manager"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-video-router"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "arctis-stream-guard"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire-filter-chain"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "pactl",
+     "info"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dinitctl",
+     "status",
+     "pipewire"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "wpctl",
+     "status"
+    ],
+    "timeout": 5
+   },
+   {
+    "argv": [
+     "asm-daemon",
+     "--version"
+    ],
+    "timeout": 4
+   },
+   {
+    "argv": [
+     "dbus-send",
+     "--session",
+     "--dest=org.freedesktop.DBus",
+     "--type=method_call",
+     "--print-reply",
+     "/org/freedesktop/DBus",
+     "org.freedesktop.DBus.Peer.Ping"
+    ],
+    "timeout": 4
+   }
+  ],
+  "exit": 0,
+  "error": null
+ },
+ {
+  "name": "crash_bad_utf8",
+  "case": {
+   "name": "crash_bad_utf8",
+   "files_b64": {
+    "/proc/1/comm": "ZGlu/2l0"
+   }
+  },
+  "stdout": "============================================================\n  ASM dinit diagnostic\n  Read-only — no changes made to your system\n============================================================\n\n────────────────────────────────────────────────────────────\n  A. Init system\n────────────────────────────────────────────────────────────\n",
+  "calls": [],
+  "exit": 1,
+  "error": "UnicodeDecodeError"
+ }
+]

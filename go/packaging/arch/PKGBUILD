@@ -1,0 +1,139 @@
+# Maintainer: loteran <https://github.com/loteran>
+# Go build of Arctis Sound Manager, from the local checkout (go/ + the data
+# under src/arctis_sound_manager). Build: cd go/packaging/arch && makepkg -f
+pkgname=arctis-sound-manager
+pkgver=2.0.0
+pkgrel=1
+pkgdesc="Linux app for SteelSeries Arctis headsets — mixer, Sonar EQ, ANC, mic processing, surround (Go build)"
+arch=('x86_64')
+url="https://github.com/loteran/Arctis-Sound-Manager"
+license=('GPL-3.0-or-later')
+depends=(
+    # asm-gui: GTK3 window with WebKitGTK, tray icon (librsvg/pango/cairo),
+    # ChatMix OSD (wayland-client), Clips capture (GStreamer).
+    'gtk3' 'webkit2gtk-4.1' 'librsvg' 'cairo' 'pango' 'wayland'
+    'gstreamer' 'gst-plugins-base-libs'
+    # Audio stack the daemon drives through pactl / pw-* / wpctl.
+    'pipewire' 'pipewire-pulse' 'wireplumber' 'libpulse'
+    # HeSuVi 7.1 filter-chain (plate_1423) and the HRIR download.
+    'swh-plugins' 'curl'
+)
+makedepends=('go>=2:1.27' 'pkgconf')
+optdepends=(
+    'noise-suppression-for-voice: RNNoise mic noise cancellation (ClearCast)'
+    'noise-suppression-for-voice-git: RNNoise mic noise cancellation (ClearCast), from the AUR'
+    'gtk-layer-shell: ChatMix OSD through gtk-layer-shell (a built-in Wayland client is used otherwise)'
+    'bluez-utils: reconnecting a Bluetooth channel output'
+    'gst-plugin-pipewire: clip capture — pipewiresrc, the portal screen stream'
+    'gst-plugins-good: clip capture — pulsesrc, matroskamux'
+    'gst-plugins-bad-libs: clip capture — h264parse'
+    'gst-plugins-ugly: clip capture — x264enc'
+    'ffmpeg: clip thumbnails, track levels and export'
+    'gst-plugin-va: hardware H.264 encoding on Intel/AMD GPUs'
+    'gst-plugins-bad: hardware H.264 encoding on NVIDIA GPUs (nvcodec)'
+)
+install=arctis-sound-manager.install
+options=('!lto' '!debug')
+
+_repo() { cd "$startdir/../../.." && pwd; }
+
+_go() {
+    if command -v go >/dev/null 2>&1; then command -v go
+    elif [ -x "$HOME/.local/go/bin/go" ]; then echo "$HOME/.local/go/bin/go"
+    else echo "go not found" >&2; return 1; fi
+}
+
+build() {
+    local repo go
+    repo="$(_repo)"; go="$(_go)"
+    cd "$repo/go"
+    export CGO_ENABLED=1
+    export CGO_CPPFLAGS="$CPPFLAGS" CGO_CFLAGS="$CFLAGS" CGO_CXXFLAGS="$CXXFLAGS" CGO_LDFLAGS="$LDFLAGS"
+    export GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
+    export GOTOOLCHAIN=local
+    local ld="-linkmode=external -X github.com/loteran/arctis-sound-manager/go/internal/version.Version=$pkgver"
+    mkdir -p "$srcdir/bin"
+    local b
+    for b in asm-daemon asm-gui asm-clipd asm-stream-guard asm-video-router asm-cli asm-setup asm-diag-dinit asm-gen-plasmoid-strings; do
+        "$go" build -ldflags "$ld" -o "$srcdir/bin/$b" "./cmd/$b"
+    done
+}
+
+check() {
+    local repo go
+    repo="$(_repo)"; go="$(_go)"
+    cd "$repo/go"
+    GOTOOLCHAIN=local "$go" vet ./cmd/... ./internal/...
+}
+
+package() {
+    local repo src share
+    repo="$(_repo)"
+    src="$repo/src/arctis_sound_manager"
+    share="$pkgdir/usr/share/$pkgname"
+
+    # Binaries, under the names the units, desktop entries and scripts use.
+    install -Dm755 "$srcdir/bin/asm-daemon"       "$pkgdir/usr/bin/asm-daemon"
+    install -Dm755 "$srcdir/bin/asm-gui"          "$pkgdir/usr/bin/asm-gui"
+    install -Dm755 "$srcdir/bin/asm-clipd"        "$pkgdir/usr/bin/asm-clipd"
+    install -Dm755 "$srcdir/bin/asm-stream-guard" "$pkgdir/usr/bin/asm-stream-guard"
+    install -Dm755 "$srcdir/bin/asm-video-router" "$pkgdir/usr/bin/asm-router"
+    install -Dm755 "$srcdir/bin/asm-cli"          "$pkgdir/usr/bin/asm-cli"
+    install -Dm755 "$srcdir/bin/asm-setup"        "$pkgdir/usr/bin/asm-setup"
+    install -Dm755 "$srcdir/bin/asm-diag-dinit"   "$pkgdir/usr/bin/asm-diag-dinit"
+
+    # Data (go/internal/assets looks here).
+    install -Dm644 "$src"/devices/*.yaml -t "$share/devices/"
+    cp -r --no-preserve=ownership "$src/hrir_assets" "$share/hrir_assets"
+    cp -r --no-preserve=ownership "$src/lang" "$share/lang"
+    mkdir -p "$share/gui"
+    cp -r --no-preserve=ownership "$src/gui/images" "$share/gui/images"
+    cp -r --no-preserve=ownership "$src/gui/presets" "$share/gui/presets"
+    find "$share" -type d -exec chmod 755 {} + ; find "$share" -type f -exec chmod 644 {} +
+
+    # udev rules, generated from the device YAMLs by asm-cli itself.
+    mkdir -p "$srcdir/udev"
+    "$srcdir/bin/asm-cli" udev dump-rules --devices-dir "$src/devices" > "$srcdir/udev/91-steelseries-arctis.rules"
+    "$srcdir/bin/asm-cli" udev dump-rules --uaccess --devices-dir "$src/devices" > "$srcdir/udev/70-steelseries-arctis-uaccess.rules"
+    [ -s "$srcdir/udev/91-steelseries-arctis.rules" ]
+    [ -s "$srcdir/udev/70-steelseries-arctis-uaccess.rules" ]
+    install -Dm644 "$srcdir/udev/91-steelseries-arctis.rules" "$pkgdir/usr/lib/udev/rules.d/91-steelseries-arctis.rules"
+    install -Dm644 "$srcdir/udev/70-steelseries-arctis-uaccess.rules" "$pkgdir/usr/lib/udev/rules.d/70-steelseries-arctis-uaccess.rules"
+
+    # Desktop entry, icon, AppStream metainfo.
+    install -Dm644 "$src/desktop/ArctisManager.desktop" "$pkgdir/usr/share/applications/ArctisManager.desktop"
+    install -Dm644 "$src/gui/images/steelseries_logo.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/arctis-manager.svg"
+    install -Dm644 "$src/desktop/com.github.loteran.arctis-sound-manager.metainfo.xml" \
+        "$pkgdir/usr/share/metainfo/com.github.loteran.arctis-sound-manager.metainfo.xml"
+
+    # Plasma 6 widget and GNOME Shell OSD extension (talk to the daemon over D-Bus).
+    local p="$pkgdir/usr/share/plasma/plasmoids/com.github.loteran.arctis-sound-manager"
+    install -Dm644 "$src/desktop/plasmoid/metadata.json" "$p/metadata.json"
+    local f
+    for f in "$src"/desktop/plasmoid/contents/ui/*; do
+        [ "$(basename "$f")" = strings.js ] && continue
+        install -Dm644 "$f" "$p/contents/ui/$(basename "$f")"
+    done
+    # strings.js from lang/*.ini (build-time tool, not installed).
+    "$srcdir/bin/asm-gen-plasmoid-strings" "$src/lang" "$srcdir/strings.js"
+    install -Dm644 "$srcdir/strings.js" "$p/contents/ui/strings.js"
+    for f in metadata.json extension.js; do
+        install -Dm644 "$src/desktop/gnome-shell/asm-chatmix-osd@loteran.github.com/$f" \
+            "$pkgdir/usr/share/gnome-shell/extensions/asm-chatmix-osd@loteran.github.com/$f"
+    done
+
+    # systemd user units, dinit templates, helpers.
+    for f in arctis-manager arctis-video-router arctis-stream-guard app-ArctisManager; do
+        install -Dm644 "$repo/systemd/$f.service" "$pkgdir/usr/lib/systemd/user/$f.service"
+    done
+    for f in arctis-manager arctis-video-router arctis-stream-guard arctis-gui pipewire-filter-chain; do
+        install -Dm644 "$repo/dinit/$f" "$share/dinit/$f"
+    done
+    install -Dm755 "$repo/scripts/restart-user-services.sh" "$pkgdir/usr/lib/$pkgname/restart-user-services.sh"
+    install -Dm644 "$repo/scripts/pipewire/10-arctis-virtual-sinks.conf" "$share/pipewire/10-arctis-virtual-sinks.conf"
+    install -Dm644 "$repo/scripts/pipewire/sink-virtual-surround-7.1-hesuvi.conf" "$share/pipewire/sink-virtual-surround-7.1-hesuvi.conf"
+    install -Dm644 "$repo/scripts/filter-chain.service" "$share/filter-chain.service"
+
+    # First-run autostart (asm-setup on first graphical login).
+    install -Dm644 "$repo/debian/asm-first-run.desktop" "$pkgdir/etc/xdg/autostart/asm-first-run.desktop"
+}
