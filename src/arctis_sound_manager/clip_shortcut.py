@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+from functools import partial
 from typing import Callable
 
 log = logging.getLogger(__name__)
@@ -45,9 +46,11 @@ class GlobalShortcuts:
         self._notify = on_changed
         self.session: str | None = None
         self.available = False
+        self.portal_reached = False
         self._shortcuts: dict[str, str | None] = {}
         self._subscriptions: list[int] = []
         self._loop = None
+        self._owner_lost = False
 
         try:
             import gi
@@ -66,6 +69,32 @@ class GlobalShortcuts:
             self.bus = None
 
     # ── portal plumbing ───────────────────────────────────────────────────────
+
+    def watch_owner(self, changed: Callable[[str, str], None]) -> Callable[[], None] | None:
+        """Watch the portal across session replacements. Return an unsubscribe callback."""
+        if self.bus is None:
+            return None
+
+        def owner_changed(_c, _s, _p, _i, _sig, params):
+            name, old, new = params.unpack()
+            if name == PORTAL:
+                changed(old, new)
+
+        try:
+            sub = self.bus.signal_subscribe(
+                "org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged",
+                "/org/freedesktop/DBus", PORTAL, self._Gio.DBusSignalFlags.NONE, owner_changed)
+        except Exception as exc:
+            log.warning("cannot watch shortcut portal: %s", exc)
+            return None
+        return partial(self.bus.signal_unsubscribe, sub)
+
+    def owner_lost(self) -> None:
+        # A dead portal cannot send Session.Closed. Sending Close to its
+        # well-known name could activate a new service for an obsolete path.
+        self._owner_lost = True
+        self.session = None
+        self.close()
 
     def _call(self, method: str, signature: str, pre_args: tuple,
               options: dict) -> dict:
@@ -100,6 +129,9 @@ class GlobalShortcuts:
             self.bus.call_sync(PORTAL, PORTAL_PATH, SHORTCUTS, method,
                                GLib.Variant(signature, (*pre_args, opts)),
                                None, Gio.DBusCallFlags.NONE, 5000, None)
+            # The service accepted the request. A later cancellation or
+            # denial is a response from the portal, even if binding fails.
+            self.portal_reached = True
             # A dismissed picker may never reply. close() can also stop this
             # nested loop when a settings change supersedes the request.
             if not result:
@@ -111,6 +143,8 @@ class GlobalShortcuts:
                 GLib.source_remove(timer)
             self.bus.signal_unsubscribe(sub)
 
+        if self._owner_lost:
+            raise RuntimeError(f"{method}: shortcut portal stopped")
         if not result:
             self._close_handle(req_path, REQUEST)
             raise RuntimeError(f"{method}: request cancelled or timed out")
@@ -125,6 +159,8 @@ class GlobalShortcuts:
         if self.bus is None or not self._actions or self._loop is not None:
             return False
 
+        self._owner_lost = False
+        self.portal_reached = False
         GLib, Gio = self._GLib, self._Gio
         try:
             res = self._call("CreateSession", "(a{sv})", (), {

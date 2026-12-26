@@ -6,6 +6,7 @@ import asyncio
 import fcntl
 import json
 import os
+import time
 from collections import Counter
 from collections.abc import Iterable
 from contextlib import suppress
@@ -40,7 +41,8 @@ def _call(member: str, *args: str):
             reply = await bus.call(Message(
                 destination=constants.DBUS_BUS_NAME, path=path, interface=interface,
                 member=member, signature="ss" if args else "", body=list(args)))
-            if reply is None or reply.message_type == MessageType.ERROR or not reply.body[0]:
+            if (reply is None or reply.message_type == MessageType.ERROR or not reply.body
+                    or (not reply.body[0] and member != "RestoreDeviceSetting")):
                 raise RemoteError(f"ASM refused {member}")
             return reply.body[0]
         finally:
@@ -52,6 +54,26 @@ def _call(member: str, *args: str):
         raise
     except Exception as exc:
         raise RemoteError("the ASM daemon is not answering") from exc
+
+
+def _restore_setting(name, attempted, previous, *, auto_target=None) -> bool:
+    """Undo only our change. A GUI pick made during the switch wins."""
+    settings = json.loads(_call("GetSettings"))
+    if settings["general"].get(name) != attempted:
+        return False
+    if settings.get("can_restore_device_setting"):
+        return _call("RestoreDeviceSetting", name, json.dumps({
+            "expected": attempted, "previous": previous, "auto_target": auto_target,
+        }))
+    # Older daemons have no compare-and-set. Do not ask them to pick a new
+    # automatic output after a hotplug if the original route is still live.
+    _call("SetSetting", name, json.dumps(previous))
+    if auto_target:
+        pw.invalidate_pw_snapshot()
+        graph = pw.pw_dump_or_none()
+        if graph and pw.loopback_link_target(pw.SONAR_OUTPUT_NODE, graph) != auto_target:
+            pw.retarget_output(auto_target, graph)
+    return True
 
 
 def _options(channel: str):
@@ -142,17 +164,31 @@ def _linked_to(channel: str, target: str, graph: list) -> bool:
     def destination(playback: str) -> str | None:
         if counts[playback] != 1:
             return None
-        sinks = set()
+        source = next(n for n, name in nodes.items() if name == playback)
+        destinations = set()
+        links = set()
         for obj in graph:
             if not obj["type"].endswith(":Link"):
                 continue
             info = obj["info"]
             props = info["props"]
-            if nodes.get(props.get("link.output.node")) == playback:
-                if info.get("state") == "error":
+            if props.get("link.output.node") == source:
+                if info.get("state") in ("error", "unlinked"):
                     return None
-                sinks.add(nodes.get(props.get("link.input.node")))
-        return sinks.pop() if len(sinks) == 1 else None
+                destinations.add(props.get("link.input.node"))
+                links.add((props.get("link.output.port"), props.get("link.input.port")))
+        if len(destinations) != 1:
+            return None
+        dest = destinations.pop()
+        if counts[nodes.get(dest)] != 1:
+            return None
+        outputs = pw._node_ports(graph, source, "out")
+        inputs = pw._node_ports(graph, dest, "in")
+        # Use the same channel mapping as ensure_loopback_link, including
+        # pro-audio AUX ports and 7.1 to 5.1 surround folding.
+        if set(pw._resolve_channel_pairs(outputs, inputs)) != links:
+            return None
+        return nodes.get(dest)
 
     sink = destination(f"effect_output.sonar-{channel}-eq")
     if sink and sink.startswith("effect_input."):
@@ -167,14 +203,22 @@ def _apply(channel: str, target: str) -> None:
     # route. A disappearing target may even have fallen back to the headset.
     if not _call("ApplyChannelOutputs"):
         raise RemoteError(f"could not apply the {channel} output")
-    pw.invalidate_pw_snapshot()
-    graph = pw.pw_dump_or_none() or []
-    if channel == "output" and load_output_passthrough():
-        # The router places apps on the sink directly. The EQ must be idle.
-        if pw.pw_node_exists(target, graph):
+    bypass = channel == "output" and load_output_passthrough()
+    # A reply can arrive just before the graph reflects all the new links.
+    # Re-read it without repeating the command or advancing another device.
+    for delay in (0, .04, .10):
+        if delay:
+            time.sleep(delay)
+        pw.invalidate_pw_snapshot()
+        graph = pw.pw_dump_or_none()
+        if not graph:
+            continue
+        if bypass:
+            # The router moves Output streams directly on the next pass.
+            if pw.pw_node_exists(target, graph):
+                return
+        elif _linked_to(channel, target, graph):
             return
-    elif _linked_to(channel, target, graph):
-        return
     raise RemoteError(f"could not link {channel} to {target}")
 
 
@@ -223,8 +267,12 @@ def _switch_output(devices, labels, sinks, live, graph, previous) -> str:
     # still plays through the speakers. Passthrough bypasses the EQ.
     configured = pick_external_sink(live, previous)
     current = configured.name if configured else None
-    if not current or (not previous and not load_output_passthrough()):
-        current = pw.loopback_link_target(pw.SONAR_OUTPUT_NODE, graph) or current
+    auto_target = None
+    if not load_output_passthrough() and (not current or not previous):
+        linked = pw.loopback_link_target(pw.SONAR_OUTPUT_NODE, graph)
+        current = linked or current
+        if not previous and linked in labels:
+            auto_target = linked
     target = _next(devices, labels, current)
     sink = next(s for s in live if s.name == target)
     key = pw.sink_identity(sink, pw.unstable_nicks(sinks))
@@ -232,9 +280,10 @@ def _switch_output(devices, labels, sinks, live, graph, previous) -> str:
     try:
         _apply("output", target)
     except Exception:
-        _call("SetSetting", "external_output_device", json.dumps(previous))
-        with suppress(RemoteError):
-            _call("ApplyChannelOutputs")
+        if _restore_setting("external_output_device", key, previous, auto_target=auto_target):
+            if not auto_target:
+                with suppress(RemoteError):
+                    _call("ApplyChannelOutputs")
         raise
     memory = OutputMemory.load()
     memory.remember(target)
@@ -262,14 +311,17 @@ def _cycle(channel: str, devices: list[str]) -> str:
         previous = general.get("micro_input_source")
         current = previous if previous in labels else _mic_source(graph, capture)
         target = _next(devices, labels, current)
+        # The saved input can be unplugged or temporarily silent. Only
+        # restore connections which actually existed before the change.
+        route = pw.capture_route(graph, capture)
         _call("SetSetting", "micro_input_source", json.dumps(target))
         try:
             if not pw.ensure_capture_link(target, capture):
                 raise RemoteError("could not link microphone to Sonar")
-        except Exception:
-            _call("SetSetting", "micro_input_source", json.dumps(previous))
-            if current in labels:
-                pw.ensure_capture_link(current, capture)
+        except Exception as exc:
+            if _restore_setting("micro_input_source", target, previous):
+                if not pw.restore_capture_route(capture, target, route):
+                    raise RemoteError("could not link microphone or restore the previous input") from exc
             raise
         return labels[target]
 

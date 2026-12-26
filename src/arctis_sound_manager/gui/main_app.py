@@ -447,6 +447,8 @@ class QMainApp(QBaseDesktopApp):
         from arctis_sound_manager.gui import window_frame
         window_frame.apply(self.app)
         if save and theme_name != PREVIEW_THEME_ID:
+            # The daemon may have saved new input/output choices since startup.
+            self._general_settings = GeneralSettings.read_from_file()
             self._general_settings.theme = theme_name
             self._general_settings.write_to_file()
 

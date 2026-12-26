@@ -1701,6 +1701,7 @@ class _MicInputPicker(QObject):
         # Picked but not yet written: the daemon saves the setting after the
         # D-Bus call returns, so the file still holds the old input (#318).
         self._pending: str | None = None
+        self._pending_polls = 0
 
     def _setting(self) -> str:
         try:
@@ -1737,9 +1738,15 @@ class _MicInputPicker(QObject):
             self.options()
         return self._labels.get(current, current)
 
-    def refresh(self) -> None:
+    def refresh(self, *, switched=False) -> None:
         """Tell the card when the input changed elsewhere (Settings page,
         auto mic-switch)."""
+        # A confirmed shortcut supersedes an earlier manual pick. CLI
+        # changes have no signal, so bound the hold to a few 500 ms polls.
+        if self._pending is not None:
+            self._pending_polls += 1
+            if switched or self._pending_polls > 6:
+                self._pending = None
         current = self._setting()
         if current != self._current:
             self._current = current
@@ -1749,6 +1756,7 @@ class _MicInputPicker(QObject):
         from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper
         DbusWrapper.change_setting("micro_input_source", source_id)
         self._pending = source_id
+        self._pending_polls = 0
         self._current = source_id
         self.target_changed.emit(source_id)
 
@@ -2908,15 +2916,18 @@ class HomePage(QWidget):
                     sink_inputs, ext_sinks, self._ext_card)
             self._combo_tick += 1
             if self._combo_tick % 4 == 1:
-                # The Equalizer pickers pause their timers on a hidden tab.
-                # Read one small file and only refresh a changed destination.
-                from arctis_sound_manager.gui.channel_outputs import load_channel_outputs
+                # Hidden Equalizer pickers pause their timers. Reuse this
+                # poll's sinks so Home also sees unplugged and returning devices.
+                from arctis_sound_manager.gui.channel_outputs import (
+                    channel_output_options, load_channel_outputs,
+                )
                 saved = load_channel_outputs()
+                devices = channel_output_options(sinks)
                 for channel in ("game", "chat", "media", "aux"):
                     card = self._preset_cards.get(channel)
                     picker = card._output_picker if card else None
-                    if picker and picker.current_id() != saved.get(channel, ""):
-                        self.refresh_device(channel)
+                    if picker:
+                        picker.sync_devices(devices, saved)
 
             # Also show native PipeWire streams (mpv, haruna…), skip duplicates.
             # The scan forks a `pw-dump` and parses the whole graph, which is
@@ -3319,11 +3330,14 @@ class HomePage(QWidget):
     def refresh_device(self, channel: str) -> None:
         """A shortcut changed a destination outside the picker."""
         if channel == "micro":
-            self._mic_picker.refresh()
+            self._mic_picker.refresh(switched=True)
             return
         card = self._preset_cards.get(channel)
         if card is not None and card._output_picker is not None:
-            card._output_picker.refresh()
+            if channel == "output":
+                card._output_picker.refresh(switched=True)
+            else:
+                card._output_picker.refresh()
             card._refresh_output_label()
 
     def set_output_pickers(self, pickers: dict) -> None:

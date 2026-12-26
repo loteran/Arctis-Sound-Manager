@@ -10,11 +10,12 @@ import re
 import shutil
 import subprocess
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QLockFile, QObject, QTimer, Signal
 from PySide6.QtNetwork import QLocalSocket
 
 from arctis_sound_manager.device_cycle import CHANNELS
 from arctis_sound_manager.device_shortcuts import portal_trigger
+from arctis_sound_manager.gui.shortcut_keymap import canonical_keysym, keycode_symbols
 from arctis_sound_manager.i18n import I18n
 
 log = logging.getLogger(__name__)
@@ -56,6 +57,7 @@ def _binds():
                                           and isinstance(row.get("modmask"), int)
                                           and isinstance(row.get("key"), str)
                                           and isinstance(row.get("keycode"), int)
+                                          and isinstance(row.get("description"), (str, type(None)))
                                           for row in rows):
             return rows
     except ValueError:
@@ -70,28 +72,47 @@ def _chord(key):
     if not re.fullmatch(r"[A-Za-z0-9_]+", symbol) or any(m not in _MODS for m in mods):
         raise ValueError("Invalid shortcut")
     code = _CODES.get(symbol.lower())
-    if code and code >= 191 and symbol.startswith("F"):
-        symbol = f"code:{code}"
-    keys = " + ".join([*("SUPER" if m == "LOGO" else m for m in mods), symbol])
-    return keys, sum(_MODS[m] for m in mods), code or symbol.lower()
+    native = f"code:{code}" if code and code >= 191 and symbol.startswith("F") else symbol
+    keys = " + ".join([*("SUPER" if m == "LOGO" else m for m in mods), native])
+    return keys, sum(_MODS[m] for m in mods), symbol.lower()
 
 
-def _conflicts(keys, rows):
+def _keyboards():
+    try:
+        return json.loads(_ctl("-j", "devices"))["keyboards"]
+    except (TypeError, KeyError, ValueError) as exc:
+        raise RuntimeError("Cannot inspect Hyprland keyboards") from exc
+
+
+def _conflicts(keys, rows, *, get_keyboards=None):
+    rows = [r for r in rows if not (r.get("description") in _OWN_DESCRIPTIONS
+                                    and r.get("dispatcher") == "HL.Dispatcher(event)")]
+    chords = {channel: _chord(key) for channel, key in keys.items()}
+    codes = {row["keycode"] for row in rows if row["keycode"]}
+    symbols = {}
+    if codes and any(not name.startswith("f") or name not in _CODES
+                     for _, _, name in chords.values()):
+        # The unmodified symbol for e.g. code:29 depends on the layout.
+        symbols = keycode_symbols(codes, get_keyboards() if get_keyboards else [{}])
+
     seen = set()
-    for channel, key in keys.items():
-        _, mask, identity = _chord(key)
+    for channel, (_, mask, name) in chords.items():
+        # A symbolic XF86AudioMicMute bind also matches the dedicated mute
+        # key (code:256) on keyboards that report both that key and F20.
+        identity = _CODES.get(name, name)
         if (mask, identity) in seen:
             yield channel
             continue
         seen.add((mask, identity))
         for row in rows:
-            if (row.get("description") in _OWN_DESCRIPTIONS
-                    and row.get("dispatcher") == "HL.Dispatcher(event)"):
-                continue
-            symbol = row["key"].lower()
+            symbol = canonical_keysym(row["key"]) if row["key"] else ""
             other = row["keycode"] or _CODES.get(symbol, symbol)
-            if identity == other and (row["modmask"] == mask or row.get("ignoreMods")
-                                      or row.get("ignore_mods")):
+            if identity != other and name not in symbols.get(row["keycode"], ()):
+                continue
+            # Hyprland 0.57 omits ignore_mods even when a modified binding
+            # accepts every modifier. Only an explicit false rules this out.
+            ignores_mods = row.get("ignoreMods", row.get("ignore_mods"))
+            if row["modmask"] == mask or ignores_mods is not False:
                 yield channel
                 break
 
@@ -130,6 +151,12 @@ class HyprlandShortcuts(QObject):
         self.path = path
         self.active = {}
         self._wanted = {}
+        # The compositor outlives the GUI. A per-instance runtime lock lets
+        # the next tray recover after a crash without touching a live peer.
+        self._owner = QLockFile(str(Path(path).with_name("asm-device-shortcuts.lock")))
+        self._owner.setStaleLockTime(0)
+        self._cleanup = Path(self._owner.fileName()).with_suffix(".pending")
+        self._failures = 0
         self._socket = QLocalSocket(self)
         self._socket.readyRead.connect(self._events)
         self._socket.disconnected.connect(self._lost)
@@ -142,7 +169,7 @@ class HyprlandShortcuts(QObject):
         if not keys:
             return None
         try:
-            conflict = next(_conflicts(keys, _binds()), None)
+            conflict = next(_conflicts(keys, _binds(), get_keyboards=_keyboards), None)
             if not conflict and _ctl("eval", "assert(hl.bind and hl.dsp.event)") != "ok":
                 return next(iter(keys)), _error()
         except (RuntimeError, ValueError):
@@ -150,38 +177,83 @@ class HyprlandShortcuts(QObject):
         return (conflict, _busy(keys[conflict])) if conflict else None
 
     def apply(self, keys, *, force=False):
-        if self._wanted == keys and not force:
-            return
         if not keys:
+            # No Hyprland IPC for users who never enabled direct bindings.
+            if not self._owner.isLocked() and (
+                    Path(self._owner.fileName()).exists() or self._cleanup.exists()):
+                self._owner.tryLock(0)
             self.close()
             return
-        self._wanted = keys
-        self._retry.stop()
+        if self._wanted == keys and not force and not self._failures:
+            return
+        self._wanted = dict(keys)
+        self._failures = 0
+        self._restore()
+
+    def _schedule_retry(self):
+        if self._wanted and self._failures < 5:
+            self._retry.start(500 << self._failures)
+            self._failures += 1
+
+    def _release(self):
+        if not self._owner.isLocked():
+            return
         try:
+            # On shutdown the event loop may already have stopped. Retry
+            # once here, then let even an empty tray finish the cleanup.
+            for _ in range(1 if self._wanted else 2):
+                try:
+                    _replace({})
+                except RuntimeError as exc:
+                    log.warning("Could not release Hyprland shortcuts: %s", exc)
+                else:
+                    self._cleanup.unlink(missing_ok=True)
+                    break
+            else:
+                self._cleanup.touch(mode=0o600)
+        except OSError as exc:
+            log.warning("Could not update Hyprland cleanup marker: %s", exc)
+        finally:
+            self._owner.unlock()
+
+    def _restore(self):
+        self._retry.stop()
+        keys = self._wanted
+        if not keys:
+            return
+        try:
+            if not self._owner.isLocked() and not self._owner.tryLock(0):
+                raise RuntimeError("Hyprland shortcuts already managed by another tray")
             if self._socket.state() != QLocalSocket.LocalSocketState.ConnectedState:
                 self._socket.connectToServer(self.path)
                 if not self._socket.waitForConnected(500):
                     raise RuntimeError("Cannot listen for shortcut events")
-            conflicts = set(_conflicts(keys, _binds()))
+            conflicts = set(_conflicts(keys, _binds(), get_keyboards=_keyboards))
             safe = {ch: k for ch, k in keys.items() if ch not in conflicts}
             _replace(safe)
             descriptions = {r.get("description") for r in _binds()
                             if r.get("dispatcher") == "HL.Dispatcher(event)"}
-            self.active = {ch: k for ch, k in safe.items() if _PREFIX + ch in descriptions}
-            if self.active != safe:
-                self.notify.emit(_error())
+            if any(_PREFIX + ch not in descriptions for ch in safe):
+                raise RuntimeError("Could not verify shortcut registration")
+            self.active = safe
+            self._failures = 0
             for ch in conflicts:
                 self.notify.emit(_busy(keys[ch]))
         except (RuntimeError, ValueError) as exc:
             self.active = {}
-            log.warning("Hyprland shortcuts: %s", exc)
-            self.notify.emit(_error())
+            self._release()
+            if not self._failures:
+                log.warning("Hyprland shortcuts: %s", exc)
+                self.notify.emit(_error())
+            if isinstance(exc, RuntimeError):
+                self._schedule_retry()
         self.changed.emit()
 
     def _events(self):
         while self._socket.canReadLine():
             line = bytes(self._socket.readLine()).decode("utf-8", "replace").rstrip()
             if line == "configreloaded>>":
+                self._failures = 0
                 self._retry.start(150)
             elif line.startswith("custom>>" + _EVENT):
                 channel = line.removeprefix("custom>>" + _EVENT)
@@ -191,21 +263,14 @@ class HyprlandShortcuts(QObject):
     def _lost(self):
         self.active.clear()
         if self._wanted:
+            self._release()
             self.changed.emit()
-            self._retry.start(1000)
-
-    def _restore(self):
-        if self._wanted:
-            self.apply(self._wanted, force=True)
+            self._schedule_retry()
 
     def close(self):
         self._retry.stop()
-        if self._wanted:
-            self._wanted = {}
-            try:
-                _replace({})
-            except RuntimeError as exc:
-                log.warning("Could not release Hyprland shortcuts: %s", exc)
+        self._wanted = {}
+        self._release()
         self._socket.abort()
         if self.active:
             self.active = {}

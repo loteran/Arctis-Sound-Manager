@@ -18,15 +18,28 @@ def _params(*args):
 @pytest.fixture
 def portal(monkeypatch):
     """Deliver Response inside the nested loop, like Gio on the UI thread."""
+    # A pending replacement can subscribe before the old session closes.
+    # Unsubscribing either one must leave the other's callbacks intact.
+    subscriptions = {}
+
     def subscribe(dest, iface, name, path, arg, flags, fn):
+        subscriptions.setdefault(name, []).append(fn)
         bus.signals[name] = fn
-        return name
+        return name, fn
+
+    def unsubscribe(subscription):
+        name, fn = subscription
+        subscriptions[name].remove(fn)
+        if subscriptions[name]:
+            bus.signals[name] = subscriptions[name][-1]
+        else:
+            bus.signals.pop(name)
 
     bus = Mock()
     bus.get_unique_name.return_value = ":1.23"
     bus.signals = {}
     bus.signal_subscribe.side_effect = subscribe
-    bus.signal_unsubscribe.side_effect = bus.signals.pop
+    bus.signal_unsubscribe.side_effect = unsubscribe
     loop = Mock()
     glib = SimpleNamespace(Variant=lambda sig, value: value,
                            MainLoop=lambda: loop, timeout_add_seconds=Mock(return_value=4),
@@ -179,3 +192,106 @@ def test_clip_only_caller_keeps_original_id_and_default_trigger(portal):
     assert keys.current_trigger() == "Alt+F"
     [(sid, props)] = portal.call_sync.call_args.args[4][1]
     assert sid == "save-clip" and props["preferred_trigger"] == "ALT+f"
+
+
+@pytest.fixture
+def tray(portal, tmp_path, monkeypatch):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+    from arctis_sound_manager import device_shortcuts as cfg
+    from arctis_sound_manager.gui import shortcut_controller as sc
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(sc, "socket_path", lambda: None)
+    monkeypatch.setattr(cfg, "CONFIG_FILE", tmp_path / "shortcuts.json")
+    cfg.save_shortcuts({"micro": {"devices": ["desk", "headset"], "key": "F16"}})
+    portal.response = (0, {"shortcuts": [("cycle-micro", {"trigger_description": "F16"})]})
+    manager = sc.ShortcutController(app)
+    yield manager
+    manager.close()
+    manager.deleteLater()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+@pytest.mark.parametrize("phase", ["bound", "binding", "closed_first", "retry_while_down", "late_start"])
+def test_portal_restart_recovers_without_resaving(portal, tray, phase):
+    from PySide6.QtWidgets import QApplication
+    from arctis_sound_manager.clip_shortcut import PORTAL
+
+    def change(old, new):
+        portal.signals["NameOwnerChanged"](
+            None, None, None, None, None, _params(PORTAL, old, new))
+
+    activated = []
+    tray._cycle = activated.append
+    if phase == "late_start":
+        portal.call_sync.side_effect = RuntimeError("portal unavailable")
+        tray.reload()
+        portal.call_sync.side_effect = None
+    elif phase == "binding":
+        portal.response = lambda: change(":1.2", "")
+        tray.reload()
+    else:
+        tray.reload()
+        assert tray.triggers() == {"micro": "F16"}
+        if phase == "closed_first":
+            portal.signals["Closed"](None, None, tray._portal.session, None, None, None)
+        change(":1.2", "")
+    assert not tray.available and tray.triggers() is None
+    if phase == "retry_while_down":
+        portal.call_sync.side_effect = RuntimeError("portal unavailable")
+        tray.reload(retry=True)
+        portal.call_sync.side_effect = None
+    portal.response = (0, {"shortcuts": [("cycle-micro", {"trigger_description": "F19"})]})
+    change("", ":1.3")
+    QApplication.processEvents()
+    assert tray.triggers() == {"micro": "F19"}
+    portal.signals["Activated"](
+        None, None, None, None, None, _params(tray._portal.session, "cycle-micro"))
+    assert activated == ["micro"]
+    tray.close()
+    assert not portal.signals
+
+
+def test_declined_request_is_not_repeated_when_portal_restarts(portal, tray):
+    from PySide6.QtWidgets import QApplication
+    from arctis_sound_manager.clip_shortcut import PORTAL
+
+    portal.response = (1, {})
+    tray.reload()
+    assert not tray.available
+    portal.call_sync.reset_mock()
+    for old, new in ((":1.2", ""), ("", ":1.3")):
+        portal.signals["NameOwnerChanged"](
+            None, None, None, None, None, _params(PORTAL, old, new))
+    QApplication.processEvents()
+    portal.call_sync.assert_not_called()
+
+
+@pytest.mark.parametrize(("key", "allowed"), [("Alt+F", True), ("F17", False)])
+def test_dialog_tracks_clip_key_changes(monkeypatch, portal, tray, key, allowed):
+    from PySide6.QtGui import QKeySequence
+    from arctis_sound_manager import device_cycle
+    from arctis_sound_manager.gui.device_shortcuts_dialog import DeviceShortcutsDialog
+
+    monkeypatch.setattr(device_cycle, "device_options", lambda ch: [("desk", "Desk"),
+                                                                   ("headset", "Headset")])
+
+    def actions(clip):
+        return [(SHORTCUT_ID, {"trigger_description": clip}),
+                ("cycle-micro", {"trigger_description": "F16"})]
+
+    def edit(dlg):
+        dlg._key.setKeySequence(QKeySequence(key))
+        portal.signals["ShortcutsChanged"](
+            None, None, None, None, None, _params(tray._portal.session, actions("F17")))
+        assert dlg._key.keySequence() == QKeySequence(key)
+        dlg.accept()
+        assert (dlg.result() == dlg.DialogCode.Accepted) == allowed
+        return dlg.result()
+
+    monkeypatch.setattr(DeviceShortcutsDialog, "exec", edit)
+    portal.response = (0, {"shortcuts": actions("Alt+F")})
+    tray.set_clip(Mock())
+    tray.reload()
+    tray.edit(None)

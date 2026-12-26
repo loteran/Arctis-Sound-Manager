@@ -90,6 +90,13 @@ def portal_trigger(text: str) -> str:
         symbol = f"F{int(key) - int(Qt.Key.Key_F1) + 1}"
     elif Qt.Key.Key_Launch0 <= key <= Qt.Key.Key_LaunchF:
         symbol = f"XF86Launch{int(key) - int(Qt.Key.Key_Launch0):X}"
+    elif key in (Qt.Key.Key_Tools, Qt.Key.Key_MicMute, Qt.Key.Key_TouchpadToggle,
+                 Qt.Key.Key_TouchpadOn, Qt.Key.Key_TouchpadOff):
+        # Linux's evdev map can deliver F13 and F20–F23 as special keys.
+        symbol = {Qt.Key.Key_Tools: "XF86Tools", Qt.Key.Key_MicMute: "XF86AudioMicMute",
+                  Qt.Key.Key_TouchpadToggle: "XF86TouchpadToggle",
+                  Qt.Key.Key_TouchpadOn: "XF86TouchpadOn",
+                  Qt.Key.Key_TouchpadOff: "XF86TouchpadOff"}[key]
     elif mods & (mod.ControlModifier | mod.AltModifier | mod.MetaModifier):
         symbol = {Qt.Key.Key_Space: "space", Qt.Key.Key_Return: "Return",
                   Qt.Key.Key_Home: "Home", Qt.Key.Key_End: "End",

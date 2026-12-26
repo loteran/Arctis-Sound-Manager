@@ -57,6 +57,9 @@ def test_bad_entry_does_not_replace_saved_shortcuts(config):
 @pytest.mark.parametrize(("key", "trigger"), [
     ("F16", "F16"), ("Launch (7)", "XF86Launch7"), ("Ctrl+Shift+M", "CTRL+SHIFT+m"),
     ("Meta+F8", "LOGO+F8"), ("Alt+Space", "ALT+space"), ("Ctrl+3", "CTRL+3"),
+    ("Tools", "XF86Tools"), ("Microphone Mute", "XF86AudioMicMute"),
+    ("Touchpad Toggle", "XF86TouchpadToggle"), ("Touchpad On", "XF86TouchpadOn"),
+    ("Ctrl+Touchpad Off", "CTRL+XF86TouchpadOff"),
     ("F1, F2", ""), ("D", ""), ("Shift+A", ""), ("not a shortcut", ""),
 ])
 def test_preferred_trigger(key, trigger):

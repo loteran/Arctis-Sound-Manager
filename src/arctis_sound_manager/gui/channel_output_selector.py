@@ -122,8 +122,11 @@ class ChannelOutputSelector(QWidget):
             return []
 
     def refresh(self) -> None:
-        devices = self._available()
-        current = load_channel_outputs().get(self._channel, "")
+        self.sync_devices(self._available(), load_channel_outputs())
+
+    def sync_devices(self, devices: list[tuple[str, str]], saved: dict) -> None:
+        """Use one device and settings snapshot for every visible Home card."""
+        current = saved.get(self._channel, "")
         if not isinstance(current, str):
             current = ""
         if devices == self._devices and current == self._current:

@@ -27,6 +27,8 @@ class ShortcutController(QObject):
         super().__init__(parent)
         self._portal = None
         self._binding = None
+        self._unwatch = None
+        self._waiting_for_portal = False
         self._dialog = None
         self._clip = None
         self._keys = {}
@@ -59,6 +61,31 @@ class ShortcutController(QObject):
         if isinstance(actual, str) and actual:
             return portal_trigger(actual) or DEFAULT_TRIGGER
         return DEFAULT_TRIGGER
+
+    def _portal_owner_changed(self, old, new):
+        if self._closed:
+            return
+        # A clean shutdown may deliver Session.Closed before NameOwnerChanged.
+        if old and (self._portal or self._binding):
+            self._waiting_for_portal = True
+            for session in (self._portal, self._binding):
+                if session:
+                    session.owner_lost()
+            self._portal = self._binding = None
+            self._keys = {}
+            self.changed.emit()
+        if new and self._waiting_for_portal:
+            # Run outside the interrupted portal request's nested event loop.
+            self._waiting_for_portal = False
+            if self._binding is None:  # an explicit Save can itself start the portal
+                self._requested = {}
+                QTimer.singleShot(0, self.reload)
+
+    def _stop_watching(self):
+        self._waiting_for_portal = False
+        if self._unwatch:
+            self._unwatch()
+            self._unwatch = None
 
     def reload(self, *, retry=False):
         if self._closed:
@@ -113,15 +140,24 @@ class ShortcutController(QObject):
             self._keys = {}
         if actions:
             pending = self._binding = GlobalShortcuts(actions, self.changed.emit)
+            if self._unwatch is None:
+                self._unwatch = pending.watch_owner(self._portal_owner_changed)
             bound = pending.bind()  # pumps the event loop while the portal asks
             if self._binding is not pending:
                 pending.close()
                 return
             self._binding = None
             if bound:
+                self._waiting_for_portal = False
                 if self._portal:
                     self._portal.close()
                 self._portal, self._keys = pending, keys
+            else:
+                # The tray can start before the portal has a bus owner.
+                # Only retry automatically if no request got through.
+                self._waiting_for_portal = not pending.portal_reached
+        else:
+            self._stop_watching()
         self.changed.emit()
 
     @property
@@ -164,7 +200,7 @@ class ShortcutController(QObject):
         self._dialog = dlg
 
         def update():
-            dlg.update_triggers(self.triggers())
+            dlg.update_bindings(self.triggers(), self._clip_trigger())
 
         self.changed.connect(update)
         try:
@@ -203,6 +239,7 @@ class ShortcutController(QObject):
 
     def close(self):
         self._closed = True
+        self._stop_watching()
         if self._hyprland:
             self._hyprland.close()
         if self._dialog is not None:

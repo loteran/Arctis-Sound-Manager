@@ -390,3 +390,57 @@ def test_external_pick_keeps_the_next_eq_edit_on_the_new_device(tmp_path, monkey
     sel.refresh()
     assert page._output_widget._target_override == HDMI
     assert picks == []
+
+
+def test_external_choice_of_current_fallback_updates_eq_without_relink(tmp_path, monkeypatch):
+    sinks = [_FakeSink(HEADSET), _FakeSink(HDMI)]
+    sel = _selector(tmp_path, monkeypatch, configured=HDMI, sinks=sinks, memory_prefers=HEADSET)
+    page, written, retargeted = _page_for_output(monkeypatch, current=HDMI)
+    sel.configured_target_changed.connect(page._sync_output_target)
+    sel.live_target_changed.connect(page._on_output_live_target_changed)
+    sel.target_changed.connect(page._on_output_device_changed)
+    sinks.pop()
+    sel.refresh()
+    assert retargeted == [HEADSET]
+    assert page._output_widget._target_override == HDMI
+    (tmp_path / "settings" / "general_settings.yaml").write_text(
+        f"external_output_device: {HEADSET}\n")
+    sel.refresh(switched=True)
+    assert page._output_widget._target_override == HEADSET
+    assert retargeted == [HEADSET]
+    assert not written
+
+
+def test_output_follows_profile_change_without_switching_to_fallback(tmp_path, monkeypatch):
+    sinks = [_FakeSink(HEADSET), _FakeSink(HDMI)]
+    sel = _selector(tmp_path, monkeypatch, configured=HDMI, sinks=sinks, memory_prefers=HEADSET)
+    changes = []
+    sel.live_target_changed.connect(changes.append)
+    sinks[1].name = HDMI.replace("hdmi-stereo", "hdmi-surround71")
+    sel.refresh()
+    assert not changes
+    assert sel.current_id() == sinks[1].name
+
+
+def test_output_label_survives_an_unrelated_device_arriving(tmp_path, monkeypatch):
+    sinks = [_FakeSink(HEADSET), _FakeSink(HDMI)]
+    sel = _selector(tmp_path, monkeypatch, configured=HDMI, sinks=sinks)
+    monkeypatch.setattr(sel, "_available", lambda: [(s.name, s.name) for s in sinks])
+    sinks.append(_FakeSink("bluez_output.earbuds.1"))
+    sel.refresh()
+    assert sel.current_id() == HDMI
+    assert sel.current_label() == HDMI
+
+
+def test_confirmed_shortcut_supersedes_manual_output_pick(tmp_path, monkeypatch):
+    from arctis_sound_manager.gui.home_page import HomePage
+
+    sinks = [_FakeSink(HEADSET), _FakeSink(HDMI)]
+    sel = _selector(tmp_path, monkeypatch, configured=HEADSET, sinks=sinks)
+    card = types.SimpleNamespace(_output_picker=sel, _refresh_output_label=lambda: None)
+    home = types.SimpleNamespace(_preset_cards={"output": card})
+    sel.pick(HDMI)
+    assert sel.current_id() == HDMI
+    # The shortcut switches back before the next timer tick.
+    HomePage.refresh_device(home, "output")
+    assert sel.current_id() == HEADSET

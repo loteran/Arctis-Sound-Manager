@@ -826,7 +826,11 @@ Each press skips disconnected devices and wraps to the beginning. If none
 of the selected alternatives are connected, the current route stays in
 place. **Clear channel** removes that list and its shortcut. Mic changes the
 input to Sonar Micro EQ, so applications can keep using the processed source.
-The daemon must be running in Sonar mode with the channel available.
+Run the matching daemon in Sonar mode with the channel available. If a
+microphone cannot be disconnected, ASM checks the capture links before
+connecting the next input. A failed switch attempts to restore the previous
+route, unless another selection has since taken its place. With Output
+passthrough enabled, the router moves the channel's streams on its next pass.
 
 The tray requests shortcuts through the desktop's
 [GlobalShortcuts portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html)
@@ -841,7 +845,12 @@ listens for [Hyprland events](https://wiki.hypr.land/ipc/), and restores
 its bindings on startup and configuration reload. It leaves your config
 files untouched and releases its own bindings on exit. If a key is in use,
 pick a free one or keep your existing desktop binding and use the CLI.
-Linux keyboards may report F16 as Launch (7).
+Linux keyboards may report F16 as Launch (7). Other function keys can
+share the mic mute or touchpad controls. ASM uses libxkbcommon and the
+keyboard layouts reported by Hyprland to check key names and numeric
+bindings. When Hyprland omits whether an existing binding ignores modifiers,
+ASM treats its key as reserved even with different modifiers. Custom XKB
+files may differ from the reported layout.
 
 For an exact desktop binding or a macropad, leave the preferred key blank,
 save your list, and use **Copy command**. These commands use the same lists

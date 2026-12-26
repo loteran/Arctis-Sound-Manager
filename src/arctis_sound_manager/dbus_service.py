@@ -440,6 +440,7 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
         gs = self.core_engine.general_settings
         settings = {
             'general': gs.to_dict(),
+            'can_restore_device_setting': True,
             # True when kernel_detach hit EACCES on the current device — the
             # GUI uses this to surface UdevRulesDialog(mode="reload").
             'permission_error': bool(getattr(self.core_engine, 'permission_error', False)),
@@ -584,6 +585,46 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
         if eq_file.exists():
             return eq_file.read_text()
         return json.dumps([20] * 10)
+
+    def _save_device_setting(self, setting: str, value: str | None) -> None:
+        # The GUI can change the theme while the daemon is running. Write
+        # just the changed field on top of the latest settings from disk.
+        from arctis_sound_manager.settings import GeneralSettings
+        saved = GeneralSettings.read_from_file()
+        setattr(saved, setting, value)
+        saved.write_to_file()
+        setattr(self.core_engine.general_settings, setting, value)
+
+    @method('RestoreDeviceSetting')
+    async def restore_device_setting(self, setting: 's', request: 's') -> 'b':  # type: ignore
+        """Undo a failed device switch unless a newer selection has replaced it."""
+        if setting not in ("external_output_device", "micro_input_source"):
+            return False
+        try:
+            data = json.loads(request)
+            expected, previous = data["expected"], data["previous"]
+            auto_target = data.get("auto_target")
+        except (ValueError, KeyError, TypeError):
+            return False
+        if not isinstance(expected, str) or not expected:
+            return False
+        if previous is not None and not isinstance(previous, str):
+            return False
+        if auto_target is not None and (
+            setting != "external_output_device" or previous or not isinstance(auto_target, str)
+        ):
+            return False
+        # SetSetting runs on this same bus loop. No await between the
+        # comparison and the write, including for a concurrent GUI edit.
+        gs = self.core_engine.general_settings
+        if getattr(gs, setting) != expected:
+            return False
+        self._save_device_setting(setting, previous)
+        if auto_target:
+            from arctis_sound_manager.sonar_to_pipewire import restore_automatic_output
+            await asyncio.get_running_loop().run_in_executor(
+                None, restore_automatic_output, auto_target)
+        return True
 
     @method('SetSetting')
     def set_setting(self, setting: 's', value: 's') -> 'b': # type: ignore
@@ -811,6 +852,9 @@ class ArctisManagerDbusSettingsService(ServiceInterface):
                 )
                 return False
 
+            if setting in ("external_output_device", "micro_input_source"):
+                self._save_device_setting(setting, value)
+                return True
             setattr(self.core_engine.general_settings, setting, value)
             self.core_engine.general_settings.write_to_file()
 

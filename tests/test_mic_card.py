@@ -161,3 +161,24 @@ def test_a_profile_remembers_which_cards_are_shown(monkeypatch):
     store.output_channel_visible = True
     profile_manager._apply_channels(snap)
     assert store.hidden_channels == ["master"] and store.output_channel_visible is False
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_external_mic_change_overtakes_unobserved_pick(page, monkeypatch, confirmed):
+    from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper
+    from arctis_sound_manager.settings import GeneralSettings
+    monkeypatch.setattr(DbusWrapper, "change_setting", lambda *_: None)
+    saved = SimpleNamespace(micro_input_source="headset")
+    monkeypatch.setattr(GeneralSettings, "read_from_file", lambda: saved)
+    picker = page._mic_picker
+    picker.pick("desk")
+    picker.refresh()
+    assert picker.current_id() == "desk"
+    # The daemon writes "desk", then another command sets "headset" again
+    # before the next poll. The tray emits switched, the CLI does not.
+    if confirmed:
+        page.refresh_device("micro")
+    else:
+        for _ in range(10):
+            picker.refresh()
+    assert picker.current_id() == "headset"

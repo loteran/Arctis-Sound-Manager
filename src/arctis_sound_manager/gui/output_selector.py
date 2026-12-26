@@ -200,16 +200,21 @@ class OutputSelector(QWidget):
 
         try:
             from arctis_sound_manager import shared_pulse
-            for sink in shared_pulse.sink_list():
-                if nick in (sink.name, sink.proplist.get("node.nick", "")):
-                    return sink.name
+            from arctis_sound_manager.external_output import pick_external_sink
+            # The daemon follows renamed HDMI/Bluetooth profiles as well.
+            sink = pick_external_sink(shared_pulse.sink_list(), nick)
+            return sink.name if sink is not None else None
         except Exception as exc:
             logger.debug("could not resolve the configured output: %s", exc)
         return None
 
-    def refresh(self) -> None:
+    def refresh(self, *, switched=False) -> None:
+        if switched:  # a shortcut already committed a newer choice
+            self._pending_pick = None
+            self._pending_ticks = 0
         devices = self._available()
-        if devices != self._devices:
+        rebuilt = devices != self._devices
+        if rebuilt:
             self._devices = devices
             self._labels.update(dict(devices))
             self._rebuild_combo()
@@ -236,10 +241,14 @@ class OutputSelector(QWidget):
         self._on_configured = configured is not None
         resolved = configured or self._memory.resolve(
             [d for d, _ in self._devices], fallback=self._headset_id())
-        if resolved != self._current:
+        moved = resolved != self._current
+        if rebuilt or moved:
+            self._select(resolved)
+        # A temporary fallback may itself become the saved choice. Sync the
+        # EQ override in that case too, without moving the live link again.
+        if moved or (configured is not None and not was_on_configured):
             first = self._current is None and not self._synced
             self._current = resolved
-            self._select(resolved)
             # A change that came *from* the settings is already applied: the
             # daemon aims the Output chain from the same value, and whoever
             # wrote it has done the work. Emitting here would send it straight
@@ -257,7 +266,7 @@ class OutputSelector(QWidget):
                 if not first:
                     self._memory = OutputMemory.load()
                     self.configured_target_changed.emit(resolved)
-                if not first and not was_on_configured:
+                if moved and not first and not was_on_configured:
                     logger.info("configured output %s is back — relinking",
                                 resolved)
                     self.live_target_changed.emit(resolved)

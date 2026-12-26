@@ -277,11 +277,12 @@ def _auto_route(app: str, proplist: dict) -> str | None:
         return "Arctis_Game"
     return None
 
-# Tracks where the router last placed each app (PA sink index), keyed by
-# app_override_key() (issue #108: composite "name|binary" for apps that
-# share a generic application.name, plain name otherwise).
-# Used to detect manual moves done outside the router (e.g. KDE audio mixer).
-_pa_placed: dict[str, int] = {}
+# Overrides belong to the app. Placement and passthrough belong to individual
+# streams: moving one must not look like a manual move of its sibling. Include
+# the API because a PA sink-input index can coincide with a native node id,
+# and object.serial when available because an id can be reused between ticks.
+_StreamKey = tuple[str, int, str, str]
+_pa_placed: dict[_StreamKey, int] = {}
 # The last ASM channel (Arctis_Game / _Chat / _Media) each app was seen on,
 # by NAME: a replug recreates the channels with new indices and parks the
 # stream on the raw headset sink, so _pa_placed's index cannot say where it
@@ -298,14 +299,13 @@ _last_channel: dict[str, str] = {}
 _pa_seen_streams: set[int] = set()
 
 # Same for native PipeWire streams (sink node name), same keying.
-_native_placed: dict[str, str] = {}
+_native_placed: dict[_StreamKey, str] = {}
 
-# The target last written for each native stream node id. A stream that is
+# The target last written for each native stream. A stream that is
 # not linked to anything (idle, paused, stopped) shows no sink at all, so it
 # never looks "already there": the override pass used to write the same
-# target.node again every 5 s, for the whole session (#349). Keyed by node id,
-# so a new stream from the same app still gets its first move.
-_native_targeted: dict[int, str] = {}
+# target.node again every 5 s, for the whole session (#349).
+_native_targeted: dict[_StreamKey, str] = {}
 
 # Anti-flap guard (issue #102): WirePlumber can bounce a stream between the
 # Arctis virtual sinks (Game<->Chat<->Media). Those induced moves must not be
@@ -336,11 +336,12 @@ def _is_flapping(app: str, now: float | None = None) -> bool:
 # move is now only persisted once it has remained on the same target for
 # _STABILITY_DELAY seconds without being displaced again.
 _STABILITY_DELAY = 2.0  # seconds
-_pending_moves: dict[str, tuple[str, float]] = {}
+_pending_moves: dict[str | _StreamKey, tuple[str, float]] = {}
 
 
 def _confirm_manual_move(
     key: str, app: str, save_name: str, overrides: dict, now: float | None = None,
+    *, stream: _StreamKey | None = None,
 ) -> bool:
     """Handle a detected drift of *app* away from its last known placement.
 
@@ -354,6 +355,7 @@ def _confirm_manual_move(
     """
     if now is None:
         now = time.monotonic()
+    candidate = stream or key
 
     # ASM is rebuilding the audio graph right now (EQ change, profile switch,
     # Sonar toggle, "restart the audio engine"). The Arctis_* sinks go away for
@@ -370,10 +372,10 @@ def _confirm_manual_move(
             "Audio reconfiguration in progress: ignoring move of '%s' -> %s",
             app, save_name,
         )
-        _pending_moves.pop(key, None)
+        _pending_moves.pop(candidate, None)
         return False
 
-    pending = _pending_moves.get(key)
+    pending = _pending_moves.get(candidate)
     if pending is not None and pending[0] == save_name:
         # Same candidate as the previous tick(s) — not a new move, just
         # check whether it has now been stable long enough to persist.
@@ -389,12 +391,12 @@ def _confirm_manual_move(
                 if app != key:
                     overrides.pop(app, None)
                 save_overrides(overrides)
-                _pending_moves.pop(key, None)
+                _pending_moves.pop(candidate, None)
                 return True
             log.info("Manual move detected: '%s' -> %s (saving override)", app, save_name)
             overrides[key] = save_name
             save_overrides(overrides)
-            _pending_moves.pop(key, None)
+            _pending_moves.pop(candidate, None)
             return True
         return False
 
@@ -409,16 +411,16 @@ def _confirm_manual_move(
         # settings. Ignoring it let the old pin win: the app was sent back to
         # the speakers a second later, for ever (#444).
         log.debug("Ignoring WirePlumber move of '%s' -> %s", app, save_name)
-        _pending_moves.pop(key, None)
+        _pending_moves.pop(candidate, None)
         return True
     if _is_flapping(key, now=now):
         # WirePlumber bouncing the stream between sinks — keep the existing
         # override, the enforcement pass below will move the stream back.
         log.info("Anti-flap: ignoring move of '%s' -> %s (override kept)", app, save_name)
-        _pending_moves.pop(key, None)
+        _pending_moves.pop(candidate, None)
         return True
     log.debug("Manual move candidate: '%s' -> %s (awaiting stability)", app, save_name)
-    _pending_moves[key] = (save_name, now)
+    _pending_moves[candidate] = (save_name, now)
     return False
 
 
@@ -443,12 +445,19 @@ def _resolve_pin(target: str | None, sinks) -> str | None:
 
 
 # Streams the router moved from the Output EQ onto the device because
-# Passthrough is on, {override key: device node.name}: the way back when it is
+# Passthrough is on, {stream key: device node.name}: the way back when it is
 # turned off, and what keeps the stream from being read as a manual move.
-_passthrough_moved: dict[str, str] = {}
+_passthrough_moved: dict[_StreamKey, str] = {}
 
 
-def _output_passthrough_target(key: str, wanted: str | None, current: str | None,
+def _forget_closed_streams(api: str, live: set[_StreamKey]) -> None:
+    """Drop temporary routing state before a stream id can be reused."""
+    for state in (_pa_placed, _native_placed, _native_targeted, _pending_moves, _passthrough_moved):
+        for key in [k for k in state if isinstance(k, tuple) and k[0] == api and k not in live]:
+            del state[key]
+
+
+def _output_passthrough_target(key: _StreamKey, wanted: str | None, current: str | None,
                                enabled: bool, device: str | None,
                                hinted: bool = False) -> str | None:
     """Where a stream belongs given the Output channel's Passthrough toggle.
@@ -464,11 +473,13 @@ def _output_passthrough_target(key: str, wanted: str | None, current: str | None
         if device is None:
             return wanted  # device absent (TV off): the EQ's fallback keeps it audible
         on_eq = current == OUTPUT_EQ_SINK or hinted
-        if wanted == OUTPUT_EQ_SINK or (wanted is None and on_eq):
+        # A stream we moved off the EQ still belongs to Output when the
+        # selected device changes. Leave explicit pins and manual moves alone.
+        following = current is not None and current == _passthrough_moved.get(key)
+        if wanted == OUTPUT_EQ_SINK or (wanted is None and (on_eq or following)):
             _passthrough_moved[key] = device
             return device
-        if wanted is None and current == device and key in _passthrough_moved:
-            return device  # still ours: do not let adoption or auto-route take it
+        _passthrough_moved.pop(key, None)
         return wanted
     moved_to = _passthrough_moved.get(key)
     if moved_to is None:
@@ -1153,13 +1164,14 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
 
     # ── PulseAudio streams ────────────────────────────────────────────────
     pa_now = time.monotonic()
+    live_pa: set[_StreamKey] = set()
     for si in sink_inputs:
         app = si.proplist.get("application.name", "")
         if not app:
             continue
         # Composite key (issue #108): disambiguates apps that share a
         # generic application.name such as "Chromium".
-        key = app_override_key(app, si.proplist.get("application.process.binary", ""))
+        app_key = app_override_key(app, si.proplist.get("application.process.binary", ""))
 
         # A stream explicitly pinned to a foreign virtual sink is off-limits
         # to every pass below — restore it if something already moved it.
@@ -1184,10 +1196,12 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                 pulse.sink_input_move(si.index, pinned_index)
             continue
 
+        key = ("pa", si.index, app_key, str(si.proplist.get("object.serial", "")))
+        live_pa.add(key)
         seen_on = sink_idx_to_name.get(si.sink, "")
-        previous_channel = _last_channel.get(key)
+        previous_channel = _last_channel.get(app_key)
         if seen_on in _CHANNEL_SINKS.values():
-            _last_channel[key] = seen_on
+            _last_channel[app_key] = seen_on
 
         # Detect manual move: app was placed by router but is now elsewhere.
         # Only a stream that already existed can have been moved: a new one
@@ -1218,7 +1232,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                     # not the user choosing it. Saving it pinned the app (#353).
                     _pa_placed[key] = si.sink
                     _pending_moves.pop(key, None)
-                elif _confirm_manual_move(key, app, save_name, overrides, now=pa_now):
+                elif _confirm_manual_move(app_key, app, save_name, overrides, now=pa_now, stream=key):
                     _pa_placed[key] = si.sink
                 # else: still an unconfirmed candidate (issue #102) —
                 # leave the tracked placement stale so the next tick
@@ -1234,7 +1248,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
             # enforcement or auto-route fight the pending manual move.
             continue
 
-        wanted = _resolve_pin(_lookup_override(overrides, key, app), sinks)
+        wanted = _resolve_pin(_lookup_override(overrides, app_key, app), sinks)
         wanted = _output_passthrough_target(key, wanted, seen_on or None,
                                             pt_enabled, pt_device)
 
@@ -1267,7 +1281,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                     # a channel. Not saved as an override: a fallback, not the
                     # user's choice — saving it pinned an app that was on Game
                     # to Media for good after one replug (#353).
-                    remembered = _last_channel.get(key)
+                    remembered = _last_channel.get(app_key)
                     if remembered is not None and remembered not in sink_map:
                         # Its channel is not back yet (the loopbacks are being
                         # recreated): wait for it rather than fall back to
@@ -1289,7 +1303,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                 wanted = auto
             elif auto:
                 log.info("Auto-route: '%s' -> %s", app, auto)
-                overrides[key] = auto
+                overrides[app_key] = auto
                 save_overrides(overrides)
                 wanted = auto
 
@@ -1315,6 +1329,8 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
             # the channel choice is "forgotten" (issue #64).
             _pa_placed[key] = si.sink
 
+    _forget_closed_streams("pa", live_pa)
+
     # ── Native PipeWire streams (mpv, haruna…) ──────────────────────────────
     # pw-dump is expensive — only run every NATIVE_INTERVAL seconds
     now = time.monotonic()
@@ -1325,14 +1341,11 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
     native_streams = get_native_streams()
     # The full pw-dump behind that list is garbage now; give its pages back.
     release_freed_heap()
-    # Forget streams that are gone, so a recycled node id starts clean.
-    live_ids = {s["id"] for s in native_streams}
-    for gone in [i for i in _native_targeted if i not in live_ids]:
-        del _native_targeted[gone]
+    live_native: set[_StreamKey] = set()
     for s in native_streams:
         app = s["app_name"]
         binary = s.get("props", {}).get("application.process.binary", "")
-        key = app_override_key(app, binary)
+        app_key = app_override_key(app, binary)
 
         # A stream that asked not to be reconnected cannot be moved: the
         # session manager ignores target.node for it. plasmashell's volume
@@ -1357,6 +1370,8 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                 move_native_stream(s["id"], pinned)
             continue
 
+        key = ("pw", s["id"], app_key, str(s.get("props", {}).get("object.serial", "")))
+        live_native.add(key)
         # Detect manual move for native streams
         if key in _native_placed:
             placed = _native_placed[key]
@@ -1370,7 +1385,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                     # Same eviction case as the PA pass (#382, #386).
                     _native_placed.pop(key, None)
                     _pending_moves.pop(key, None)
-                elif _confirm_manual_move(key, app, save_name, overrides, now=now):
+                elif _confirm_manual_move(app_key, app, save_name, overrides, now=now, stream=key):
                     _native_placed[key] = current
                 # else: still an unconfirmed candidate (issue #102) —
                 # leave the tracked placement stale so the next check
@@ -1384,12 +1399,12 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
             # enforcement or auto-route fight the pending manual move.
             continue
 
-        wanted = _resolve_pin(_lookup_override(overrides, key, app), sinks)
+        wanted = _resolve_pin(_lookup_override(overrides, app_key, app), sinks)
         _props = s.get("props", {})
         wanted = _output_passthrough_target(
             key, wanted, s["sink_name"], pt_enabled, pt_device,
             hinted=OUTPUT_EQ_SINK in (_props.get("target.object"), _props.get("node.target"),
-                                      _native_targeted.get(s["id"])))
+                                      _native_targeted.get(key)))
 
         # Auto-route new native apps that have no override yet — same
         # "only when Arctis is default" rule as the PA path above.
@@ -1411,7 +1426,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                     )
             if auto:
                 log.info("Auto-route (native): '%s' -> %s", app, auto)
-                overrides[key] = auto
+                overrides[app_key] = auto
                 save_overrides(overrides)
                 wanted = auto
 
@@ -1420,18 +1435,20 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
             # off is not somewhere to move audio to.
             _native_placed[key] = s["sink_name"]
         elif wanted is not None:
-            unlinked_but_sent = s["sink_name"] is None and _native_targeted.get(s["id"]) == wanted
+            unlinked_but_sent = s["sink_name"] is None and _native_targeted.get(key) == wanted
             if unlinked_but_sent:
                 # Already asked; it will land there when it plays (#349).
                 _native_placed[key] = wanted
             elif s["sink_name"] is None or s["sink_name"] != wanted:
                 log.info("Override native: moving '%s' -> %s", app, wanted)
                 if move_native_stream(s["id"], wanted):
-                    _native_targeted[s["id"]] = wanted
+                    _native_targeted[key] = wanted
                 _native_placed[key] = wanted
             else:
                 _native_placed[key] = s["sink_name"]
             continue
+
+    _forget_closed_streams("pw", live_native)
 
     # Recording streams, last: `overrides` is final by this point, so a
     # recorder pinned by the passes above is sent to the same channel rather
@@ -1499,6 +1516,7 @@ def _main_loop():
             _pa_placed.clear()
             _pa_seen_streams.clear()
             _native_placed.clear()
+            _passthrough_moved.clear()
             _native_targeted.clear()
             _move_times.clear()
             _pending_moves.clear()

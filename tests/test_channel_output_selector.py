@@ -143,6 +143,41 @@ def test_external_change_updates_the_home_card_without_reapplying_it(selector, m
     card.deleteLater()
 
 
+def test_home_poll_tracks_hotplug_while_equalizer_is_hidden(selector, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from arctis_sound_manager.gui.home_page import AudioCard, GAME_SINK_NAME, HomePage
+
+    hdmi = "alsa_output.pci-hdmi"
+    co.save_channel_outputs({"game": hdmi})
+    selector.refresh()
+    assert not selector._timer.isActive()
+    monkeypatch.setattr(selector, "_available", lambda: pytest.fail("redundant Pulse query"))
+
+    card = AudioCard("Game", "#ff4600")
+    card.set_output_picker(selector)
+    home = MagicMock(_preset_cards={"game": card}, _ext_device_nick=None)
+    pulse = home._get_pulse.return_value
+
+    def sink(name, label):
+        return SimpleNamespace(name=name, proplist={"node.nick": label}, mute=False,
+                               volume=SimpleNamespace(value_flat=1))
+
+    game = sink(GAME_SINK_NAME, "Game")
+    headset = sink("alsa_output.SteelSeries", "Arctis")
+    tv = sink(hdmi, "Q95A")
+    assert card._output_lbl.full_text() == "Q95A"
+    for sinks, label in (([game, headset], "Arctis"), ([game, headset, tv], "Q95A")):
+        pulse.sink_list.return_value = sinks
+        home._combo_tick = 0
+        HomePage._poll_volumes(home)
+        QApplication.processEvents()
+        home._set_disconnected.assert_not_called()
+        assert card._output_lbl.full_text() == label
+        assert co.load_channel_outputs() == {"game": hdmi}
+    card.deleteLater()
+
+
 def test_refresh_notifies_once_after_both_selection_and_devices_change(selector, monkeypatch):
     seen = []
     selector.labels_changed.connect(lambda: seen.append(selector.current_label()))

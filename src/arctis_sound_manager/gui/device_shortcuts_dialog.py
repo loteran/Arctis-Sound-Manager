@@ -170,6 +170,12 @@ class DeviceShortcutsDialog(QDialog):
         else:
             self._draft.pop(self._channel, None)
 
+    def update_bindings(self, triggers: dict[str, str] | None, clip_trigger: str | None):
+        # The desktop's shortcut editor can change Clips while this dialog
+        # has unsaved device lists and preferred keys.
+        self._clip_trigger = clip_trigger
+        self.update_triggers(triggers)
+
     def update_triggers(self, triggers: dict[str, str] | None):
         """A rebind in desktop settings must not replace the pending edits."""
         self._triggers = triggers

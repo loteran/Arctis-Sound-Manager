@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Device hotkeys work on the Sonar channel, never on a system default."""
+import asyncio
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -8,6 +9,8 @@ import pytest
 
 from arctis_sound_manager import device_cycle as dc
 from arctis_sound_manager.gui import channel_outputs as co
+
+from tests.test_pw_utils import _port, _link as _port_link
 
 HEADSET = "alsa_output.usb-SteelSeries"
 CHAT = "alsa_output.usb-SteelSeries.pro-output-0"
@@ -33,9 +36,13 @@ def _link(graph, output, sink):
     graph[:] = [o for o in graph
                 if o["info"]["props"].get("link.output.node") != nodes[output]]
     if sink in nodes:
-        graph.append({"type": "PipeWire:Interface:Link",
-                      "info": {"props": {"link.output.node": nodes[output],
-                                         "link.input.node": nodes[sink]}}})
+        out, inp = 1000 + nodes[output], 2000 + nodes[sink]
+        known = {obj.get("id") for obj in graph}
+        if out not in known:
+            graph.append(_port(out, nodes[output], "out", "FL"))
+        if inp not in known:
+            graph.append(_port(inp, nodes[sink], "in", "FL"))
+        graph.append(_port_link(3000 + nodes[output], nodes[output], out, nodes[sink], inp))
 
 
 @pytest.fixture
@@ -58,8 +65,8 @@ def audio(monkeypatch, tmp_path):
                 "info": {"props": {"node.name": name}}} for i, name in enumerate(
                     [MIC, DESK, *(f"effect_input.sonar-{c}-eq" for c in dc.CHANNELS),
                      HEADSET, HDMI, BT])])
-    a.graph.append({"type": "PipeWire:Interface:Link",
-                    "info": {"props": {"link.input.node": 2, "link.output.node": 0}}})
+    a.graph.extend([_port(100, 0, "out", "MONO"), _port(101, 1, "out", "MONO"),
+                    _port(200, 2, "in", "MONO"), _port_link(300, 0, 100, 2, 200)])
     pulse = SimpleNamespace(sink_list=lambda: a.sinks, source_list=lambda: a.sources)
     monkeypatch.setattr(dc.shared_pulse, "connection", lambda: nullcontext(pulse))
     monkeypatch.setattr(dc.pw, "pw_dump_or_none", lambda: a.graph)
@@ -286,11 +293,11 @@ def test_failed_apply_does_not_pollute_output_memory(audio, monkeypatch):
 
 
 def test_failed_microphone_link_restores_auto_and_original_link(audio):
-    dc.pw.ensure_capture_link.side_effect = [False, True]
+    dc.pw.ensure_capture_link.return_value = False
     with pytest.raises(dc.RemoteError, match="could not link microphone"):
         dc.cycle_device("micro", [MIC, DESK])
     assert audio.settings["general"]["micro_input_source"] == "__auto__"
-    dc.pw.ensure_capture_link.assert_called_with(MIC, "effect_input.sonar-micro-eq")
+    assert dc.pw.capture_route(audio.graph, "effect_input.sonar-micro-eq") == {(MIC, "MONO", "MONO")}
 
 
 @pytest.mark.parametrize("stage", [
@@ -341,3 +348,137 @@ def test_calls_wait_for_dbus_and_report_a_refused_setting(monkeypatch):
     assert msg.interface == dc.constants.DBUS_STATUS_INTERFACE_NAME
     assert msg.path == dc.constants.DBUS_STATUS_OBJECT_PATH
     assert bus.disconnect.call_count == 3
+
+
+def test_graph_unavailable_once_does_not_redirect_automatic_output(audio, monkeypatch):
+    _link(audio.graph, dc.pw.SONAR_OUTPUT_NODE, BT)
+    snapshots = iter([audio.graph, None, audio.graph])
+    monkeypatch.setattr(dc.pw, "pw_dump_or_none", lambda: next(snapshots))
+    assert dc.cycle_device("output", [BT, HEADSET]) == "Arctis"
+    assert audio.settings["general"]["external_output_device"] == HEADSET
+
+
+def test_output_rollback_respects_new_gui_choice(audio, monkeypatch):
+    settings = audio.settings["general"]
+    settings["external_output_device"] = "Screen"
+    original = dc._call
+
+    def call(method, *args):
+        if method == "ApplyChannelOutputs" and settings["external_output_device"] == BT:
+            settings["external_output_device"] = HEADSET
+        return original(method, *args)
+
+    monkeypatch.setattr(dc, "_call", call)
+    with pytest.raises(dc.RemoteError):
+        dc.cycle_device("output", [HDMI, BT])
+    assert settings["external_output_device"] == HEADSET
+
+
+def test_failed_auto_output_switch_keeps_actual_device(audio, monkeypatch):
+    # HDMI just came online while a different device was still playing.
+    settings = audio.settings["general"]
+    settings["external_output_device"] = None
+    _link(audio.graph, dc.pw.SONAR_OUTPUT_NODE, BT)
+    original = dc._call
+
+    def call(method, *args):
+        if method == "ApplyChannelOutputs" and settings["external_output_device"] == HEADSET:
+            return True  # daemon acknowledges the pass but the new link failed
+        return original(method, *args)
+
+    monkeypatch.setattr(dc, "_call", call)
+    with pytest.raises(dc.RemoteError):
+        dc.cycle_device("output", [BT, HEADSET])
+    assert settings["external_output_device"] is None
+    assert dc.pw.loopback_link_target(dc.pw.SONAR_OUTPUT_NODE, audio.graph) == BT
+
+
+def test_stereo_link_requires_both_channels_on_each_stage(audio):
+    graph = audio.graph
+    playback = "effect_output.sonar-chat-eq"
+    _link(graph, playback, BT)
+    left = graph[-1]["info"]["props"]
+    play, sink = left["link.output.node"], left["link.input.node"]
+    left.update({"link.output.port": 100, "link.input.port": 200})
+    for node, direction, base in ((play, "out", 100), (sink, "in", 200)):
+        for i, channel in enumerate(("FL", "FR")):
+            graph.append({"type": "PipeWire:Interface:Port", "id": base + i, "info": {
+                "props": {"node.id": node, "port.direction": direction, "audio.channel": channel}}})
+    assert not dc._linked_to("chat", BT, graph)
+    right = {**left, "link.output.port": 101, "link.input.port": 201}
+    graph.append({"type": "PipeWire:Interface:Link", "info": {"props": right}})
+    assert dc._linked_to("chat", BT, graph)
+    right["link.input.port"] = 200
+    assert not dc._linked_to("chat", BT, graph)
+
+
+def test_daemon_guard_does_not_replace_a_newer_pick(tmp_path, monkeypatch):
+    from arctis_sound_manager import settings
+    from arctis_sound_manager.dbus_service import ArctisManagerDbusSettingsService as Service
+
+    monkeypatch.setattr(settings, "SETTINGS_FOLDER", tmp_path)
+    gs = settings.GeneralSettings(micro_input_source=DESK)
+    service = Service(SimpleNamespace(general_settings=gs))
+
+    def restore(*args):
+        return asyncio.run(Service.restore_device_setting.__wrapped__(*args))
+
+    msg = json.dumps({"expected": MIC, "previous": "__auto__"})
+    assert not restore(service, "micro_input_source", msg)
+    assert gs.micro_input_source == DESK
+    assert not restore(service, "theme", msg)
+    assert not restore(service, "micro_input_source", json.dumps({"expected": DESK, "previous": 1}))
+    assert restore(service, "micro_input_source",
+                   json.dumps({"expected": DESK, "previous": MIC}))
+    assert gs.micro_input_source == MIC
+    assert settings.GeneralSettings.read_from_file().micro_input_source == MIC
+
+
+def test_unverifiable_link_without_port_metadata_is_not_a_success(audio):
+    _link(audio.graph, "effect_output.sonar-chat-eq", BT)
+    graph = [row for row in audio.graph if not row["type"].endswith(":Port")]
+    graph[-1]["info"]["props"].pop("link.output.port", None)
+    graph[-1]["info"]["props"].pop("link.input.port", None)
+    assert not dc._linked_to("chat", BT, graph)
+
+
+@pytest.mark.parametrize("undo", [False, True])
+def test_mic_shortcut_preserves_gui_theme(monkeypatch, tmp_path, undo):
+    from arctis_sound_manager import settings
+    from arctis_sound_manager.dbus_service import ArctisManagerDbusSettingsService as Service
+
+    monkeypatch.setattr(settings, "SETTINGS_FOLDER", tmp_path)
+    gs = settings.GeneralSettings(micro_input_source=MIC)
+    gs.write_to_file()
+    service = Service(SimpleNamespace(general_settings=gs, oled_manager=None))
+    if undo:
+        assert Service.set_setting.__wrapped__(service, "micro_input_source", json.dumps(DESK))
+    gui = settings.GeneralSettings.read_from_file()
+    gui.theme = "aurora"
+    gui.write_to_file()
+    if undo:
+        request = json.dumps({"expected": DESK, "previous": MIC})
+        assert asyncio.run(Service.restore_device_setting.__wrapped__(
+            service, "micro_input_source", request))
+    else:
+        assert Service.set_setting.__wrapped__(service, "micro_input_source", json.dumps(DESK))
+    saved = settings.GeneralSettings.read_from_file()
+    assert saved.theme == "aurora"
+    assert saved.micro_input_source == (MIC if undo else DESK)
+
+
+def test_automatic_restore_rejects_a_virtual_channel(audio, monkeypatch, tmp_path):
+    from arctis_sound_manager import external_output, sonar_to_pipewire as sonar
+
+    monkeypatch.setattr(sonar, "_CONF_DIR", tmp_path)
+    monkeypatch.setattr(sonar, "_read_external_output_setting", lambda: "")
+    monkeypatch.setattr(external_output, "load_output_passthrough", lambda: False)
+    monkeypatch.setattr(sonar, "_regenerate_eq_conf", Mock())
+    monkeypatch.setattr(dc.pw, "retarget_output", Mock())
+    for sink in audio.sinks:
+        sink.channel_count = 2
+    sonar.restore_automatic_output("Arctis_Game")
+    dc.pw.retarget_output.assert_not_called()
+    sonar._regenerate_eq_conf.assert_not_called()
+    sonar.restore_automatic_output(BT)
+    dc.pw.retarget_output.assert_called_once_with(BT)
