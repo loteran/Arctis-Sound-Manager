@@ -807,15 +807,63 @@ GNOME's *Custom Shortcuts*, or your window manager's config. A macropad that
 sends an otherwise unused key (F20, F21…) works exactly like any other key
 here, which is the usual way to get physical dials for the channels.
 
-Why a command rather than a shortcut inside ASM: on Wayland an application
-cannot claim a key combination for itself — the compositor owns that, and the
-portal that hands them out is not available on every desktop, nor can it grant
-a *specific* key. Binding a command has none of those limits and works the
-same on X11, Wayland, and any desktop.
+On Wayland, the compositor controls global shortcuts. Binding a command in
+desktop settings also works where the shortcut portal is unavailable.
 
 The volume is applied straight to PipeWire, so a bound key works whether or
 not the ASM window is open, and the new level is remembered the same way the
 sliders' are.
+
+### Cycle devices per Sonar channel
+
+Open **Device shortcuts** from the tray menu or **Settings → General**.
+In each tab, check at least two devices, drag them into the desired order,
+then choose a preferred key and save. For example, assign F16 to Mic to
+alternate between a desk microphone and a headset. A second key can switch
+Game between headphones and speakers while Chat stays on the headset.
+
+Each press skips disconnected devices and wraps to the beginning. If none
+of the selected alternatives are connected, the current route stays in
+place. **Clear channel** removes that list and its shortcut. Mic changes the
+input to Sonar Micro EQ, so applications can keep using the processed source.
+Run the matching daemon in Sonar mode with the channel available. If a
+microphone cannot be disconnected, ASM checks the capture links before
+connecting the next input. A failed switch attempts to restore the previous
+route, unless another selection has since taken its place. With Output
+passthrough enabled, the router moves the channel's streams on its next pass.
+
+The tray requests shortcuts through the desktop's
+[GlobalShortcuts portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html)
+using PyGObject. The desktop can assign a different key. Reopen the editor
+to see the binding it reports, or use **Desktop settings** where available.
+
+On [Hyprland with Lua](https://wiki.hypr.land/0.57.0/configuring/core/binds/),
+check **Bind directly in Hyprland while ASM is running** for each channel
+you want ASM to handle. This is optional. It works even if the portal
+leaves the key unassigned. ASM checks existing bindings with `hyprctl`,
+listens for [Hyprland events](https://wiki.hypr.land/ipc/), and restores
+its bindings on startup and configuration reload. It leaves your config
+files untouched and releases its own bindings on exit. If a key is in use,
+pick a free one or keep your existing desktop binding and use the CLI.
+Linux keyboards may report F16 as Launch (7). Other function keys can
+share the mic mute or touchpad controls. ASM uses libxkbcommon and the
+keyboard layouts reported by Hyprland to check key names and numeric
+bindings. When Hyprland omits whether an existing binding ignores modifiers,
+ASM treats its key as reserved even with different modifiers. Custom XKB
+files may differ from the reported layout.
+
+For an exact desktop binding or a macropad, leave the preferred key blank,
+save your list, and use **Copy command**. These commands use the same lists
+and work with the tray closed as long as the daemon is running.
+
+```bash
+asm-cli cycle micro
+asm-cli cycle game
+asm-cli cycle chat
+asm-cli cycle media
+asm-cli cycle aux
+asm-cli cycle output
+```
 
 ---
 

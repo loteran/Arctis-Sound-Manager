@@ -466,7 +466,8 @@ def _sync_output_setting_snapshot() -> None:
         _log.warning("Could not record external-output setting snapshot: %s", exc)
 
 
-def _resolve_external_output(target_override: str | None = None) -> tuple[str, int, str]:
+def _resolve_external_output(target_override: str | None = None, *,
+                             hardware_only: bool = False) -> tuple[str, int, str]:
     """Detect the external output sink (HDMI / DisplayPort / aux) at runtime.
 
     Queries PipeWire via pulsectl to get the actual channel count and position
@@ -496,7 +497,16 @@ def _resolve_external_output(target_override: str | None = None) -> tuple[str, i
             # the id the D-Bus options list hands out), while callers that
             # already resolved a sink pass a node.name — possibly one made
             # under another card profile, which pick_external_sink also follows.
-            chosen = pick_external_sink(p.sink_list(), target_override)
+            sinks = p.sink_list()
+            if hardware_only:
+                # Restore receives a node name over D-Bus. Never feed an
+                # ASM channel back into itself or match another sink's nick.
+                from arctis_sound_manager.pw_utils import is_external_output_sink
+                sinks = [s for s in sinks if s.name == target_override
+                         and is_external_output_sink(s, allow_headset=True)]
+                if len(sinks) != 1:
+                    return "", 2, "FL FR"
+            chosen = pick_external_sink(sinks, target_override)
             if chosen is not None:
                 ch = chosen.channel_count
                 return chosen.name, ch, _EXT_OUTPUT_POSITIONS.get(ch, "FL FR")
@@ -3304,6 +3314,37 @@ def _node_in_graph(data: list | None, node_name: str) -> bool:
         if obj.get("info", {}).get("props", {}).get("node.name") == node_name:
             return True
     return False
+
+
+def restore_automatic_output(device: str) -> None:
+    """Keep automatic mode on its last live sink after a failed device switch.
+
+    A new HDMI monitor can be first in the auto-detection order by now.
+    Restore the actual device in the EQ config too, so the next watchdog
+    pass won't immediately move the link again.
+    """
+    from arctis_sound_manager.pw_utils import retarget_output
+    from arctis_sound_manager.external_output import load_output_passthrough
+
+    if _read_external_output_setting() or load_output_passthrough():
+        return
+    target, channels, position = _resolve_external_output(device, hardware_only=True)
+    if not target or _read_external_output_setting():
+        return
+    path = _CONF_DIR / "sonar-output-eq.conf"
+    if _target_already_written(path) != target:
+        _regenerate_eq_conf(
+            "output", path, "effect_input.sonar-output-eq", target, channels, position,
+            owns_link=True, log=_log, reason="restore automatic output after failed switch",
+        )
+    else:
+        _sync_output_setting_snapshot()
+    if _read_external_output_setting():
+        # A newer setting arrived during a rebuild. Force reconciliation
+        # rather than recording that setting against the old target.
+        _output_setting_snapshot_path().unlink(missing_ok=True)
+    elif not retarget_output(target):
+        _log.warning("Could not restore the previous automatic output %s", target)
 
 
 def _get_configured_external_output() -> str:

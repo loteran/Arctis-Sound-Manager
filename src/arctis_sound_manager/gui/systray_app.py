@@ -164,6 +164,11 @@ class QSystrayApp(QBaseDesktopApp):
         self.tray_icon = QSystemTrayIcon(QIcon(pixmap), parent=self.app)
         self.tray_icon.setToolTip('Arctis Sound Manager')
 
+        from arctis_sound_manager.gui.shortcut_controller import ShortcutController
+        self._shortcuts = ShortcutController(self)
+        self._shortcuts.notify.connect(self._show_notification)
+        self.app.aboutToQuit.connect(self._shortcuts.close)
+
         # One tray item, created here and never destroyed. The battery % used to
         # live in a second item that was hidden whenever the level became
         # unknown — which is what happens the moment the headset powers off, and
@@ -199,7 +204,7 @@ class QSystrayApp(QBaseDesktopApp):
         try:
             from arctis_sound_manager.gui.game_preset_watcher import GamePresetWatcher
             self._game_preset_watcher = GamePresetWatcher(self)
-            self._game_preset_watcher.notify.connect(self._on_game_preset_notify)
+            self._game_preset_watcher.notify.connect(self._show_notification)
             self._game_preset_watcher.start()
         except Exception as e:
             self.logger.warning("Automatic game preset unavailable: %s", e)
@@ -642,6 +647,10 @@ class QSystrayApp(QBaseDesktopApp):
         except Exception as _e:
             self.logger.debug('Output routing section failed: %s', _e)
 
+        shortcuts = _add(QAction(I18n.translate('ui', 'device_shortcuts') + '…'))
+        # Leave the tray menu's activation handler before opening a modal dialog.
+        shortcuts.triggered.connect(lambda: QTimer.singleShot(0, self._open_device_shortcuts))
+
         # Maintenance (restart the audio engine / ASM daemon without a
         # terminal — there is no systemctl/dinitctl service name a user can
         # discover on their own, and some fixes (regenerated PipeWire configs)
@@ -768,10 +777,15 @@ class QSystrayApp(QBaseDesktopApp):
             self.logger.warning("Could not save game preset choice: %s", e)
 
     @Slot(str)
-    def _on_game_preset_notify(self, message: str) -> None:
+    def _show_notification(self, message: str) -> None:
         self.tray_icon.showMessage(
             "Arctis Sound Manager", message, QSystemTrayIcon.MessageIcon.Information, 4000
         )
+
+    def _open_device_shortcuts(self) -> None:
+        if not self.is_stopping():
+            window = getattr(getattr(self, '_main_app', None), 'main_window', None)
+            self._shortcuts.edit(window if window and window.isVisible() else None)
 
     def _on_reclaim_audio(self) -> None:
         try:
@@ -1028,7 +1042,7 @@ class QSystrayApp(QBaseDesktopApp):
             return None
         self._building_main_app = True
         try:
-            self._main_app = QMainApp(self.app, self.logger.level)
+            self._main_app = QMainApp(self.app, self.logger.level, shortcuts=self._shortcuts)
         finally:
             self._building_main_app = False
         return self._main_app
@@ -1048,9 +1062,12 @@ class QSystrayApp(QBaseDesktopApp):
             return
         try:
             from arctis_sound_manager.gui import clips_setup
-            if not clips_setup.clips_active():
-                return
+            clips = clips_setup.clips_active()
         except Exception:  # noqa: BLE001 — no answer means no Clips
+            clips = False
+        if not clips:
+            # Device shortcuts do not need any of the window's pages.
+            self._shortcuts.reload()
             return
         self._ensure_main_app()
 

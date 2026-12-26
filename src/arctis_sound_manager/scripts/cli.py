@@ -620,11 +620,15 @@ def remove_desktop_entries() -> int:
 
 
 def _remote_command(args) -> int:
-    """asm-cli preset / route / repair / profile. Returns the exit code."""
+    """asm-cli preset / route / cycle / repair / profile. Returns the exit code."""
     import json
 
     from arctis_sound_manager import remote_control as rc
     try:
+        if args.command == 'cycle':
+            from arctis_sound_manager.device_shortcuts import cycle_configured
+            print(f"{args.channel}: {cycle_configured(args.channel)}")
+            return 0
         if args.command == 'preset':
             if args.channel is None:
                 state = rc.presets_state()
@@ -765,6 +769,10 @@ def main():
 
     # Remote control (Decky plugin, shortcuts, status bars): what the tray
     # and the mixer do, without the window.
+    cycle_parser = subparsers.add_parser(
+        'cycle', help='Switch to the next connected device chosen in Settings → Device shortcuts')
+    cycle_parser.add_argument('channel', choices=('micro', 'game', 'chat', 'media', 'aux', 'output'))
+
     preset_parser = subparsers.add_parser(
         'preset',
         help='List the Sonar EQ presets (favorites and active one per channel), '
@@ -865,7 +873,7 @@ def main():
         # "daemon stopped", not an empty block.
         sys.exit(0 if result['daemon'] else 1)
 
-    if args.command in ('preset', 'route', 'repair', 'profile'):
+    if args.command in ('preset', 'route', 'cycle', 'repair', 'profile'):
         sys.exit(_remote_command(args))
 
     if args.command == 'usb':

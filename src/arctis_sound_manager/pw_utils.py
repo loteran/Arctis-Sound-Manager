@@ -2297,6 +2297,103 @@ def ensure_loopback_link(
         return False
 
 
+def _capture_links(data: list, capture_id: int):
+    """Yield the upstream node and port pair for each link into this capture."""
+    for obj in data:
+        if not obj.get("type", "").endswith("Link"):
+            continue
+        info = obj["info"]
+        props = info["props"]
+        if props.get("link.input.node") == capture_id:
+            yield (props["link.output.node"], props["link.output.port"],
+                   props["link.input.port"], info.get("state"))
+
+
+def _is_capture_monitor(data: list, source_id: int) -> bool:
+    return any(obj.get("id") == source_id
+               and obj["info"]["props"].get("media.class") == "Audio/Sink"
+               for obj in data)
+
+
+def _check_capture(source_name, source_id, capture_name, capture_id, pairs, *, complete) -> bool:
+    """Verify the previous input is gone, then verify every new link."""
+    invalidate_pw_snapshot()
+    data = pw_dump_or_none()
+    if data is None:
+        data = pw_dump_or_none()
+    if not data:
+        return False
+    names = _index_nodes_by_name(data)
+    if (names.get(source_name) != [source_id] or names.get(capture_name) != [capture_id]
+            or _is_capture_monitor(data, source_id)):
+        return False
+    # PipeWire can recycle a port ID while the previous mic is being removed.
+    fresh = _resolve_channel_pairs(_node_ports(data, source_id, "out"),
+                                   _node_ports(data, capture_id, "in"))
+    if set(fresh) != set(pairs):
+        return False
+    linked = set()
+    for upstream, out, inp, state in _capture_links(data, capture_id):
+        if upstream != source_id or state in ("error", "unlinked"):
+            return False
+        linked.add((out, inp))
+    return not complete or linked.issuperset(pairs)
+
+
+def capture_route(data: list, capture: str) -> set[tuple[str, str, str]]:
+    """Remember a patch by node and channel names, never by reusable IDs."""
+    nodes = _index_nodes_by_name(data)
+    capture_id = _resolve_unique_node_id(nodes, capture, "capture_route")
+    if capture_id is None:
+        raise ValueError("Missing or ambiguous microphone capture")
+    sources = {ids[0]: name for name, ids in nodes.items() if len(ids) == 1}
+    inputs = {pid: ch for ch, pid in _node_ports(data, capture_id, "in").items()}
+    route = set()
+    for source, out, inp, state in _capture_links(data, capture_id):
+        if state not in ("error", "unlinked"):
+            outputs = {pid: ch for ch, pid in _node_ports(data, source, "out").items()}
+            if source not in sources or out not in outputs or inp not in inputs:
+                raise ValueError("Cannot identify the previous microphone connections")
+            route.add((sources[source], outputs[out], inputs[inp]))
+    return route
+
+
+def restore_capture_route(capture: str, attempted: str, route: set[tuple[str, str, str]]) -> bool:
+    """Undo a failed switch without guessing which ports a manual patch used."""
+    try:
+        invalidate_pw_snapshot()
+        data = _pw_dump()
+        nodes = _index_nodes_by_name(data)
+        capture_id = _resolve_unique_node_id(nodes, capture, "restore_capture_route")
+        if capture_id is None:
+            return False
+        # A partial switch may have left a live input even when the previous
+        # manual route was empty. Leave unrelated user edits alone.
+        attempted_id = _resolve_unique_node_id(nodes, attempted, "restore_capture_route")
+        for source, out, inp, _ in _capture_links(data, capture_id):
+            if source == attempted_id and _pw_link(out, inp, delete=True).returncode:
+                return False
+        invalidate_pw_snapshot()
+        data = _pw_dump()
+        current = capture_route(data, capture)
+        if current - route:
+            return False
+        nodes = _index_nodes_by_name(data)
+        inputs = _node_ports(data, nodes[capture][0], "in")
+        for name, out, inp in route - current:
+            source = _resolve_unique_node_id(nodes, name, "restore_capture_route")
+            if source is None or _is_capture_monitor(data, source):
+                return False
+            outputs = _node_ports(data, source, "out")
+            if _pw_link(outputs[out], inputs[inp]).returncode:
+                return False
+        invalidate_pw_snapshot()
+        return capture_route(_pw_dump(), capture) == route
+    except Exception as exc:
+        logger.warning("Could not restore manual microphone routing: %s", exc)
+        return False
+
+
 def ensure_capture_link(
     source_name: str, capture_name: str, data: list | None = None,
 ) -> bool:
@@ -2336,7 +2433,8 @@ def ensure_capture_link(
     data:
         Optional pre-fetched ``pw-dump`` payload; a fresh dump is executed
         when *None*. May be reused across a watchdog tick alongside
-        ``ensure_loopback_link``/``ensure_spatial_eq_links``.
+        ``ensure_loopback_link``/``ensure_spatial_eq_links``. Standalone callers
+        also verify changes against the live graph before reporting success.
 
     Returns
     -------
@@ -2347,7 +2445,9 @@ def ensure_capture_link(
         matched, so the caller can retry later.
     """
     try:
-        if data is None:
+        standalone = data is None
+        if standalone:
+            invalidate_pw_snapshot()
             data = _pw_dump()
 
         nodes_by_name = _index_nodes_by_name(data)
@@ -2370,12 +2470,7 @@ def ensure_capture_link(
         # Looked up by the already-resolved source_id, not by name: a second
         # name→media.class dict would carry the exact same last-writer-wins
         # hazard _resolve_unique_node_id exists to close (issue CHA-1).
-        source_class = ""
-        for obj in data:
-            if obj.get("type", "").endswith("Node") and obj.get("id") == source_id:
-                source_class = obj.get("info", {}).get("props", {}).get("media.class", "")
-                break
-        if source_class == "Audio/Sink":
+        if _is_capture_monitor(data, source_id):
             logger.error(
                 "ensure_capture_link: refusing to feed '%s' from '%s' — that is "
                 "an output, and its monitor would be transmitted as the "
@@ -2406,24 +2501,11 @@ def ensure_capture_link(
         # consumers and those must be left alone (see docstring).
         existing: set[tuple[int, int]] = set()
         stray: list[tuple[int, int]] = []
-        for obj in data:
-            if not obj.get("type", "").endswith("Link"):
-                continue
-            props = obj.get("info", {}).get("props", {})
-            if props.get("link.input.node") != capture_id:
-                continue
-            pair = (props.get("link.output.port"), props.get("link.input.port"))
-            if props.get("link.output.node") == source_id:
-                existing.add(pair)
+        for upstream, out_port, in_port, state in _capture_links(data, capture_id):
+            if upstream == source_id and state not in ("error", "unlinked"):
+                existing.add((out_port, in_port))
             else:
-                stray.append(pair)
-
-        # Tear down any link into the capture node that does not originate
-        # from the intended source — this is the mis-route issue #127
-        # reported (a competing mic stealing the micro EQ capture after a
-        # config regen / filter-chain restart).
-        for out_port, in_port in stray:
-            _pw_link(out_port, in_port, delete=True)
+                stray.append((out_port, in_port))
 
         # Resolve which output port links to which input port: channel-NAME
         # matching first; only if no name is shared between the two sides
@@ -2439,6 +2521,18 @@ def ensure_capture_link(
         if not any(channel in in_ports for channel in out_ports):
             _log_positional_fallback("ensure_capture_link", source_name,
                                      capture_name, out_ports, in_ports)
+
+        # Never connect a second mic on top of a failed disconnect. Another
+        # client may have removed the same link, so consult the live graph
+        # after a disconnect even if the caller supplied a watchdog snapshot.
+        for out_port, in_port in stray:
+            if _pw_link(out_port, in_port, delete=True).returncode:
+                if not standalone:
+                    return False
+                break
+        if stray and not _check_capture(
+                source_name, source_id, capture_name, capture_id, pairs, complete=False):
+            return False
 
         out_port_to_channel = {port_id: channel for channel, port_id in out_ports.items()}
 
@@ -2467,6 +2561,9 @@ def ensure_capture_link(
                 "ensure_capture_link: '%s' -> '%s' (%d/%d channels linked)",
                 source_name, capture_name, created, len(pairs),
             )
+        if standalone and (created or stray):
+            return _check_capture(source_name, source_id, capture_name, capture_id,
+                                  pairs, complete=True)
         return linked_any and ok
     except Exception as exc:
         logger.warning("ensure_capture_link failed: %s", exc)

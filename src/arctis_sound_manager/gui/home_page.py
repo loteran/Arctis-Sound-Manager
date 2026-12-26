@@ -1023,11 +1023,10 @@ class AudioCard(QWidget):
         self._output_picker = picker
         self._output_btn.setVisible(picker is not None)
         if picker is not None:
-            # Both a user pick and an automatic fallback/return move the live
-            # label; only the former changes the saved device. The Output
-            # selector exposes them as separate signals, the per-channel ones
-            # only have target_changed.
-            for signal_name in ("target_changed", "live_target_changed", "labels_changed"):
+            # Follow picks, Output's automatic fallback/return, and external
+            # changes the Equalizer selectors pick up before Home polls again.
+            for signal_name in ("target_changed", "live_target_changed", "labels_changed",
+                                "configured_target_changed"):
                 signal = getattr(picker, signal_name, None)
                 if signal is not None:
                     # Queued: the combo updates its text after emitting
@@ -1053,9 +1052,10 @@ class AudioCard(QWidget):
     def _on_output_clicked(self):
         if self._output_picker is None:
             return
+        options = self._output_picker.options()  # refresh before reading a choice made by asm-cli
         current = self._output_picker.current_id()
         dlg = SearchPickDialog(I18n.translate("ui", "output_device"),
-                               self._output_picker.options(), self.window(), current=current)
+                               options, self.window(), current=current)
         dlg.exec()
         device_id = dlg.selected_key
         if dlg.result() != dlg.DialogCode.Accepted or device_id is None or device_id == current:
@@ -1701,6 +1701,7 @@ class _MicInputPicker(QObject):
         # Picked but not yet written: the daemon saves the setting after the
         # D-Bus call returns, so the file still holds the old input (#318).
         self._pending: str | None = None
+        self._pending_polls = 0
 
     def _setting(self) -> str:
         try:
@@ -1737,9 +1738,15 @@ class _MicInputPicker(QObject):
             self.options()
         return self._labels.get(current, current)
 
-    def refresh(self) -> None:
+    def refresh(self, *, switched=False) -> None:
         """Tell the card when the input changed elsewhere (Settings page,
         auto mic-switch)."""
+        # A confirmed shortcut supersedes an earlier manual pick. CLI
+        # changes have no signal, so bound the hold to a few 500 ms polls.
+        if self._pending is not None:
+            self._pending_polls += 1
+            if switched or self._pending_polls > 6:
+                self._pending = None
         current = self._setting()
         if current != self._current:
             self._current = current
@@ -1749,6 +1756,7 @@ class _MicInputPicker(QObject):
         from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper
         DbusWrapper.change_setting("micro_input_source", source_id)
         self._pending = source_id
+        self._pending_polls = 0
         self._current = source_id
         self.target_changed.emit(source_id)
 
@@ -2907,6 +2915,19 @@ class HomePage(QWidget):
                 rows_by_card[id(self._ext_card)] = self._update_apps(
                     sink_inputs, ext_sinks, self._ext_card)
             self._combo_tick += 1
+            if self._combo_tick % 4 == 1:
+                # Hidden Equalizer pickers pause their timers. Reuse this
+                # poll's sinks so Home also sees unplugged and returning devices.
+                from arctis_sound_manager.gui.channel_outputs import (
+                    channel_output_options, load_channel_outputs,
+                )
+                saved = load_channel_outputs()
+                devices = channel_output_options(sinks)
+                for channel in ("game", "chat", "media", "aux"):
+                    card = self._preset_cards.get(channel)
+                    picker = card._output_picker if card else None
+                    if picker:
+                        picker.sync_devices(devices, saved)
 
             # Also show native PipeWire streams (mpv, haruna…), skip duplicates.
             # The scan forks a `pw-dump` and parses the whole graph, which is
@@ -3305,6 +3326,19 @@ class HomePage(QWidget):
                 # No active-preset file yet means Flat, as on the Equalizer page.
                 get_sonar_active_preset(channel) or "Flat",
             )
+
+    def refresh_device(self, channel: str) -> None:
+        """A shortcut changed a destination outside the picker."""
+        if channel == "micro":
+            self._mic_picker.refresh(switched=True)
+            return
+        card = self._preset_cards.get(channel)
+        if card is not None and card._output_picker is not None:
+            if channel == "output":
+                card._output_picker.refresh(switched=True)
+            else:
+                card._output_picker.refresh()
+            card._refresh_output_label()
 
     def set_output_pickers(self, pickers: dict) -> None:
         """Give each card the Equalizer page's output selector for its channel,
