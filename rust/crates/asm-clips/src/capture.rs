@@ -20,10 +20,14 @@ use gstreamer_app::{AppSink, AppSinkCallbacks};
 use std::collections::HashMap;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::time::Duration;
 
 const NO_GSTREAMER: &str =
     "Clip capture needs GStreamer (gst-plugins-base/good/bad, gst-plugin-pipewire).";
+
+/// Longer than PipeWire takes to give up on a server that hangs.
+const CLOSE_LIMIT: Duration = Duration::from_secs(40);
 
 /// Names the game playing now, for the file name; `strict`: only a sure one.
 pub type GameName = Arc<dyn Fn(bool) -> Option<String> + Send + Sync>;
@@ -80,9 +84,49 @@ impl Drop for Running {
         let p = &self.pipeline.0;
         let _ = p.set_state(gst::State::Null);
         if let Some(bus) = p.bus() {
+            // What is still queued refers to the pipeline, which owns the bus:
+            // unread, it would keep both, and the GPU memory, for good.
+            bus.set_flushing(true);
+            bus.set_flushing(false);
             let _ = bus.post(gst::message::Application::new(gst::Structure::new_empty("stopped")));
         }
     }
+}
+
+/// How many pipelines are being taken down, in the whole process.
+static CLOSING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+
+/// Counts as a pipeline being taken down until dropped.
+struct Closing;
+
+impl Closing {
+    fn new() -> Closing {
+        *CLOSING.0.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        Closing
+    }
+
+    /// NVIDIA's encoder library crashes the process when that ends while an
+    /// encoder is being closed, and did so in tests with several encoders at
+    /// once. False when they do not get done.
+    fn wait() -> bool {
+        let n = CLOSING.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let waited = CLOSING.1.wait_timeout_while(n, CLOSE_LIMIT, |n| *n > 0);
+        !waited.unwrap_or_else(PoisonError::into_inner).1.timed_out()
+    }
+}
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        *CLOSING.0.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        CLOSING.1.notify_all();
+    }
+}
+
+/// A pipeline to take down: by dropping this, without the lock.
+struct Retired {
+    // Dropped in this order.
+    _running: Running,
+    _closing: Closing,
 }
 
 struct State {
@@ -104,6 +148,14 @@ struct State {
     /// Why it never delivered any.
     failure: Option<String>,
     last_clip_fps: Option<f64>,
+}
+
+impl State {
+    /// Counted as closing before the lock is released, so that whoever
+    /// starts next waits for it.
+    fn retire(&mut self) -> Option<Retired> {
+        self.running.take().map(|r| Retired { _running: r, _closing: Closing::new() })
+    }
 }
 
 struct Inner {
@@ -173,11 +225,15 @@ impl Capture {
     pub fn stop(&self) {
         let mut st = self.0.lock();
         st.epoch += 1;
-        let old = (st.starting.take(), st.cast.take(), st.running.take());
+        let old = (st.starting.take(), st.cast.take(), st.retire());
         drop(st);
         if let Some(c) = &old.0 {
             c.cancel();
         }
+        drop(old);
+        // One that was lost may still be closing on its watcher's thread, and
+        // the process must not end during that.
+        Closing::wait();
     }
 
     /// Writes the last seconds to `path`, or a new file in the library.
@@ -318,7 +374,7 @@ struct Claim {
     epoch: u64,
     cancel: Arc<Cancel>,
     /// What the start replaces, to be dropped once the lock is released.
-    _old: (Option<ScreenCast>, Option<Running>),
+    _old: (Option<ScreenCast>, Option<Retired>),
     superseded: Option<Arc<Cancel>>,
 }
 
@@ -337,7 +393,7 @@ impl Inner {
             epoch: st.epoch,
             superseded: st.starting.replace(cancel.clone()),
             cancel,
-            _old: (st.cast.take(), st.running.take()),
+            _old: (st.cast.take(), st.retire()),
         }
     }
 
@@ -423,6 +479,9 @@ impl Inner {
         log::info!("video path: {path} | encoder: {}", encoder.element);
         log::debug!("capture pipeline: {description}");
 
+        if !Closing::wait() {
+            return Err(failed("the previous capture does not stop".into()));
+        }
         let pipeline = gst::parse::launch(&description)
             .map_err(|e| failed(e.to_string()))?
             .downcast::<gst::Pipeline>()
@@ -463,7 +522,8 @@ impl Inner {
             if st.epoch != epoch {
                 drop(st);
                 // Stopped between the two: it must not come back.
-                drop(Running { pipeline: Stopping(pipeline), _remote: None });
+                let running = Running { pipeline: Stopping(pipeline), _remote: None };
+                drop(Retired { _running: running, _closing: Closing::new() });
                 return Err(CaptureError::Superseded);
             }
             st.starting = None;
@@ -488,14 +548,14 @@ impl Inner {
         if st.feed.lock().last_video.is_some() {
             log::warn!("screencast stream lost after it had been running");
             st.lost = true;
-            let old = st.running.take();
+            let old = st.retire();
             drop(st);
             drop(old);
             return;
         }
         if st.convert + 1 >= st.converts.len() {
             st.failure = Some(why.into());
-            let old = (st.cast.take(), st.running.take());
+            let old = (st.cast.take(), st.retire());
             drop(st);
             drop(old);
             return;
@@ -556,19 +616,23 @@ fn fill(pipeline: &gst::Pipeline, sink: &str, track: &str, feed: &Arc<Feed>) {
 
 /// Waits for the pipeline to break or be stopped.
 fn watch(bus: &gst::Bus, inner: &Weak<Inner>, epoch: u64, refused: bool) {
+    let why = broken(bus, refused);
+    if let (Some(why), Some(inner)) = (why, inner.upgrade()) {
+        inner.on_error(epoch, &why);
+    }
+}
+
+/// Why the pipeline broke, None when it was stopped. A function of its own so
+/// that the message is gone before the pipeline is closed: it refers to it.
+fn broken(bus: &gst::Bus, refused: bool) -> Option<String> {
     use gst::MessageType as T;
     use gst::MessageView as V;
-    let end = |why: &str| {
-        if let Some(i) = inner.upgrade() {
-            i.on_error(epoch, why);
-        }
-    };
     loop {
         // One that refused to start may not say why.
         let patience = refused.then(|| gst::ClockTime::from_seconds(1));
         let message =
             bus.timed_pop_filtered(patience, &[T::Error, T::Warning, T::Eos, T::Application]);
-        let Some(m) = message else { return end("the capture pipeline did not start") };
+        let Some(m) = message else { return Some("the capture pipeline did not start".into()) };
         let source = m.src().map_or_else(|| "?".into(), |s| s.name());
         match m.view() {
             V::Warning(w) => log::warn!("capture warning from {source}: {}", w.error()),
@@ -577,10 +641,10 @@ fn watch(bus: &gst::Bus, inner: &Weak<Inner>, epoch: u64, refused: bool) {
                 if let Some(d) = e.debug() {
                     log::debug!("{d}");
                 }
-                return end(&e.error().to_string());
+                return Some(e.error().to_string());
             }
-            V::Eos(_) => return end("the capture's source ended"),
-            _ => return,
+            V::Eos(_) => return Some("the capture's source ended".into()),
+            _ => return None,
         }
     }
 }
@@ -596,7 +660,7 @@ mod tests {
     use crate::feed::held_bytes;
     use asm_base::{ExecRunner, Value, run};
     use std::process::Command;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     fn capture(history_s: f64, fps: u32) -> Capture {
         let tools = Arc::new(Tools::new("/nonexistent"));
@@ -633,8 +697,33 @@ mod tests {
             st.converts = convert_chain(false, st.max_fps);
             let claim = self.0.claim(&mut st);
             drop(st);
+            drop(claim._old);
             self.0.launch(claim.epoch, plan).unwrap();
         }
+    }
+
+    /// A pipeline that is kept keeps its encoder's memory on the GPU.
+    #[test]
+    fn a_lost_stream_frees_its_pipeline() {
+        let _turn = alone();
+        gst_init();
+        for lost in [true, false] {
+            let c = capture(5.0, 30);
+            c.launch(test_plan(true, if lost { 15 } else { 9000 }, 30, &["game"]));
+            let pipeline = c.0.lock().running.as_ref().map(|r| r.pipeline.0.downgrade());
+            until("pictures", 10, || c.0.lock().feed.lock().last_video.is_some());
+            if lost {
+                until("the end of the stream", 10, || c.0.lock().lost);
+            }
+            c.stop();
+            until("the pipeline's end", 5, || pipeline.as_ref().is_none_or(|p| p.upgrade().is_none()));
+        }
+    }
+
+    /// One test's encoders at a time, as in the application: see [`Closing`].
+    fn alone() -> MutexGuard<'static, ()> {
+        static TURN: Mutex<()> = Mutex::new(());
+        TURN.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn until(what: &str, limit: u64, f: impl Fn() -> bool) {
@@ -643,6 +732,19 @@ mod tests {
             assert!(t.elapsed() < Duration::from_secs(limit), "{what} took over {limit}s");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// Started again right after it was lost, as with a game that reopens
+    /// its window.
+    #[test]
+    fn starts_again_while_the_lost_one_closes() {
+        let _turn = alone();
+        let c = capture(5.0, 30);
+        for _ in 0..8 {
+            c.launch(test_plan(true, 10, 30, &[]));
+            until("the end of the stream", 10, || c.0.lock().lost);
+        }
+        assert!(c.failure().is_none());
     }
 
     /// What ffprobe says of a file.
@@ -666,6 +768,7 @@ mod tests {
 
     #[test]
     fn saves_what_was_captured() {
+        let _turn = alone();
         if !can_encode() {
             return;
         }
@@ -723,6 +826,7 @@ mod tests {
     /// Twenty minutes at once: what is kept is the history, no more.
     #[test]
     fn memory_stays_bounded() {
+        let _turn = alone();
         if !can_encode() {
             return;
         }
@@ -760,6 +864,7 @@ mod tests {
 
     #[test]
     fn a_source_that_never_delivers_is_a_failure() {
+        let _turn = alone();
         let c = capture(90.0, 30);
         let plan = |source: &str| Plan {
             video: source.into(), audio: Vec::new(), remote: None, cast: None,
@@ -776,6 +881,7 @@ mod tests {
     /// In the sandbox only, like tests/portal.rs.
     #[test]
     fn falls_back_on_the_session_already_open() {
+        let _turn = alone();
         use fake_portal::{Portal, in_sandbox, test_screen};
         if !in_sandbox() {
             eprintln!("skipped: only runs in tools/sandbox.sh, see tests/portal.rs");
