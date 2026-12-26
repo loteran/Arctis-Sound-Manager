@@ -1,0 +1,40 @@
+[package]
+name = "asm-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+asm-autostart.workspace = true
+asm-batterysummary.workspace = true
+asm-gamepresets.workspace = true
+asm-general.workspace = true
+asm-guiserver.workspace = true
+asm-hrir.workspace = true
+asm-i18n.workspace = true
+asm-outputprofiles.workspace = true
+asm-pulselive.workspace = true
+asm-pw.workspace = true
+asm-pwconf.workspace = true
+asm-pwlive.workspace = true
+asm-sonarrt.workspace = true
+asm-svc.workspace = true
+asm-videorouter.workspace = true
+asm-yaml.workspace = true
+gtk.workspace = true
+libc.workspace = true
+libpulse-binding.workspace = true
+log.workspace = true
+pangocairo.workspace = true
+regex.workspace = true
+serde.workspace = true
+wayland-client.workspace = true
+wayland-protocols.workspace = true
+wayland-protocols-wlr.workspace = true
+webkit2gtk.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+cairo-rs.workspace = true
+tempfile.workspace = true

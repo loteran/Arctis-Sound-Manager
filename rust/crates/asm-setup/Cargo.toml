@@ -1,0 +1,24 @@
+[package]
+name = "asm-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "asm-setup"
+path = "src/main.rs"
+
+[dependencies]
+asm-autostart.workspace = true
+asm-base.workspace = true
+asm-devoverride.workspace = true
+asm-pwconf.workspace = true
+asm-svc.workspace = true
+asm-udevcheck.workspace = true
+asm-yaml.workspace = true
+libc.workspace = true
+log.workspace = true
+regex.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

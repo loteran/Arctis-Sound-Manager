@@ -1,0 +1,14 @@
+[package]
+name = "asm-base"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+unicode-properties.workspace = true
+indexmap.workspace = true
+libc.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

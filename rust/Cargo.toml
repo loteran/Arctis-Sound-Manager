@@ -1,0 +1,93 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "2.2.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+rust-version = "1.90"
+
+[workspace.dependencies]
+asm-base = { path = "crates/asm-base" }
+asm-pulselive = { path = "crates/asm-pulselive" }
+asm-pwlive = { path = "crates/asm-pwlive" }
+asm-autostart = { path = "crates/asm-autostart" }
+asm-batterysummary = { path = "crates/asm-batterysummary" }
+asm-bugreport = { path = "crates/asm-bugreport" }
+asm-cli = { path = "crates/asm-cli" }
+asm-clips = { path = "crates/asm-clips" }
+asm-core = { path = "crates/asm-core" }
+asm-daemon = { path = "crates/asm-daemon" }
+asm-dbussvc = { path = "crates/asm-dbussvc" }
+asm-device = { path = "crates/asm-device" }
+asm-devoverride = { path = "crates/asm-devoverride" }
+asm-devstate = { path = "crates/asm-devstate" }
+asm-diagdinit = { path = "crates/asm-diagdinit" }
+asm-gamepresets = { path = "crates/asm-gamepresets" }
+asm-general = { path = "crates/asm-general" }
+asm-gui = { path = "crates/asm-gui" }
+asm-guiserver = { path = "crates/asm-guiserver" }
+asm-health = { path = "crates/asm-health" }
+asm-hidraw = { path = "crates/asm-hidraw" }
+asm-hrir = { path = "crates/asm-hrir" }
+asm-hweq = { path = "crates/asm-hweq" }
+asm-i18n = { path = "crates/asm-i18n" }
+asm-loopback = { path = "crates/asm-loopback" }
+asm-oled = { path = "crates/asm-oled" }
+asm-outputprofiles = { path = "crates/asm-outputprofiles" }
+asm-profile = { path = "crates/asm-profile" }
+asm-pw = { path = "crates/asm-pw" }
+asm-pwconf = { path = "crates/asm-pwconf" }
+asm-session = { path = "crates/asm-session" }
+asm-settingssanity = { path = "crates/asm-settingssanity" }
+asm-setup = { path = "crates/asm-setup" }
+asm-sonarrt = { path = "crates/asm-sonarrt" }
+asm-svc = { path = "crates/asm-svc" }
+asm-sysdeps = { path = "crates/asm-sysdeps" }
+asm-udevcheck = { path = "crates/asm-udevcheck" }
+asm-updatecheck = { path = "crates/asm-updatecheck" }
+asm-videorouter = { path = "crates/asm-videorouter" }
+asm-watchdog = { path = "crates/asm-watchdog" }
+asm-yaml = { path = "crates/asm-yaml" }
+asm-streamguard = { path = "crates/asm-streamguard" }
+anyhow = "1"
+async-io = "2"
+futures-lite = "2"
+gtk = { version = "0.18", features = ["v3_24"] }
+pangocairo = "0.18"
+cairo-rs = { version = "0.18", features = ["png"] }
+webkit2gtk = { version = "2", features = ["v2_40"] }
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+indexmap = "2"
+libc = "0.2"
+libpulse-binding = "2.30"
+log = { version = "0.4", features = ["std"] }
+pipewire = { version = "0.10", features = ["v0_3_77"] }
+regex = "1"
+serde = "1"
+sha1 = "0.11"
+sha2 = "0.11"
+unicode-normalization = "0.1"
+unicode-general-category = "1"
+flate2 = "1"
+tempfile = "3"
+# 3.6 brings aws-lc, which needs cmake to build; 3.5 uses ring.
+ureq = { version = "~3.5", default-features = false, features = ["rustls"] }
+yaml-rust2 = { version = "0.13", default-features = false }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "unwind"
+
+[profile.dev]
+debug = "line-tables-only"

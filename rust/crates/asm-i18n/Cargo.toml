@@ -1,0 +1,16 @@
+[package]
+name = "asm-i18n"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "asm-gen-plasmoid-strings"
+path = "src/main.rs"
+
+[dependencies]
+asm-base.workspace = true
+indexmap.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "asm-yaml"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+yaml-rust2.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true

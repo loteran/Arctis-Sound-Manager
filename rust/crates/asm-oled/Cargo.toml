@@ -1,0 +1,15 @@
+[package]
+name = "asm-oled"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+asm-hidraw.workspace = true
+asm-profile.workspace = true
+asm-yaml.workspace = true
+flate2.workspace = true
+libc.workspace = true
+log.workspace = true
+ureq.workspace = true

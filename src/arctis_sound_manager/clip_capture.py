@@ -95,6 +95,9 @@ _NOT_A_GAME = {
     "elisa", "audacious", "strawberry", "clementine", "rhythmbox",
     # The Steam client itself — its store, library and overlay make sound too.
     "steam", "steamwebhelper",
+    # Remote-desktop clients: they play the other machine's sound, and one
+    # routed to the Game channel is no game.
+    "rustdesk", "anydesk", "teamviewer", "remmina", "krdc",
     # Names that only mean anything as a phrase. "webrtc" and "voiceengine" are
     # each too generic to block on their own; together they are what every
     # Chromium tab calls its audio stream.

@@ -1,0 +1,16 @@
+[package]
+name = "asm-watchdog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+asm-base.workspace = true
+asm-loopback.workspace = true
+asm-pw.workspace = true
+asm-session.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
