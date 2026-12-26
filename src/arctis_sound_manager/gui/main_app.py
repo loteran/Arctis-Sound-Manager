@@ -169,8 +169,10 @@ class QMainApp(QBaseDesktopApp):
     app: QApplication
     main_window: QMainAppProtoWidget
 
-    def __init__(self, app: QApplication, log_level: int):
+    def __init__(self, app: QApplication, log_level: int, *, shortcuts=None):
         super().__init__(parent=app)
+        from arctis_sound_manager.gui.shortcut_controller import ShortcutController
+        self._shortcuts = shortcuts or ShortcutController(self)
 
         self.logger = logging.getLogger("QMainApp")
         self.logger.setLevel(log_level)
@@ -215,6 +217,8 @@ class QMainApp(QBaseDesktopApp):
 
         # Build window
         self.main_window = self._build_window()
+        self._shortcuts.switched.connect(self._home_page.refresh_device)
+        QTimer.singleShot(0, self._shortcuts.reload)
 
         # Initialise theme-before-edit tracker
         self._theme_before_edit: str = "steelseries"
@@ -337,6 +341,7 @@ class QMainApp(QBaseDesktopApp):
                 "output": sonar._output_selector,
             })
         elif index == PAGE_SETTINGS:
+            page.sig_device_shortcuts.connect(lambda: self._shortcuts.edit(self.main_window))
             page.sig_theme_changed.connect(self._apply_theme)
             page.sig_theme_create.connect(self._open_theme_editor_new)
             page.sig_theme_edit.connect(self._open_theme_editor_edit)
@@ -690,7 +695,7 @@ class QMainApp(QBaseDesktopApp):
         from arctis_sound_manager.gui.clips_install_page import ClipsInstallPage
 
         if clips_setup.clips_active():
-            page = ClipsPage(self._stack)
+            page = ClipsPage(self._stack, shortcuts=self._shortcuts)
             disabled = getattr(page, "clips_disabled", None)
             if disabled is not None:
                 disabled.connect(self._sync_clips_page)

@@ -1027,7 +1027,8 @@ class AudioCard(QWidget):
             # label; only the former changes the saved device. The Output
             # selector exposes them as separate signals, the per-channel ones
             # only have target_changed.
-            for signal_name in ("target_changed", "live_target_changed", "labels_changed"):
+            for signal_name in ("target_changed", "live_target_changed", "labels_changed",
+                                "configured_target_changed"):
                 signal = getattr(picker, signal_name, None)
                 if signal is not None:
                     # Queued: the combo updates its text after emitting
@@ -1053,9 +1054,10 @@ class AudioCard(QWidget):
     def _on_output_clicked(self):
         if self._output_picker is None:
             return
+        options = self._output_picker.options()  # refresh before reading a choice made by asm-cli
         current = self._output_picker.current_id()
         dlg = SearchPickDialog(I18n.translate("ui", "output_device"),
-                               self._output_picker.options(), self.window(), current=current)
+                               options, self.window(), current=current)
         dlg.exec()
         device_id = dlg.selected_key
         if dlg.result() != dlg.DialogCode.Accepted or device_id is None or device_id == current:
@@ -2907,6 +2909,16 @@ class HomePage(QWidget):
                 rows_by_card[id(self._ext_card)] = self._update_apps(
                     sink_inputs, ext_sinks, self._ext_card)
             self._combo_tick += 1
+            if self._combo_tick % 4 == 1:
+                # The Equalizer pickers pause their timers on a hidden tab.
+                # Read one small file and only refresh a changed destination.
+                from arctis_sound_manager.gui.channel_outputs import load_channel_outputs
+                saved = load_channel_outputs()
+                for channel in ("game", "chat", "media", "aux"):
+                    card = self._preset_cards.get(channel)
+                    picker = card._output_picker if card else None
+                    if picker and picker.current_id() != saved.get(channel, ""):
+                        self.refresh_device(channel)
 
             # Also show native PipeWire streams (mpv, haruna…), skip duplicates.
             # The scan forks a `pw-dump` and parses the whole graph, which is
@@ -3305,6 +3317,16 @@ class HomePage(QWidget):
                 # No active-preset file yet means Flat, as on the Equalizer page.
                 get_sonar_active_preset(channel) or "Flat",
             )
+
+    def refresh_device(self, channel: str) -> None:
+        """A shortcut changed a destination outside the picker."""
+        if channel == "micro":
+            self._mic_picker.refresh()
+            return
+        card = self._preset_cards.get(channel)
+        if card is not None and card._output_picker is not None:
+            card._output_picker.refresh()
+            card._refresh_output_label()
 
     def set_output_pickers(self, pickers: dict) -> None:
         """Give each card the Equalizer page's output selector for its channel,

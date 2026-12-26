@@ -13,7 +13,7 @@ Tray = systray_app.QSystrayApp
 @pytest.fixture()
 def tray():
     return SimpleNamespace(logger=MagicMock(), _ensure_main_app=MagicMock(return_value=object()),
-                           is_stopping=lambda: False)
+                           _shortcuts=MagicMock(), is_stopping=lambda: False)
 
 
 def test_no_prebuild_machinery_left():
@@ -32,6 +32,16 @@ def test_first_device_status_builds_nothing(monkeypatch):
 def test_clips_off_builds_nothing(tray, monkeypatch):
     monkeypatch.setattr('arctis_sound_manager.gui.clips_setup.clips_active', lambda: False)
     Tray.arm_background_pages(tray)
+    tray._shortcuts.reload.assert_called_once()
+    tray._ensure_main_app.assert_not_called()
+
+
+def test_shortcuts_can_be_edited_from_the_tray_alone(tray):
+    Tray._open_device_shortcuts(tray)
+    tray._shortcuts.edit.assert_called_once_with(None)
+    tray.is_stopping = lambda: True
+    Tray._open_device_shortcuts(tray)
+    tray._shortcuts.edit.assert_called_once()
     tray._ensure_main_app.assert_not_called()
 
 

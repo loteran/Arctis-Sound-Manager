@@ -375,3 +375,18 @@ def test_a_user_pick_persists_the_device_and_moves_the_link(monkeypatch):
     assert written == [("external_output_device", HDMI)]
     assert retargeted == [HDMI]
     assert page._output_widget._target_override == HDMI
+
+
+def test_external_pick_keeps_the_next_eq_edit_on_the_new_device(tmp_path, monkeypatch):
+    from arctis_sound_manager.gui.sonar_page import SonarPage
+    sinks = [_FakeSink(HEADSET), _FakeSink(HDMI)]
+    sel = _selector(tmp_path, monkeypatch, configured=HEADSET, sinks=sinks)
+    page = types.SimpleNamespace(_output_widget=types.SimpleNamespace(_target_override=HEADSET))
+    sel.configured_target_changed.connect(lambda target: SonarPage._sync_output_target(page, target))
+    picks = []
+    sel.target_changed.connect(picks.append)
+    (tmp_path / "settings" / "general_settings.yaml").write_text(
+        f"external_output_device: {HDMI}\n")
+    sel.refresh()
+    assert page._output_widget._target_override == HDMI
+    assert picks == []

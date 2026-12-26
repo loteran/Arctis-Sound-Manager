@@ -312,7 +312,7 @@ class ClipsPage(QWidget):
     # put the install screen back without a restart.
     clips_disabled = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, shortcuts=None):
         super().__init__(parent)
         self._capture = None
         self._error: str | None = None
@@ -693,7 +693,7 @@ class ClipsPage(QWidget):
         self._game_timer.timeout.connect(self._poll_game)
         self._game_timer.start()
 
-        self._shortcut = None
+        self._shortcut = shortcuts
         self._bind_shortcut()
         self._update_folder_label()
         self.refresh_clips()
@@ -707,16 +707,11 @@ class ClipsPage(QWidget):
 
     def _bind_shortcut(self) -> None:
         """Ask the compositor for the save-clip shortcut, and show what it gave."""
-        try:
-            from arctis_sound_manager.clip_shortcut import ClipShortcut
-        except Exception as exc:                     # pragma: no cover - env dependent
-            logger.debug("global shortcut unavailable: %s", exc)
-            self._update_shortcut_label()
-            return
-
-        self._shortcut = ClipShortcut(on_activate=self._on_shortcut_fired)
-        if self._shortcut.bind():
-            self._shortcut_btn.setEnabled(True)
+        if self._shortcut is None:
+            from arctis_sound_manager.gui.shortcut_controller import ShortcutController
+            self._shortcut = ShortcutController(self)
+        self._shortcut.changed.connect(self._update_shortcut_label)
+        self._shortcut.set_clip(self._on_shortcut_fired)
         self._update_shortcut_label()
 
     def _on_shortcut_fired(self) -> None:
@@ -742,6 +737,7 @@ class ClipsPage(QWidget):
                 "Your desktop did not offer a shortcut editor."))
 
     def _update_shortcut_label(self) -> None:
+        self._shortcut_btn.setEnabled(bool(self._shortcut and self._shortcut.available))
         trigger = self._shortcut.current_trigger() if self._shortcut else None
         if trigger:
             # Just the combination: the row it sits in is already labelled
@@ -1710,7 +1706,8 @@ class ClipsPage(QWidget):
         self._thumb_pool.waitForDone(3000)
         self._stop_capture()
         if self._shortcut is not None:
-            self._shortcut.close()
+            self._shortcut.changed.disconnect(self._update_shortcut_label)
+            self._shortcut.set_clip(None)
             self._shortcut = None
 
 

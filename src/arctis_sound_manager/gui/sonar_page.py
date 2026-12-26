@@ -4358,6 +4358,7 @@ class SonarPage(QWidget):
         # whenever a monitor went to sleep: the monitor came back but the
         # saved choice did not.
         self._output_selector.target_changed.connect(self._on_output_device_changed)
+        self._output_selector.configured_target_changed.connect(self._sync_output_target)
         self._output_selector.live_target_changed.connect(
             self._on_output_live_target_changed)
         _out_layout = self._output_widget.layout()
@@ -4556,6 +4557,9 @@ class SonarPage(QWidget):
         except Exception:
             pass
         return node_name
+
+    def _sync_output_target(self, device_id: str) -> None:
+        self._output_widget._target_override = device_id
 
     def _on_output_device_changed(self, device_id: str) -> None:
         """The user picked *device_id*: persist the choice, then apply it."""

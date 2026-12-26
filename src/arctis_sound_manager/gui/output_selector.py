@@ -55,6 +55,9 @@ class OutputSelector(QWidget):
     #: leave the saved preference alone: a monitor going to sleep is not a
     #: decision to stop using it.
     live_target_changed = Signal(str)
+    # A saved choice from another writer (e.g. asm-cli cycle output).
+    # Update the display and future EQ edits, without applying it again.
+    configured_target_changed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -251,6 +254,9 @@ class OutputSelector(QWidget):
             # merely because another view wrote a different device.
             if configured is not None and resolved == configured:
                 self._synced = True
+                if not first:
+                    self._memory = OutputMemory.load()
+                    self.configured_target_changed.emit(resolved)
                 if not first and not was_on_configured:
                     logger.info("configured output %s is back — relinking",
                                 resolved)
