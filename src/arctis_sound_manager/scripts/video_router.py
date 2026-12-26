@@ -469,22 +469,22 @@ def _output_passthrough_target(key: _StreamKey, wanted: str | None, current: str
     bitstream. Turned off, the streams moved this way go back to the EQ.
     *hinted* is a native stream whose target metadata names the Output EQ.
     """
+    # A paused native stream can lose all links. Keep its route until it
+    # moves elsewhere or _forget_closed_streams sees the stream disappear.
+    moved_to = _passthrough_moved.get(key)
+    following = moved_to is not None and current in (None, moved_to)
     if enabled:
         if device is None:
             return wanted  # device absent (TV off): the EQ's fallback keeps it audible
         on_eq = current == OUTPUT_EQ_SINK or hinted
         # A stream we moved off the EQ still belongs to Output when the
         # selected device changes. Leave explicit pins and manual moves alone.
-        following = current is not None and current == _passthrough_moved.get(key)
         if wanted == OUTPUT_EQ_SINK or (wanted is None and (on_eq or following)):
             _passthrough_moved[key] = device
             return device
         _passthrough_moved.pop(key, None)
         return wanted
-    moved_to = _passthrough_moved.get(key)
-    if moved_to is None:
-        return wanted
-    if wanted is not None or current is None or current != moved_to:
+    if wanted is not None or not following:
         _passthrough_moved.pop(key, None)  # an override or the user decides
         return wanted
     return OUTPUT_EQ_SINK

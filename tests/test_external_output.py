@@ -340,6 +340,14 @@ def test_passthrough_follows_the_device_only_for_streams_still_on_our_route():
     assert choose("unrelated", None, HDMI, True, other) is None
 
 
+@pytest.mark.parametrize("device", [None, "bluez_output.earbuds.1"])
+def test_unlinked_native_output_can_be_retargeted_during_pause(device):
+    choose = vr._output_passthrough_target
+    key = ("pw", 123, "movie", "4")
+    assert choose(key, None, vr.OUTPUT_EQ_SINK, True, HDMI) == HDMI
+    assert choose(key, None, None, device is not None, device) == (device or vr.OUTPUT_EQ_SINK)
+
+
 @pytest.mark.parametrize("reuse_between_ticks", [False, True])
 def test_passthrough_tracks_each_stream_across_ticks(monkeypatch, reuse_between_ticks):
     """Same app, including overlapping PA and native IDs, plus unrelated audio."""
@@ -381,6 +389,11 @@ def test_passthrough_tracks_each_stream_across_ticks(monkeypatch, reuse_between_
     tick(tv)
     assert [s.sink for s in pa] == [2, 2, 2]
     assert [s["sink_name"] for s in native] == [HDMI, HDMI, HDMI]
+    # A paused native player can lose its links without losing its stream.
+    native[1]["sink_name"] = None
+    tick(tv)
+    assert native[1]["sink_name"] is None  # no redundant target request
+    native[1]["sink_name"] = HDMI
     for device in (bt, bt, None):
         tick(device)
         target = device or eq
