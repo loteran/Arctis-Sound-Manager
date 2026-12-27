@@ -1670,6 +1670,23 @@ def get_native_streams(data: list | None = None) -> list[dict]:
                 "props":    props,
             }
 
+    # PipeWire's ALSA plugin names the program and its process on the client
+    # object only: a Wine game playing through it ("PipeWire ALSA
+    # [wine64-preloader]") could not be told from any other app and stayed on
+    # the default channel, and so did native Steam games. Found by @Denkiyaa
+    # (#485).
+    clients = {obj.get("id"): obj.get("info", {}).get("props", {})
+               for obj in data if obj.get("type") == "PipeWire:Interface:Client"}
+    for s in streams.values():
+        client = clients.get(s["props"].get("client.id")) or {}
+        missing = {key: client[key]
+                   for key in ("application.process.binary",
+                               "application.process.id", "pipewire.sec.pid")
+                   if client.get(key) and not s["props"].get(key)}
+        if missing:
+            s["props"] = {**s["props"], **missing}
+            s["pid"] = str(s["props"].get("application.process.id", "0"))
+
     # Resolve connected sink via links
     for obj in data:
         if obj.get("type") != "PipeWire:Interface:Link":
