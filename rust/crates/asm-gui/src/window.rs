@@ -7,8 +7,9 @@ use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use webkit2gtk::{
-    NavigationPolicyDecision, NavigationPolicyDecisionExt, PolicyDecisionExt, PolicyDecisionType,
-    SettingsExt, URIRequestExt, UserContentManagerExt, WebView, WebViewExt,
+    HardwareAccelerationPolicy, NavigationPolicyDecision, NavigationPolicyDecisionExt,
+    PolicyDecisionExt, PolicyDecisionType, SettingsExt, URIRequestExt, UserContentManagerExt,
+    WebView, WebViewExt,
 };
 
 use crate::backend::Served;
@@ -70,6 +71,9 @@ fn new(served: &Served) -> gtk::Window {
     let view = WebView::new();
     if let Some(s) = WebViewExt::settings(&view) {
         s.set_enable_developer_extras(std::env::var_os("ASM_GUI_DEVTOOLS").is_some());
+        // A game can fill the graphics card. WebKit then gets no buffer to
+        // draw into and the window stays empty.
+        s.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
     }
     let origin = served.origin.clone();
     view.connect_decide_policy(move |_, decision, kind| decide(&origin, decision, kind));
