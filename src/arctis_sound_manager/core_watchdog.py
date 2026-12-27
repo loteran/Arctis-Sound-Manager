@@ -437,6 +437,13 @@ class WatchdogMixin:
                         await WatchdogMixin._safe_audio_health_tick(self, False)
                         continue
                     await WatchdogMixin._safe_audio_health_tick(self, True, link_data)
+                    # Simple mode: follow the chosen outputs as they come and
+                    # go, before checking the links against them (#483).
+                    try:
+                        await asyncio.get_running_loop().run_in_executor(
+                            None, self.retarget_simple_loopbacks, link_data)
+                    except AttributeError:
+                        pass  # stripped-down engines in tests
                     for channel, spec in self.loopback_manager.specs().items():
                         if channel in cooled_channels:
                             # In anti-flap cooldown — do not intervene this tick.

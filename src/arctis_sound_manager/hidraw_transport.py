@@ -116,6 +116,27 @@ def find_hidraw_nodes(bus: int | None, port_numbers: Iterable[int] | None,
     return nodes
 
 
+def describe_interface_binding(bus: int | None, port_numbers: Iterable[int] | None,
+                               iface: int, sys_root: Path = _SYS_USB) -> str:
+    """Who holds an interface, for the log when it has no hidraw node (#479).
+
+    Tells apart "claimed through libusb" (usbfs), "nothing bound" and "usbhid
+    is there but no HID driver took the device", which need different fixes.
+    """
+    if not bus or not port_numbers:
+        return "unknown USB path"
+    device = f"{bus}-" + ".".join(str(p) for p in port_numbers)
+
+    def driver(path: Path) -> str:
+        link = path / "driver"
+        return link.resolve().name if link.exists() else "none"
+
+    for path in sorted(sys_root.glob(f"{device}:*.{iface}")):
+        hid = [f"{d.name} driver={driver(d)}" for d in sorted(path.glob("0003:*"))]
+        return f"USB driver={driver(path)}, HID device: {', '.join(hid) or 'none'}"
+    return "interface not in sysfs"
+
+
 def _sysfs_hid_dir(node: Path) -> Path:
     return Path('/sys/class/hidraw') / node.name / 'device'
 

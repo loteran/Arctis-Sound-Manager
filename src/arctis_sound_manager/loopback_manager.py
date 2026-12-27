@@ -32,6 +32,7 @@ import signal
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from arctis_sound_manager.watch.counters import note_asm_action
@@ -916,6 +917,7 @@ def make_specs(
     physical_chat: str,
     device_name: str = "Arctis",
     aux: bool = False,
+    destination: Callable[[str], str] | None = None,
 ) -> list[LoopbackSpec]:
     """Build the three standard Arctis LoopbackSpec objects.
 
@@ -938,6 +940,11 @@ def make_specs(
     device_name:
         Short human-readable device name prepended to the description
         (e.g. ``"Arctis Nova Pro Wireless"``).
+    destination:
+        Simple mode only: channel name → the output the user chose for it
+        (``channel_destination``). There is no EQ below the loopback to apply
+        that choice, so the loopback itself has to aim at it (#483). None, or
+        an empty answer, means the headset. Ignored in Sonar mode.
 
     Returns
     -------
@@ -957,6 +964,8 @@ def make_specs(
             target = physical_chat
         else:
             target = physical_game
+        if not sonar and destination is not None:
+            target = destination(sink["channel"]) or target
         specs.append(LoopbackSpec(
             channel=sink["channel"],
             capture_name=sink["capture_name"],

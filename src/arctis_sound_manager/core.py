@@ -31,7 +31,7 @@ from arctis_sound_manager.constants import (PULSE_AUX_NODE_NAME,
                                             PULSE_MEDIA_NODE_NAME,
                                             STEELSERIES_VENDOR_ID)
 from arctis_sound_manager.hidraw_transport import (USB_TRANSPORT_STATE_FILE, HidrawTransport,
-                                                   find_hidraw_nodes)
+                                                   describe_interface_binding, find_hidraw_nodes)
 from arctis_sound_manager.loopback_manager import (LoopbackManager, make_specs, OPTIONAL_CHANNELS,
                                                    current_pipewire_socket_signature)
 from arctis_sound_manager.channel_volumes import load_channel_volumes
@@ -321,6 +321,12 @@ _USB_RESET_SETTLE_S = 2.0
 # Consecutive EOVERFLOW reads on one interface (one every ~0.5 s) before the
 # device is taken for stuck and reset (#317).
 _OVERFLOW_RESET_STREAK = 10
+# Still overflowing ~30 s in, reset included: the dongle is stuck and every
+# read is one more babble on the bus, for nothing. Hours of it at two a second
+# ended with the dongle dropping off the bus, which it does not do without ASM
+# (#479); a hub answers babble by disabling the port. Try rarely instead.
+_OVERFLOW_BACKOFF_STREAK = 60
+_OVERFLOW_BACKOFF_S = 30.0
 _RESUME_STATUS_PROBE_TIMEOUT_S = 3.0
 # Worst case observed across profiles: init_sleep_length_ms tops out at 5s
 # (Nova Pro Omni/Elite/Wireless family) plus a few more seconds for
@@ -366,6 +372,11 @@ def resolve_mic_autoswitch_target(
         # when it is both connected and unmuted (community request).
         return alt_source if (not is_online or mic_muted) else '__auto__'
     return None
+
+
+def _overflow_stuck(counts: dict[int, int]) -> bool:
+    """True once a listened interface has done nothing but overflow for long."""
+    return any(count >= _OVERFLOW_BACKOFF_STREAK for count in counts.values())
 
 
 class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
@@ -664,6 +675,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             sonar=sonar,
             physical_game=physical_game,
             physical_chat=physical_chat,
+            destination=self._channel_destination,
             device_name=dev_name,
             aux=bool(getattr(getattr(self, 'general_settings', None),
                           'aux_enabled', False)),
@@ -793,6 +805,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 sonar=sonar,
                 physical_game=physical_game,
                 physical_chat=physical_chat,
+                destination=self._channel_destination,
                 device_name=dev_name,
                 aux=bool(getattr(getattr(self, 'general_settings', None),
                               'aux_enabled', False)),
@@ -829,6 +842,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             sonar=self._read_eq_mode_is_sonar(),
             physical_game=device_state.get_physical_out_game(),
             physical_chat=device_state.get_physical_out_chat(),
+            destination=self._channel_destination,
             device_name=device_state.get_channel_label(),
             aux=True,
         )
@@ -882,6 +896,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 sonar=sonar,
                 physical_game=physical_game,
                 physical_chat=physical_chat,
+                destination=self._channel_destination,
                 device_name=dev_name,
                 aux=bool(getattr(getattr(self, 'general_settings', None),
                               'aux_enabled', False)),
@@ -1225,7 +1240,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                     self.on_device_disconnected(0, 0)
             elif e.errno == 75:  # EOVERFLOW — the device sent more than a packet
                 self._on_listen_overflow(interface_id, e)
-                await asyncio.sleep(0.5)
+                stuck = self._overflow_counts.get(interface_id, 0) >= _OVERFLOW_BACKOFF_STREAK
+                await asyncio.sleep(_OVERFLOW_BACKOFF_S if stuck else 0.5)
             else:
                 self._enodev_count = 0
                 self.logger.warning('USB error: %s', e)
@@ -2169,6 +2185,11 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             self.logger.warning(
                 'USB overflow on interface %d (errno 75 ×%d): the device sends '
                 'frames larger than its endpoint allows: %s', interface_id, count, err)
+        if count == _OVERFLOW_BACKOFF_STREAK:
+            self.logger.warning(
+                'Interface %d still overflows after %d reads: reading and polling it '
+                'every %.0f s only, until a read succeeds. Replugging the dongle '
+                'clears it.', interface_id, count, _OVERFLOW_BACKOFF_S)
         if count == _OVERFLOW_RESET_STREAK and not self._overflow_reset_spent:
             self._overflow_reset_spent = True
             self._schedule_wedged_device_reset(
@@ -3335,8 +3356,11 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             time.sleep(0.1)
         if command not in nodes:
             self._hidraw_failure = f"no hidraw node for command interface {command}"
-            self.logger.warning("hidraw: no node for command interface %d (found: %s)",
-                                command, ", ".join(f"{i}→{n}" for i, n in sorted(nodes.items())) or "none")
+            self.logger.warning("hidraw: no node for command interface %d (found: %s; %s)",
+                                command, ", ".join(f"{i}→{n}" for i, n in sorted(nodes.items())) or "none",
+                                describe_interface_binding(
+                                    getattr(usb_device, 'bus', None),
+                                    getattr(usb_device, 'port_numbers', None), command))
             return False
         if self._hidraw is None:
             self._hidraw_failure = f"cannot open {error.filename}: {error.strerror}"
@@ -3551,6 +3575,9 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                     interval = getattr(status, 'poll_interval_s', period)
                     if not isinstance(interval, (int, float)):
                         interval = period
+                    if interval > 0 and _overflow_stuck(getattr(self, '_overflow_counts', None) or {}):
+                        # No reply can be read: asking feeds the overflow (#479).
+                        interval = max(interval, _OVERFLOW_BACKOFF_S)
                     now = time.monotonic()
                     if getattr(self, '_status_poll_paused', False) is True:
                         pass
@@ -3604,6 +3631,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         self._resume_reset_attempted = False
         self._wedged_reset_spent = False
         self._overflow_reset_spent = False
+        self._overflow_counts = {}
         self.logger.info("prepare_for_sleep: releasing USB handle before system suspend")
         self._release_usb_handle()
 
@@ -3912,5 +3940,6 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             # than cleared so teardown also works on an engine built without
             # __init__, which is how several tests construct theirs.
             self._endpointless_interfaces = set()
+            self._overflow_counts = {}  # a new connection starts clean
         self._device_ready = False
         self._warned_no_out_endpoint = False
