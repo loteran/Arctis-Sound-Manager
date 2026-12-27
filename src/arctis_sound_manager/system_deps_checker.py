@@ -89,11 +89,15 @@ _KNOWN_DISTROS = {
     "debian", "ubuntu", "linuxmint", "pop", "elementary", "neon",
     # pacman-based
     "arch", "cachyos", "endeavouros", "manjaro", "garuda", "artix",
+    # zypper-based
+    "opensuse", "opensuse-tumbleweed", "opensuse-slowroll", "opensuse-leap", "suse", "sles",
 }
 
 _DNF_DISTROS = {"fedora", "nobara", "rhel", "centos", "rocky", "almalinux"}
 _APT_DISTROS = {"debian", "ubuntu", "linuxmint", "pop", "elementary", "neon"}
 _PACMAN_DISTROS = {"arch", "cachyos", "endeavouros", "manjaro", "garuda", "artix"}
+_ZYPPER_DISTROS = {"opensuse", "opensuse-tumbleweed", "opensuse-slowroll",
+                   "opensuse-leap", "suse", "sles"}
 
 
 @dataclass(frozen=True)
@@ -178,13 +182,15 @@ def detect_distro() -> str:
 
 
 def _package_manager_for(distro: str) -> str | None:
-    """Return `dnf` / `apt` / `pacman` for known distros, else None."""
+    """Return `dnf` / `apt` / `pacman` / `zypper` for known distros, else None."""
     if distro in _DNF_DISTROS:
         return "dnf"
     if distro in _APT_DISTROS:
         return "apt"
     if distro in _PACMAN_DISTROS:
         return "pacman"
+    if distro in _ZYPPER_DISTROS:
+        return "zypper"
     return None
 
 
@@ -866,6 +872,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "ladspa-swh-plugins"],
                 "debian": ["apt-get", "install", "-y", "swh-plugins"],
                 "arch":   ["pacman", "-S", "--noconfirm", "swh-plugins"],
+                "opensuse": ["zypper", "install", "-y", "ladspa-swh-plugins"],
             },
             scope=Scope.CONTAINER,
         ),
@@ -901,6 +908,7 @@ def _build_checks() -> list[DepCheck]:
                 "neon":       _RNNOISE_LADSPA_SOURCE_BUILD,
                 # rnnoise is in the Arch official repos (extra/).
                 "arch":   ["pacman", "-S", "--noconfirm", "noise-suppression-for-voice"],
+                "opensuse": ["zypper", "install", "-y", "ladspa-rnnoise"],
             },
             user_action=(
                 "On Debian, Ubuntu and derivatives the plugin is not packaged, so Install "
@@ -990,6 +998,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "pulseaudio-utils"],
                 "debian": ["apt-get", "install", "-y", "pulseaudio-utils"],
                 "arch":   ["pacman", "-S", "--noconfirm", "libpulse"],
+                "opensuse": ["zypper", "install", "-y", "pulseaudio-utils"],
             },
         ),
         DepCheck(
@@ -1004,6 +1013,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "pipewire"],
                 "debian": ["apt-get", "install", "-y", "pipewire-bin"],
                 "arch":   ["pacman", "-S", "--noconfirm", "pipewire"],
+                "opensuse": ["zypper", "install", "-y", "pipewire-tools"],
             },
         ),
         DepCheck(
@@ -1019,6 +1029,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "pipewire"],
                 "debian": ["apt-get", "install", "-y", "pipewire-bin"],
                 "arch":   ["pacman", "-S", "--noconfirm", "pipewire"],
+                "opensuse": ["zypper", "install", "-y", "pipewire-tools"],
             },
         ),
         DepCheck(
@@ -1032,6 +1043,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "wireplumber"],
                 "debian": ["apt-get", "install", "-y", "wireplumber"],
                 "arch":   ["pacman", "-S", "--noconfirm", "wireplumber"],
+                "opensuse": ["zypper", "install", "-y", "wireplumber"],
             },
         ),
         DepCheck(
@@ -1059,6 +1071,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "pipewire"],
                 "debian": ["apt-get", "install", "-y", "pipewire"],
                 "arch":   ["pacman", "-S", "--noconfirm", "pipewire"],
+                "opensuse": ["zypper", "install", "-y", "pipewire"],
             },
         ),
         DepCheck(
@@ -1070,6 +1083,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "wireplumber"],
                 "debian": ["apt-get", "install", "-y", "wireplumber"],
                 "arch":   ["pacman", "-S", "--noconfirm", "wireplumber"],
+                "opensuse": ["zypper", "install", "-y", "wireplumber"],
             },
         ),
         DepCheck(
@@ -1081,6 +1095,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "pipewire"],
                 "debian": ["apt-get", "install", "-y", "pipewire"],
                 "arch":   ["pacman", "-S", "--noconfirm", "pipewire"],
+                "opensuse": ["zypper", "install", "-y", "pipewire-tools"],
             },
         ),
         DepCheck(
@@ -1095,6 +1110,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "pipewire"],
                 "debian": ["apt-get", "install", "-y", "pipewire-bin"],
                 "arch":   ["pacman", "-S", "--noconfirm", "pipewire"],
+                "opensuse": ["zypper", "install", "-y", "pipewire-tools"],
             },
         ),
         DepCheck(
@@ -1111,6 +1127,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "pipewire"],
                 "debian": ["apt-get", "install", "-y", "pipewire"],
                 "arch":   ["pacman", "-S", "--noconfirm", "pipewire"],
+                "opensuse": ["zypper", "install", "-y", "pipewire-tools"],
             },
         ),
         DepCheck(
@@ -1127,6 +1144,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "bluez"],
                 "debian": ["apt-get", "install", "-y", "bluez"],
                 "arch":   ["pacman", "-S", "--noconfirm", "bluez-utils"],
+                "opensuse": ["zypper", "install", "-y", "bluez"],
             },
         ),
 
@@ -1140,6 +1158,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "libusb1"],
                 "debian": ["apt-get", "install", "-y", "libusb-1.0-0"],
                 "arch":   ["pacman", "-S", "--noconfirm", "libusb"],
+                "opensuse": ["zypper", "install", "-y", "libusb-1_0-0"],
             },
         ),
         # Note: "udev rules" is defined earlier (near HRIR) because it was
@@ -1159,6 +1178,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "python3-babel"],
                 "debian": ["apt-get", "install", "-y", "python3-babel"],
                 "arch":   ["pacman", "-S", "--noconfirm", "python-babel"],
+                "opensuse": ["zypper", "install", "-y", "python3-Babel"],
             },
         ),
         DepCheck(
@@ -1170,6 +1190,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "python3-pyudev"],
                 "debian": ["apt-get", "install", "-y", "python3-pyudev"],
                 "arch":   ["pacman", "-S", "--noconfirm", "python-pyudev"],
+                "opensuse": ["zypper", "install", "-y", "python3-pyudev"],
             },
         ),
         DepCheck(
@@ -1183,6 +1204,7 @@ def _build_checks() -> list[DepCheck]:
                 # Arch has no pacman-native pkg, and on immutable SteamOS pacman
                 # can't write the rootfs anyway (#175) — install into ~/.local.
                 "arch":   _pip_user("pulsectl"),
+                "opensuse": ["zypper", "install", "-y", "python3-pulsectl"],
             },
         ),
         DepCheck(
@@ -1197,6 +1219,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "reinstall", "-y", "arctis-sound-manager"],
                 "debian": ["apt-get", "install", "-y", "python3-dbus-next"],
                 "arch":   _pip_user("dbus-next"),
+                "opensuse": ["zypper", "install", "-y", "python3-dbus_next"],
             },
         ),
         DepCheck(
@@ -1208,6 +1231,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "python3-ruamel-yaml"],
                 "debian": ["apt-get", "install", "-y", "python3-ruamel.yaml"],
                 "arch":   _pip_user("ruamel.yaml"),
+                "opensuse": ["zypper", "install", "-y", "python3-ruamel.yaml"],
             },
         ),
         DepCheck(
@@ -1221,6 +1245,7 @@ def _build_checks() -> list[DepCheck]:
                 # some series have none at all.
                 "debian": _pyside6_debian_install(),
                 "arch":   ["pacman", "-S", "--noconfirm", "pyside6"],
+                "opensuse": ["zypper", "install", "-y", "python3-pyside6"],
             },
         ),
         DepCheck(
@@ -1232,6 +1257,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "python3-pyusb"],
                 "debian": ["apt-get", "install", "-y", "python3-usb"],
                 "arch":   _pip_user("pyusb"),
+                "opensuse": ["zypper", "install", "-y", "python3-pyusb"],
             },
         ),
         DepCheck(
@@ -1243,6 +1269,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "pipewire"],
                 "debian": ["apt-get", "install", "-y", "pipewire"],
                 "arch":   ["pacman", "-S", "--noconfirm", "pipewire"],
+                "opensuse": ["zypper", "install", "-y", "pipewire-tools"],
             },
         ),
         DepCheck(
@@ -1254,6 +1281,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "dbus-tools"],
                 "debian": ["apt-get", "install", "-y", "dbus-bin"],
                 "arch":   ["pacman", "-S", "--noconfirm", "dbus"],
+                "opensuse": ["zypper", "install", "-y", "dbus-1-tools"],
             },
         ),
         DepCheck(
@@ -1265,6 +1293,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "python3-pillow"],
                 "debian": ["apt-get", "install", "-y", "python3-pil"],
                 "arch":   _pip_user("pillow"),
+                "opensuse": ["zypper", "install", "-y", "python3-Pillow"],
             },
         ),
 
@@ -1283,6 +1312,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "polkit"],
                 "debian": ["apt-get", "install", "-y", "policykit-1"],
                 "arch":   ["pacman", "-S", "--noconfirm", "polkit"],
+                "opensuse": ["zypper", "install", "-y", "pkexec"],
             },
             scope=Scope.HOST,
         ),
@@ -1306,6 +1336,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "curl"],
                 "debian": ["apt-get", "install", "-y", "curl"],
                 "arch":   ["pacman", "-S", "--noconfirm", "curl"],
+                "opensuse": ["zypper", "install", "-y", "curl"],
             },
         ),
 
@@ -1318,6 +1349,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "procps-ng"],
                 "debian": ["apt-get", "install", "-y", "procps"],
                 "arch":   ["pacman", "-S", "--noconfirm", "procps-ng"],
+                "opensuse": ["zypper", "install", "-y", "procps"],
             },
         ),
 
@@ -1331,6 +1363,7 @@ def _build_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "gh"],
                 "debian": ["apt-get", "install", "-y", "gh"],
                 "arch":   ["pacman", "-S", "--noconfirm", "github-cli"],
+                "opensuse": ["zypper", "install", "-y", "gh"],
             },
             user_action="After install, run `gh auth login` once.",
         ),
