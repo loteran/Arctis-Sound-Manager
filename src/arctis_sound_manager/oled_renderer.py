@@ -304,6 +304,14 @@ class OledRenderer:
         """The lying battery beside the temperature: a little under the digits."""
         return max(5, glyph_h - 2)
 
+    @staticmethod
+    def _draw_cloud(draw: ImageDraw.ImageDraw, x: int, y: int) -> None:
+        """A 20x14 cloud with its top-left corner at (x, y): two bumps on a
+        base with rounded ends. A square base read as a cropped icon (#489)."""
+        draw.rounded_rectangle([x, y + 6, x + 19, y + 13], radius=3, fill=1)
+        draw.ellipse([x + 2, y + 3, x + 10, y + 11], fill=1)
+        draw.ellipse([x + 7, y, x + 16, y + 9], fill=1)
+
     def _draw_weather_icon_id(self, draw: ImageDraw.ImageDraw, x: int, y: int, icon_id: int) -> None:
         s = _ICON_SIZE
         cx, cy = x + s // 2, y + s // 2
@@ -314,13 +322,9 @@ class OledRenderer:
                            (-(r+3), -(r+3)), (r+3, -(r+3)), (-(r+3), r+3), (r+3, r+3)]:
                 draw.line([(cx + dx//2, cy + dy//2), (cx + dx, cy + dy)], fill=1, width=2)
         elif icon_id == 1:  # cloud
-            draw.ellipse([x + 2, cy - 2, x + 10, cy + 6], fill=1)
-            draw.ellipse([x + 7, cy - 5, x + 17, cy + 5], fill=1)
-            draw.rectangle([x + 2, cy + 2, x + 17, y + s - 2], fill=1)
+            self._draw_cloud(draw, x, y + 3)
         elif icon_id == 2:  # rain
-            draw.ellipse([x + 2, cy - 5, x + 10, cy + 3], fill=1)
-            draw.ellipse([x + 8, cy - 8, x + 18, cy + 2], fill=1)
-            draw.rectangle([x + 2, cy - 1, x + 18, cy + 4], fill=1)
+            self._draw_cloud(draw, x, y)
             for i in range(4):
                 px = x + 3 + i * 4
                 draw.line([(px, cy + 6), (px - 2, y + s - 1)], fill=1, width=2)
@@ -336,9 +340,7 @@ class OledRenderer:
             for row in [y + 3, y + 7, y + 11, y + 15]:
                 draw.rounded_rectangle([x + 1, row, x + s - 2, row + 2], radius=1, fill=1)
         elif icon_id == 5:  # storm
-            draw.ellipse([x + 2, cy - 5, x + 10, cy + 3], fill=1)
-            draw.ellipse([x + 8, cy - 8, x + 18, cy + 2], fill=1)
-            draw.rectangle([x + 2, cy - 1, x + 18, cy + 3], fill=1)
+            self._draw_cloud(draw, x, y)
             pts = [(cx + 2, cy + 3), (cx - 3, cy + 9), (cx + 1, cy + 9), (cx - 4, y + s - 1)]
             draw.line(pts, fill=1, width=3)
 
