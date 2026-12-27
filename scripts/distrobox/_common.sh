@@ -382,9 +382,26 @@ asm_write_systemd_units() {
         wanted_by="graphical-session.target gamescope-session.target"
     fi
 
+    # Starts the container once, before the units below. After a reboot it is
+    # stopped, and several distrobox-enter calls starting it at the same time
+    # break each other (89luca89/distrobox#2271, #467). KillMode=process:
+    # stopping this unit must not take the container down with it.
+    cat > "$ASM_SYSTEMD_USER_DIR/asm-container.service" <<EOF
+[Unit]
+Description=Arctis Sound Manager — container start
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+KillMode=process
+ExecStart=/usr/bin/distrobox enter ${ASM_CONTAINER_NAME} -- true
+EOF
+
     cat > "$ASM_SYSTEMD_USER_DIR/arctis-manager.service" <<EOF
 [Unit]
 Description=Arctis Sound Manager (Distrobox)
+Wants=asm-container.service
+After=asm-container.service
 After=pipewire.service pipewire-pulse.service
 Wants=pipewire.service
 StartLimitInterval=1min
@@ -404,6 +421,8 @@ EOF
     cat > "$ASM_SYSTEMD_USER_DIR/app-ArctisManager.service" <<EOF
 [Unit]
 Description=Arctis Sound Manager — System Tray (Distrobox)
+Wants=asm-container.service
+After=asm-container.service
 After=graphical-session.target arctis-manager.service
 Wants=arctis-manager.service
 
@@ -421,6 +440,8 @@ EOF
     cat > "$ASM_SYSTEMD_USER_DIR/arctis-video-router.service" <<EOF
 [Unit]
 Description=Arctis Sound Manager — Media Router (Distrobox)
+Wants=asm-container.service
+After=asm-container.service
 After=pipewire.service arctis-manager.service
 Requires=pipewire.service
 
