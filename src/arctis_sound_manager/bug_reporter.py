@@ -25,6 +25,39 @@ CRASH_REPORT_FILE = Path.home() / '.config' / 'arctis_manager' / 'crash_report.j
 GITHUB_ISSUES_URL = 'https://github.com/loteran/Arctis-Sound-Manager/issues/new'
 
 
+def _parse_pipewire_version(output: str) -> str:
+    """The version out of ``pipewire --version``.
+
+    Its first line is only the program's name, which is what reports used to
+    show ("PipeWire: pipewire"), with the version on the lines below (#490).
+    """
+    for word in ("Linked", "Compiled"):
+        for line in output.splitlines():
+            if line.startswith(word):
+                return line.split()[-1]
+    return output.strip().splitlines()[0] if output.strip() else "unknown"
+
+
+def _pipewire_version() -> str:
+    """PipeWire's version, the host's too from inside a container: the host's
+    is the one that runs the filter-chain."""
+    def ask(prefix: list[str]) -> str:
+        try:
+            r = subprocess.run([*prefix, 'pipewire', '--version'],
+                               capture_output=True, text=True, timeout=5)
+        except Exception:
+            return 'unknown'
+        return _parse_pipewire_version(r.stdout) if r.returncode == 0 else 'not found'
+
+    try:
+        from arctis_sound_manager.container import host_exec
+        prefix = list(host_exec() or [])
+    except Exception:
+        prefix = []
+    local = ask([])
+    return f"{ask(prefix)} (host), {local} (container)" if prefix else local
+
+
 def _python_lib_versions() -> dict[str, str]:
     """Versions of the Python libs that most often cause runtime weirdness.
     Backend mismatches (e.g. system pulsectl vs pipx pulsectl) usually show
@@ -922,11 +955,7 @@ def collect_system_info() -> dict:
             info['distro'] = platform.system()
 
     # PipeWire version
-    try:
-        r = subprocess.run(['pipewire', '--version'], capture_output=True, text=True, timeout=2)
-        info['pipewire'] = r.stdout.strip().splitlines()[0] if r.returncode == 0 else 'not found'
-    except Exception:
-        info['pipewire'] = 'unknown'
+    info['pipewire'] = _pipewire_version()
 
     # Recent daemon logs (last 100 lines from journald)
     try:
