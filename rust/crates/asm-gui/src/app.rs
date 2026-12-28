@@ -429,7 +429,10 @@ impl App {
         if let Some(l) = &self.listener {
             l.close();
         }
-        log::error!("Could not restart the GUI in place: {}", self.program.restart(env));
+        // Not inside log::error!, which skips its arguments when logging is
+        // off, as it is without -v.
+        let e = self.program.restart(env);
+        eprintln!("asm-gui: could not restart: {e}");
     }
 
     /// Ends the GUI.
