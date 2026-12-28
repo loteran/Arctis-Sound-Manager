@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bug reports give the PipeWire version**, the host's included for a distrobox install. They only said "pipewire" (#490).
 - **Nova Pro Omni: the muted-microphone LED can be turned off** (#480).
 - **The cloud on the OLED weather display no longer looks cut off** (#489).
+- **Opted-in anonymous usage statistics are sent again when the window is never opened.** Since 1.7.17 the window is only built on first open, and only the window sent them. Still opt-in, still at most once a day.
 
 ### Changed
 - When the hidraw transport finds no node, the log says which driver holds the interface (#479).

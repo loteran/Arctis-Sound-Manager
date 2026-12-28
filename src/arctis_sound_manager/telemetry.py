@@ -168,6 +168,17 @@ def _do_send(headset: str, product_id: str) -> None:
     log.debug("telemetry: sent (headset=%s, product_id=%s)", headset, product_id)
 
 
+def is_due() -> bool:
+    """True when the user opted in and nothing was sent today."""
+    data = _load()
+    if not data.get("consent"):
+        return False
+    try:
+        return date.fromisoformat(str(data.get("last_sent"))) < date.today()
+    except ValueError:
+        return True
+
+
 def maybe_send(headset: str, product_id: str = "") -> None:
     """
     Fire-and-forget telemetry send.
@@ -177,18 +188,8 @@ def maybe_send(headset: str, product_id: str = "") -> None:
     - already sent today
     - endpoint unreachable
     """
-    if get_consent() is not True:
+    if not is_due():
         return
-
-    # Rate-limit: once per day
-    data = _load()
-    last = data.get("last_sent")
-    if last:
-        try:
-            if date.fromisoformat(str(last)) >= date.today():
-                return
-        except ValueError:
-            pass
 
     def _worker():
         try:
