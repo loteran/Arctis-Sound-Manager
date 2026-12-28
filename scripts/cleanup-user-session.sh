@@ -21,6 +21,10 @@ cleanup_session() {
     units="app-ArctisManager arctis-gui arctis-stream-guard arctis-video-router arctis-manager pipewire-filter-chain"
     config="$HOME/.config"
 
+    # Another account that never used ASM has nothing to clean.
+    [ -d "$config/arctis_manager" ] || return 0
+    echo "==> Removing Arctis Sound Manager from $(id -un)'s session (settings and profiles kept)..."
+
     # A pipx or Distrobox install in the same home still needs these files.
     # Only a tray unit pointing at the package's own binary is ours to drop.
     if [ -x "$HOME/.local/bin/asm-daemon" ]; then
@@ -63,7 +67,12 @@ cleanup_session() {
     if command -v systemctl >/dev/null 2>&1; then
         systemctl --user daemon-reload >/dev/null 2>&1
         systemctl --user reset-failed app-ArctisManager.service >/dev/null 2>&1
-        systemctl --user disable --now filter-chain.service >/dev/null 2>&1
+        # PipeWire's own service: keep it for whoever has other filters in it.
+        if ls "$config/pipewire/filter-chain.conf.d/"*.conf >/dev/null 2>&1; then
+            systemctl --user try-restart filter-chain.service >/dev/null 2>&1
+        else
+            systemctl --user disable --now filter-chain.service >/dev/null 2>&1
+        fi
         # Only the old static sinks live inside PipeWire itself.
         if [ "$had_ghost" = 1 ]; then
             systemctl --user restart pipewire pipewire-pulse >/dev/null 2>&1
@@ -87,7 +96,6 @@ loginctl list-users --no-legend 2>/dev/null | while read -r uid user _rest; do
     esac
     home="$(getent passwd "$uid" | cut -d: -f6)"
     [ -n "$home" ] && [ -d "$home" ] || continue
-    echo "==> Removing Arctis Sound Manager from ${user}'s session (settings and profiles kept)..."
     runuser -u "$user" -- env HOME="$home" \
         XDG_RUNTIME_DIR="/run/user/${uid}" \
         DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${uid}/bus" \

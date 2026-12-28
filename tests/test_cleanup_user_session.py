@@ -39,6 +39,8 @@ def box(tmp_path):
     env = {k: v for k, v in os.environ.items() if k not in ("SUDO_USER", "PKEXEC_UID")}
     env |= {"HOME": "/root", "PATH": f"{bindir}:/usr/bin:/bin"}
 
+    put(".config/arctis_manager/settings/general_settings.yaml")
+
     def run():
         subprocess.run(["/bin/sh", str(SCRIPT)], env=env, check=True, capture_output=True)
         return log.read_text() if log.exists() else ""
@@ -64,6 +66,22 @@ def test_tray_unit_and_its_link_go_without_sudo_user(box):
     assert other.exists() and profile.exists()
     assert f"{home} --user disable --now app-ArctisManager.service" in calls
     assert "restart pipewire" not in calls
+    # mine.conf still needs PipeWire's own service.
+    assert "disable --now filter-chain" not in calls and "try-restart filter-chain" in calls
+
+
+def test_filter_chain_goes_when_only_asm_used_it(box):
+    _, put, run = box
+    put(".config/pipewire/filter-chain.conf.d/sonar-game-eq.conf")
+    assert "disable --now filter-chain.service" in run()
+
+
+def test_an_account_that_never_used_asm_is_not_touched(box):
+    home, put, run = box
+    (home / ".config/arctis_manager/settings/general_settings.yaml").unlink()
+    (home / ".config/arctis_manager/settings").rmdir()
+    (home / ".config/arctis_manager").rmdir()
+    assert run() == ""
 
 
 def test_pipewire_restarts_only_to_drop_the_old_static_sinks(box):
