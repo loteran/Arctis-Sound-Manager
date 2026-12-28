@@ -83,6 +83,8 @@ pub struct Router {
     passthrough_moved: HashMap<StreamKey, String>,
     last_native_check: Option<f64>,
     power: Option<(f64, HeadsetPower)>,
+    /// The controller whose levels were put back.
+    gamepad: Option<i64>,
 }
 
 impl Router {
@@ -108,6 +110,7 @@ impl Router {
             passthrough_moved: HashMap::new(),
             last_native_check: None,
             power: None,
+            gamepad: None,
         }
     }
 

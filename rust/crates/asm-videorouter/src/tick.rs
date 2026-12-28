@@ -4,7 +4,8 @@ use crate::*;
 use anyhow::Result;
 use asm_base::{Dict, Value, pyfmt};
 use asm_pw::{
-    OUTPUT_EQ_SINK, Sink, SinkInput, SourceOutput, app_override_key, is_asm_internal_stream, native_streams,
+    OUTPUT_EQ_SINK, Sink, SinkInput, SourceOutput, app_override_key, gamepad_sink, is_asm_internal_stream,
+    native_streams,
     resolve_device_name, sink_candidates,
 };
 use std::collections::HashSet;
@@ -60,6 +61,7 @@ impl Router {
     /// Looks at all streams once and puts them where they belong.
     pub fn process_tick(&mut self) -> Result<()> {
         let mut sinks = self.tools.pulse_sinks()?;
+        self.follow_gamepad(&sinks);
         let power = self.headset_power();
         if power != HeadsetPower::Unknown && self.restore_card_profile(&sinks)? {
             sinks = self.tools.pulse_sinks()?;
@@ -118,6 +120,23 @@ impl Router {
             self.route_recorders(&w.overrides);
         }
         Ok(())
+    }
+
+    /// A controller that was plugged in gets its levels back. Here, as this
+    /// runs with the window closed and without a headset.
+    fn follow_gamepad(&mut self, sinks: &[Sink]) {
+        let pad = gamepad_sink(sinks);
+        let index = pad.map(|s| s.index);
+        if index == self.gamepad {
+            return;
+        }
+        if let Some(pad) = pad
+            && let Err(e) = self.tools.restore_gamepad(pad)
+        {
+            // The next pass tries again.
+            return log::warn!("Controller: levels not put back: {e}");
+        }
+        self.gamepad = index;
     }
 
     /// Brings back the profile of a headset's card that shows no sink; true

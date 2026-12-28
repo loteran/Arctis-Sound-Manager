@@ -2,7 +2,7 @@
 //! streams back after the channels were rebuilt.
 
 use crate::{
-    OUTPUT_EQ_SINK, Sink, SinkInput, Tools, app_override_key, first_non_empty, is_asm_sink,
+    OUTPUT_EQ_SINK, Sink, SinkInput, Tools, app_override_key, asks_for_gamepad, first_non_empty, is_asm_sink,
     resolve_device_name, sink_candidates,
 };
 use asm_base::Value;
@@ -111,7 +111,9 @@ impl Tools {
                 // A pin of just this application's stream goes before one for
                 // everything with its generic name.
                 let own = app_override_key(si.prop("application.name"), si.prop("application.process.binary"));
-                pin_matches(key, si) && (own == *key || !overrides.contains_key(&own))
+                // Those a game sends to the controller are no part of it.
+                asks_for_gamepad(&si.props, &sinks).is_none()
+                    && pin_matches(key, si) && (own == *key || !overrides.contains_key(&own))
             };
             for si in inputs.iter().filter(theirs).filter(|si| si.sink != Some(index)) {
                 match self.move_sink_input(si.index, index) {
@@ -153,6 +155,7 @@ impl Tools {
             .filter(|si| {
                 let key = stream_key(si);
                 !pinned.contains_key(&key)
+                    && asks_for_gamepad(&si.props, &sinks).is_none()
                     && !is_asm_sink(sink_name(&sinks, si.sink))
                     && snapshot
                         .get(&key)
@@ -185,6 +188,7 @@ impl Tools {
                     && !matches!(si.prop("application.process.binary"), "" | "pipewire" | "pw-loopback")
                     && !["EQ output", "Virtual Surround", "Sonar"].iter().any(|t| media.contains(t))
             })
+            .filter(|si| asks_for_gamepad(&si.props, &sinks).is_none())
             .filter(|si| !matches!(sink_name(&sinks, si.sink), n if n.is_empty() || is_asm_sink(n)))
             .filter(|si| self.move_sink_input(si.index, target.index).is_ok())
             .map(|si| si.prop("application.name").to_string())

@@ -1081,3 +1081,34 @@ fn ducking_is_no_part_of_the_mix() {
     std::fs::write(ducking_file(dir.path()), r#"{"factor": 0}"#).unwrap();
     assert_eq!(t.ducking(), 1.0);
 }
+
+/// Satisfactory plays its controller sounds on the DualSense and the rest on
+/// Game: a pin of the application is about the rest.
+#[test]
+fn what_a_game_sends_to_the_controller_stays_there() {
+    let live = json("live_pactl.json.gz");
+    let Value::Dict(mut pactl) = live else { panic!("not an object") };
+    let sinks = r#"[{"index": 1, "name": "Arctis_Game"}, {"index": 2, "name": "alsa_output.pad",
+        "properties": {"device.vendor.id": "0x054c", "device.product.id": "0x0ce6"}}, {"index": 3, "name": "tv"}]"#;
+    let stream = |index: i64, sink: i64, target: &str| {
+        let props = dict! {"application.name" => "Factory", "application.process.binary" => "f", "target.object" => target};
+        Value::from(dict! {"index" => index, "sink" => sink, "properties" => props})
+    };
+    pactl.insert("sinks".into(), Value::loads(sinks).unwrap());
+    let inputs = vec![stream(7, 2, "alsa_output.pad"), stream(8, 3, "")];
+    pactl.insert("sink-inputs".into(), Value::List(inputs));
+    let w = Arc::new(World::new(&Value::Null, "[]".into(), Value::Dict(pactl)));
+    let dir = tempfile::tempdir().unwrap();
+    let t = Tools::with(w.clone(), Arc::new(FakeClock(Mutex::new((0.0, 1000.0)))), dir.path());
+    let placed: Placed = [("Factory".to_string(), "Arctis_Game".to_string())].into_iter().collect();
+    let moved = |stream: &str| {
+        let log = &mut w.m.lock().unwrap().log;
+        let argv = Value::from(["pactl", "move-sink-input", stream, "1"].map(String::from).to_vec());
+        log.iter().any(|e| *e.get("argv") == argv)
+    };
+    t.restore_channel_streams(&placed, 0.0);
+    t.reconfig_restore(&placed, 0.0);
+    write(&dir.path().join("routing_overrides.json"), r#"{"Factory": "Arctis_Game"}"#);
+    t.reapply_routing_overrides(0.0);
+    assert!(moved("8") && !moved("7"));
+}

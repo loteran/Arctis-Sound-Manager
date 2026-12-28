@@ -1,7 +1,7 @@
 //! What belongs where.
 
 use asm_base::{Dict, Value, pyfmt};
-use asm_pw::{Card, Sink, is_asm_internal_stream, resolve_device_name};
+use asm_pw::{Card, Sink, asks_for_gamepad, is_asm_internal_stream, resolve_device_name};
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -105,8 +105,12 @@ pub fn dont_reconnect(props: &Dict) -> bool {
     }
 }
 
-/// The virtual sink of somebody else that the stream itself asks for.
-pub fn explicit_pin<'a>(props: &'a Dict, sinks: &[Sink]) -> Option<&'a str> {
+/// The virtual sink of somebody else, or the controller, that the stream
+/// itself asks for.
+pub fn explicit_pin<'a>(props: &'a Dict, sinks: &'a [Sink]) -> Option<&'a str> {
+    if let Some(pad) = asks_for_gamepad(props, sinks) {
+        return Some(pad);
+    }
     let target = ["target.object", "node.target"].iter().filter_map(|k| props.get(*k)).find(|v| v.truthy());
     let target = target?.as_str()?;
     let known = ["Arctis_", "effect_input.", "alsa_output.", "bluez_output."];
@@ -185,4 +189,26 @@ pub fn live_channels(file: &Path, sinks: &[Sink]) -> HashSet<&'static str> {
         }
     }
     live
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use asm_base::dict;
+
+    /// Without DS5Dongle's rule the controller is an alsa_output like any
+    /// sound card, whose streams are ours to move.
+    #[test]
+    fn a_stream_for_the_controller_is_pinned() {
+        let sink = |name: &str, vendor: &str| Sink {
+            name: name.into(),
+            props: dict! {"device.vendor.id" => vendor, "device.product.id" => "0x0ce6"},
+            ..Sink::default()
+        };
+        let sinks = [sink("alsa_output.pad", "0x054c"), sink("alsa_output.dac", "0x1234"), sink("else", "")];
+        let pin = |to: &str| explicit_pin(&dict! {"target.object" => to}, &sinks).map(String::from);
+        assert_eq!(pin("alsa_output.pad").as_deref(), Some("alsa_output.pad"));
+        assert_eq!((pin("alsa_output.dac"), pin("gone")), (None, None));
+        assert_eq!(pin("else").as_deref(), Some("else"));
+    }
 }

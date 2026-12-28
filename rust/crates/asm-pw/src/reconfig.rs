@@ -4,7 +4,7 @@
 //! rebuild, not by the user: its time is until when.
 
 use crate::routing::{sink_index, sink_name, stream_identity};
-use crate::{OUTPUT_EQ_SINK, Placed, Tools};
+use crate::{OUTPUT_EQ_SINK, Placed, Tools, asks_for_gamepad};
 use asm_base::{assets, pyfmt};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -95,7 +95,7 @@ impl Tools {
             .iter()
             .filter(|si| {
                 stream_identity(si)
-                    .filter(|key| !pinned.contains_key(key))
+                    .filter(|key| !pinned.contains_key(key) && asks_for_gamepad(&si.props, &sinks).is_none())
                     .and_then(|key| sink_index(&sinks, placed.get(&key)?))
                     .is_some_and(|i| {
                         si.sink != Some(i) && self.move_sink_input(si.index, i).is_ok()
