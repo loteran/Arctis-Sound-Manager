@@ -30,6 +30,8 @@ libusb mode. Its nodes need the udev rules (`asm-cli udev write-rules`).
   D-Bus API and the Steam Deck plugin.
 
 **Not tried yet on real devices**: SteamOS, Bazzite, Silverblue and the Steam Deck plugin.
+The installer and the window were tried on the SteamOS 3.9 and Bazzite system images, without
+a headset or Game Mode.
 
 ## Before you install
 
@@ -164,5 +166,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 Most crates replay the parity data under `../go/internal/*/testdata`.
-`tools/sandbox.sh <command>` runs a command with its own PipeWire, session bus and
+`../oracle/run.sh --rust` watches the built programs at rest in a disposable PipeWire (see
+`../oracle/README.md`). `tools/sandbox.sh <command>` runs a command with its own PipeWire, session bus and
 HOME (needs `bwrap`). `PORTING.md` has the conventions.

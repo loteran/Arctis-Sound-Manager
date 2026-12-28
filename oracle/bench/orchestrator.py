@@ -275,6 +275,8 @@ def _run(args, b: Bench, repo: Path, observers: list, apps: list) -> int:
 
     log("starting ASM from the source tree")
     order = ["arctis-manager", "arctis-video-router", "arctis-stream-guard"]
+    if "display" in units.load_table(b.sdir):
+        order.append("display")
     if args.gui:
         order.append("app-ArctisManager")
     for name in order:
@@ -444,7 +446,7 @@ def teardown(b: Bench, observers: list, apps: list) -> None:
     except OSError:
         pass
     table = units.load_table(b.sdir)
-    for name in ["app-ArctisManager", "arctis-stream-guard", "arctis-video-router",
+    for name in ["app-ArctisManager", "display", "arctis-stream-guard", "arctis-video-router",
                  "arctis-manager", "filter-chain", "pipewire-pulse", "wireplumber",
                  "pipewire"]:
         if name in table:

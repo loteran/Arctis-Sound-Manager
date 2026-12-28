@@ -93,9 +93,15 @@ def write_wrappers(bench: Bench) -> None:
     command lines ASM sees, and ``shutil.which``, match a real install."""
     bench.bin.mkdir(parents=True, exist_ok=True)
     py = str(bench.repo / ".venv/bin/python")
+    rust = os.environ.get("ORACLE_RUST_BIN")
+    for program in sorted(Path(rust).glob("asm-*")) if rust else ():
+        if program.is_file() and os.access(program, os.X_OK):
+            (bench.bin / program.name).symlink_to(program)
     for name, target in console_scripts(bench.repo).items():
         module, func = target.split(":")
         path = bench.bin / name
+        if path.exists():
+            continue
         path.write_text(
             f"#!{py}\nimport sys\nfrom {module} import {func}\n"
             f"sys.exit({func}())\n")
@@ -134,6 +140,10 @@ def write_unit_table(bench: Bench, gui: bool) -> dict:
         "arctis-video-router": {"argv": [str(py / "asm-router")]},
         "arctis-stream-guard": {"argv": [str(py / "asm-stream-guard")]},
     }
+    if gui and os.environ.get("ORACLE_RUST_BIN"):
+        # GTK has no offscreen mode; its Broadway server (part of GTK 3) is one.
+        table["display"] = {"argv": ["broadwayd", ":5"]}
+        env_qt = {"GDK_BACKEND": "broadway", "BROADWAY_DISPLAY": ":5", "DISPLAY": ":99"}
     if gui:
         table["app-ArctisManager"] = {"argv": [str(py / "asm-gui"), "--systray"],
                                       "env": env_qt}

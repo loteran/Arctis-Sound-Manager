@@ -6,6 +6,7 @@
 #                 [--explore N] [--seed N] [--replay JSON] [--action-settle S]
 #                 [--self-test] [--wireplumber X.Y.Z] [--pipewire X.Y.Z]
 #                 [--init systemd|dinit|openrc] [--steamos-dsp]
+#                 [--rust]  judge the Rust programs of rust/target/release
 #                 [--from-report BUGREPORT.md | --from-dir HOME_LIKE_DIR]
 #
 # Exit code: 0 no untracked violation, 1 violations, 2 the bench failed to start.
@@ -110,6 +111,10 @@ while [ "$n" -gt 0 ]; do
     a=$1; shift; n=$((n - 1))
     case "$a" in
         --keep) KEEP=1 ;;
+        --rust) # $ORACLE_RUST_BIN: programs built elsewhere
+                  ORACLE_RUST_BIN=${ORACLE_RUST_BIN:-$REPO/rust/target/release}; export ORACLE_RUST_BIN
+                  [ -x "$ORACLE_RUST_BIN/asm-daemon" ] || { echo "oracle: no asm-daemon in $ORACLE_RUST_BIN (cd rust && cargo build --release --workspace --bins)" >&2; exit 2; }
+                  continue ;;
         --json) a=$1; shift; n=$((n - 1)); JSON_OUT=$a; set -- "$@" --json /mnt/result.json; continue ;;
         --from-report) a=$1; shift; n=$((n - 1)); cp "$a" "$ROOT/seed-report" || exit 2
                   ORACLE_SEED_NAME=$(basename "$a"); export ORACLE_SEED_NAME

@@ -20,7 +20,7 @@ known:
     issue: ''
   - rule: S1
     scenario: streams
-    match: '^(daemon|unattributed) (added Client|removed Client|process spawned) (/usr/s?bin/)?pw-top( -b -n N)?$'
+    match: '^(daemon|unattributed) (added Client|removed Client|process spawned) (/usr/s?bin/)?\(?pw-top\)?( -b -n N)?$'
     reason: >-
       xrun watch (core_status._xrun_watch_loop): samples pw-top every 2 min
       only while a real application stream plays, which the streams scenario

@@ -56,6 +56,7 @@ oracle/run.sh --replay run.json                              # the same actions 
 oracle/run.sh --self-test --duration 5                       # do the detectors still fire?
 oracle/run.sh --duration 40 --wireplumber 0.5.14             # another WirePlumber
 oracle/run.sh --duration 40 --pipewire 1.0.5                 # another PipeWire (+ matching WirePlumber)
+oracle/run.sh --duration 40 --rust [--gui]                   # the Rust version (build it first: cargo build --release)
 oracle/run.sh --duration 40 --init dinit                     # the bench impersonates dinit (or openrc)
 ```
 
