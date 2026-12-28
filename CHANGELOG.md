@@ -5,13 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.7.26] - 28 December 2026
 
 ### Added
-- **DualSense card on the Channels page.** It shows while a DualSense or DualSense Edge is plugged in as a sound card, with one level and mute for its speaker (or headphone jack) and one for its vibrations. The levels come back after unplugging. The Channels menu hides the card.
+- **DualSense card on the Channels page.** It shows while a DualSense or DualSense Edge is plugged in as a sound card, with one level and mute for its speaker (or headphone jack) and one for its vibrations. The levels come back after unplugging, and the *Channels* menu can hide the card.
 
 ### Fixed
-- **Sounds a game sends to the DualSense stay on the controller.** Pinning the game to a channel, or restarting the audio effects, moved them to the headset with the rest of the game.
+- **Sounds a game sends to the DualSense stay on the controller.** When the game was pinned to a channel, or after an audio effects restart, they could move to the headset with the rest of its sound.
 
 ## [1.7.25] - 28 December 2026
 
