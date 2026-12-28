@@ -16,6 +16,17 @@
 [![ASM Themes](https://img.shields.io/badge/Themes-Community%20site-8B5CF6)](https://loteran.github.io/asm-presets/#themes)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-Decky%20plugin-1A9FFF?logo=steamdeck&logoColor=white)](#steam-deck-control-from-game-mode-decky)
 
+> [!IMPORTANT]
+> ## 🦀 You are on the `rust` branch
+> This is the **Rust preview** of ASM (`V.R.0.1`), for testing. It keeps your settings and takes the place of the usual version. To install it on Arch, CachyOS and derivatives:
+>
+> ```bash
+> git clone --branch rust --depth 1 https://github.com/loteran/Arctis-Sound-Manager.git
+> cd Arctis-Sound-Manager/rust/packaging/arch && makepkg -si
+> ```
+>
+> **[What changes, the other distributions, and how to go back →](rust/README.md)** · The rest of this page describes the [usual version](https://github.com/loteran/Arctis-Sound-Manager/tree/main), which is still the one to use every day.
+
 > [!NOTE]
 > ## 🔬 Help map your headset
 > SteelSeries' specifications list more settings for most headsets than ASM offers today (base station screen, line out, stream mix, mic and Bluetooth EQ…). With ASM **1.6.2** or later and your headset on, run this once — read-only, about a minute, nothing is changed:

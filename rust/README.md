@@ -9,33 +9,124 @@ The web UI is embedded from `../go/internal/gui/web` at build time.
 The headset is driven through hidraw only; unlike the Python version there is no
 libusb mode. Its nodes need the udev rules (`asm-cli udev write-rules`).
 
-PipeWire and PulseAudio are followed in-process instead of by running `pw-dump`
-and `pactl` over and over, which is where most of the CPU saving comes from.
+## What changes from the usual version
 
-## Install on Arch Linux (and derivatives)
+**Different**
 
-From a checkout that has this directory:
+- **One small set of programs** instead of a Python installation: no Python, no PySide6, no pip.
+- **PipeWire and PulseAudio are followed from inside** instead of starting `pw-dump`, `pactl` and
+  `systemctl` over and over.
+- **The window is a web page** drawn by WebKitGTK. If it stays empty, ASM repairs it by itself
+  ([how](#when-the-window-stays-empty)).
+- **hidraw only**: there is no libusb mode, and no *Headset access* setting.
+- **Settings page**: one separated line per setting, with more room.
+- **Channels page**: Master comes first, Aux before Chat, shorter faders, everything centred.
+- **Its own numbers**: `V.R.0.1`, `V.R.0.2`… Updates are announced in the app and installed by hand.
+
+**The same**
+
+- Your settings, EQ presets, profiles and themes: the files are shared with the usual version.
+- Everything in v1.7.25, the commands (`asm-cli`, `asm-gui`, `asm-setup`…), the services, the
+  D-Bus API and the Steam Deck plugin.
+
+**Not tried yet on real devices**: SteamOS, Bazzite, Silverblue and the Steam Deck plugin.
+
+## Before you install
+
+Save your settings:
+
+```bash
+cp -a ~/.config/arctis_manager ~/arctis_manager.bak
+```
+
+The package of the usual version is removed for you, since only one can drive the headset.
+An ASM installed with `pipx` or `pip` is not: remove that one first.
+
+```bash
+pipx uninstall arctis-sound-manager
+```
+
+## Install
+
+No package is published yet: until the first `V.R.*` release, build it from this branch.
+
+```bash
+git clone --branch rust --depth 1 https://github.com/loteran/Arctis-Sound-Manager.git
+cd Arctis-Sound-Manager
+```
+
+### Arch Linux, CachyOS, Manjaro, EndeavourOS
 
 ```bash
 cd rust/packaging/arch
 makepkg -si
 ```
 
-The package is `arctis-sound-manager-rs`. It takes the place of the Python version
-(`arctis-sound-manager`), since only one can drive the headset; installing that
-one again goes back. It is built for baseline x86-64, whatever `makepkg.conf` says.
+### Ubuntu 24.04+, Linux Mint 22+, Debian 13+
 
-## Ubuntu, Debian, Fedora
+Rust 1.90 or later is needed, from [rustup.rs](https://rustup.rs).
 
-`packaging/deb/build.sh` and `packaging/rpm/build.sh` build the `.deb` and the `.rpm`.
-Build on the oldest release to support: Ubuntu 24.04 (also for Debian 13) and Fedora 43.
+```bash
+sudo apt install build-essential clang lld pkg-config dpkg-dev libgtk-3-dev \
+  libwebkit2gtk-4.1-dev librsvg2-dev libgstreamer-plugins-base1.0-dev \
+  libpipewire-0.3-dev libpulse-dev libwayland-dev
+rust/packaging/deb/build.sh
+sudo apt install ./rust/packaging/deb/arctis-sound-manager-rs_*.deb
+```
 
-## SteamOS, Bazzite, Silverblue
+Ubuntu 22.04 and Debian 12 are too old: their system libraries do not have the versions it needs.
 
-`bash scripts/distrobox-install.sh --rust` installs the newest preview in the container;
-without `--rust` it puts the usual version back. On a Steam Deck with Decky Loader it also
-installs the Game Mode plugin. To try a package that is not published, put it in the home
-directory and set `ASM_RUST_PACKAGE=<file>`.
+### Fedora 43+
+
+```bash
+sudo dnf install rpm-build dnf5-plugins
+sudo dnf builddep rust/packaging/rpm/arctis-sound-manager-rs.spec
+rust/packaging/rpm/build.sh
+sudo dnf install --allowerasing ./rust/packaging/rpm/arctis-sound-manager-rs-*.rpm
+```
+
+### SteamOS, Bazzite, Silverblue
+
+ASM runs in a container there. The script downloads the newest `V.R.*` release, so it only
+works once one is published:
+
+```bash
+bash scripts/distrobox-install.sh --rust
+```
+
+Before that, copy a package built elsewhere to the home directory (the Arch one for SteamOS and
+Bazzite, the Fedora one for Silverblue) and name it:
+
+```bash
+ASM_RUST_PACKAGE="$HOME/arctis-sound-manager-rs-0.1-1-x86_64.pkg.tar.zst" \
+  bash scripts/distrobox-install.sh --rust
+```
+
+On a Steam Deck with Decky Loader, it also installs the Game Mode plugin.
+
+## After installing
+
+```bash
+asm-gui                  # the window
+asm-cli status           # headset, battery, channel levels
+asm-setup                # only if the package says it could not run it
+```
+
+If something is wrong:
+
+```bash
+asm-cli repair                               # restart the audio effects
+systemctl --user restart arctis-manager      # restart ASM's service
+journalctl --user -u arctis-manager -n 100   # what it says
+```
+
+Please say **V.R.0.1** in your bug reports.
+
+## Go back to the usual version
+
+Your settings stay. Install `arctis-sound-manager` again the way you did before (on Fedora, add
+`--allowerasing` to the `dnf install` command). On SteamOS, Bazzite and Silverblue, run
+`bash scripts/distrobox-install.sh` without `--rust`.
 
 ## When the window stays empty
 
