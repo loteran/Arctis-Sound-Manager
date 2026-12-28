@@ -241,7 +241,7 @@ impl Core {
         self.check_settings(p, [&game, &chat]);
 
         self.parts.sonar.maybe_recover_from_safe_mode();
-        if let Err(e) = self.parts.sonar.ensure_filter_chain_healthy() {
+        if let Err(e) = self.parts.sonar.ensure_filter_chain_healthy(None) {
             log::warn!("Checking the filter-chain failed: {e}");
         }
         self.repair_configs();

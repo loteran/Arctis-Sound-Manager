@@ -627,3 +627,21 @@ fn a_convolver_left_out_is_no_failed_link() {
     assert_eq!(spatial(true), ["hesuvi", "hesuvi_media"]);
     assert_eq!(spatial(false), ["hesuvi_media"]);
 }
+
+#[test]
+fn every_effect_must_be_in_the_graph() {
+    let conf = |n: &str| format!("@HOME@/.config/pipewire/filter-chain.conf.d/{n}.conf");
+    let node = |n: &str| {
+        format!(r#"{{"id":1,"type":"PipeWire:Interface:Node","info":{{"props":{{"node.name":"effect_input.{n}"}}}}}}"#)
+    };
+    let graph = |names: &[&str]| {
+        let nodes: Vec<_> = names.iter().map(|n| node(n)).collect();
+        asm_pw::parse_dump(&format!("[{}]", nodes.join(","))).unwrap()
+    };
+    let before = dict! {conf("sonar-game-eq") => "x", conf("sink-virtual-surround-7.1-hesuvi") => "x"};
+    let rig = Rig::new(&dict! {"before" => before}.into());
+    assert!(rig.runtime.effects_loaded(&graph(&["sonar-game-eq", "virtual-surround-7.1-hesuvi"])));
+    assert!(!rig.runtime.effects_loaded(&graph(&["sonar-game-eq"])));
+    let none = Rig::new(&dict! {"before" => dict! {}}.into());
+    assert!(!none.runtime.effects_loaded(&graph(&["sonar-game-eq"])));
+}

@@ -4,6 +4,7 @@
 
 use crate::Runtime;
 use asm_base::{Cmd, Value, dict, pyfmt};
+use asm_pw::{Dump, pw_node_exists};
 use asm_pwconf::write_conf;
 use asm_svc::{Init, Opts};
 use std::path::{Path, PathBuf};
@@ -172,6 +173,19 @@ impl Runtime {
             active = self.services.is_active(FILTER_CHAIN);
         }
         !active
+    }
+
+    /// Whether each of our files has its node in the graph. They are only
+    /// there while the filter-chain runs, so the service manager need not be
+    /// asked: that starts programs.
+    pub fn effects_loaded(&self, data: &Dump) -> bool {
+        let dir = self.env.conf_dir();
+        let mut present = CONFS.iter().filter(|n| dir.join(n).exists()).peekable();
+        present.peek().is_some()
+            && present.all(|n| {
+                let effect = n.trim_start_matches("sink-").trim_end_matches(".conf");
+                pw_node_exists(&format!("effect_input.{effect}"), data)
+            })
     }
 
     /// Looks for a filter-chain that crashes over and over, at start and when

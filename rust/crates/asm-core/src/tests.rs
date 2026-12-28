@@ -255,7 +255,7 @@ impl asm_watchdog::Sonar for World {
     fn release_physical_output_links(&self, _: &Dump) -> anyhow::Result<usize> {
         Ok(0)
     }
-    fn ensure_filter_chain_healthy(&self) -> anyhow::Result<()> {
+    fn ensure_filter_chain_healthy(&self, _: Option<&Dump>) -> anyhow::Result<()> {
         Ok(())
     }
     fn ensure_sonar_eq_configs(&self) -> anyhow::Result<bool> {

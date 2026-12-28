@@ -109,7 +109,8 @@ pub trait Sonar: Send + Sync {
     fn ensure_stream_mix_links(&self, data: &Dump) -> Result<bool>;
     /// Returns how many links it cut.
     fn release_physical_output_links(&self, data: &Dump) -> Result<usize>;
-    fn ensure_filter_chain_healthy(&self) -> Result<()>;
+    /// Asks the service manager, unless `data` shows every effect running.
+    fn ensure_filter_chain_healthy(&self, data: Option<&Dump>) -> Result<()>;
     /// Whether any had to be written.
     fn ensure_sonar_eq_configs(&self) -> Result<bool>;
     fn restart_filter_chain(&self) -> Result<()>;

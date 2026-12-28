@@ -255,7 +255,7 @@ impl Watchdog {
                 );
                 if c.target_absent_ticks >= TARGET_ABSENT_TICKS {
                     c.target_absent_ticks = 0;
-                    if let Err(e) = self.bring_back(&spec.target) {
+                    if let Err(e) = self.bring_back(&spec.target, data) {
                         log::error!("Config regeneration / health check failed: {e}");
                     }
                 }
@@ -272,13 +272,13 @@ impl Watchdog {
     }
 
     /// Does what makes a missing EQ node appear.
-    fn bring_back(&self, target: &str) -> Result<()> {
+    fn bring_back(&self, target: &str, data: &Dump) -> Result<()> {
         if self.sonar.ensure_sonar_eq_configs()? {
             log::warn!("{target}: regenerated missing EQ config(s), restarting the filter-chain to load them");
             return self.sonar.restart_filter_chain();
         }
         log::warn!("{target}: no config to regenerate — checking the filter-chain's health");
-        self.sonar.ensure_filter_chain_healthy()
+        self.sonar.ensure_filter_chain_healthy(Some(data))
     }
 
     /// Links the EQs and what follows them, except into the headset while an
@@ -324,7 +324,7 @@ impl Watchdog {
                 log::warn!(
                     "Hop '{hop}' still unlinked after {HOP_FAIL_TICKS} ticks — checking the filter-chain's health"
                 );
-                self.sonar.ensure_filter_chain_healthy()?;
+                self.sonar.ensure_filter_chain_healthy(Some(&fresh))?;
             }
             Ok(())
         };

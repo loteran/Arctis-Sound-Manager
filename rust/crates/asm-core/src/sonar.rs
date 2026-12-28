@@ -104,8 +104,8 @@ impl asm_watchdog::Sonar for SonarRuntime {
     fn release_physical_output_links(&self, data: &Dump) -> Result<usize> {
         Ok(self.with(|rt| rt.release_physical_output_links(Some(data))))
     }
-    fn ensure_filter_chain_healthy(&self) -> Result<()> {
-        self.with(Runtime::ensure_filter_chain_healthy);
+    fn ensure_filter_chain_healthy(&self, data: Option<&Dump>) -> Result<()> {
+        self.with(|rt| data.is_some_and(|d| rt.effects_loaded(d)) || rt.ensure_filter_chain_healthy());
         Ok(())
     }
     fn ensure_sonar_eq_configs(&self) -> Result<bool> {

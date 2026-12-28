@@ -307,7 +307,7 @@ impl Sonar for World {
         let n = self.call("release_physical_output_links", vec![label(Some(data))])?;
         Ok(n.as_i64().unwrap_or(0) as usize)
     }
-    fn ensure_filter_chain_healthy(&self) -> Result<()> {
+    fn ensure_filter_chain_healthy(&self, _: Option<&Dump>) -> Result<()> {
         self.tell("ensure_filter_chain_healthy", vec![])
     }
     fn ensure_sonar_eq_configs(&self) -> Result<bool> {
