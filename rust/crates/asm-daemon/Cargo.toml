@@ -1,0 +1,43 @@
+[package]
+name = "asm-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "asm-daemon"
+path = "src/main.rs"
+
+[dependencies]
+asm-autostart.workspace = true
+asm-base.workspace = true
+asm-bugreport.workspace = true
+asm-core.workspace = true
+asm-dbussvc.workspace = true
+asm-device.workspace = true
+asm-devoverride.workspace = true
+asm-devstate.workspace = true
+asm-general.workspace = true
+asm-health.workspace = true
+asm-hidraw.workspace = true
+asm-hrir.workspace = true
+asm-i18n.workspace = true
+asm-loopback.workspace = true
+asm-oled.workspace = true
+asm-profile.workspace = true
+asm-pulselive.workspace = true
+asm-pw.workspace = true
+asm-pwconf.workspace = true
+asm-pwlive.workspace = true
+asm-session.workspace = true
+asm-sonarrt.workspace = true
+asm-svc.workspace = true
+asm-sysdeps.workspace = true
+asm-udevcheck.workspace = true
+asm-watchdog.workspace = true
+libc.workspace = true
+log.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

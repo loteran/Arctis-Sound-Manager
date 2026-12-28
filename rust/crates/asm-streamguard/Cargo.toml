@@ -1,0 +1,19 @@
+[package]
+name = "asm-streamguard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "asm-stream-guard"
+path = "src/main.rs"
+
+[dependencies]
+asm-base.workspace = true
+asm-pwlive.workspace = true
+libc.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+tempfile.workspace = true

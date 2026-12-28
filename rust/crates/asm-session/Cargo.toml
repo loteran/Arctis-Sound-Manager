@@ -1,0 +1,12 @@
+[package]
+name = "asm-session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+asm-pwlive.workspace = true
+asm-streamguard.workspace = true
+log.workspace = true
+zbus.workspace = true

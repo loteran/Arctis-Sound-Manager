@@ -1,0 +1,19 @@
+[package]
+name = "asm-sysdeps"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+asm-general.workspace = true
+asm-pwconf.workspace = true
+asm-sonarrt.workspace = true
+asm-svc.workspace = true
+asm-udevcheck.workspace = true
+asm-updatecheck.workspace = true
+libc.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

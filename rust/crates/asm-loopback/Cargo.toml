@@ -1,0 +1,15 @@
+[package]
+name = "asm-loopback"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+asm-base.workspace = true
+indexmap.workspace = true
+libc.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

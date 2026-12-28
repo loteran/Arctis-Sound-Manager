@@ -1,0 +1,43 @@
+/* The QDialogs of the Settings page family (telemetry, udev, first run,
+   report, system dependencies, theme export/import, update), as modals. */
+.asm-modal-backdrop { z-index: 950; }
+.asm-modal {
+  display: flex; flex-direction: column; padding: 0; background: var(--BG_MAIN);
+  color: var(--TEXT_PRIMARY); user-select: text; max-width: 90vw; max-height: 90vh;
+}
+.asm-modal-wtitle {
+  font-size: 9pt; color: var(--TEXT_SECONDARY); padding: 8px 14px; border-bottom: 1px solid var(--BORDER);
+  background: var(--BG_SIDEBAR); border-radius: 12px 12px 0 0;
+}
+.asm-modal-body { display: flex; flex-direction: column; gap: 14px; padding: 28px 28px 20px; overflow: auto; flex: 1; min-height: 0; }
+.asm-dlg-title { font-size: 15pt; font-weight: bold; color: var(--TEXT_PRIMARY); }
+.asm-dlg-text { font-size: 10pt; color: var(--TEXT_SECONDARY); white-space: pre-wrap; }
+.asm-dlg-small { font-size: 9pt; color: var(--TEXT_SECONDARY); }
+.asm-dlg-status { font-size: 9pt; color: var(--ACCENT); white-space: pre-wrap; word-break: break-word; }
+.asm-dlg-status:empty { display: none; }
+.asm-dlg-code {
+  background: var(--BG_CARD); color: var(--TEXT_PRIMARY); font-family: monospace; font-size: 10pt;
+  padding: 10px; border-radius: 6px; border: 1px solid var(--BORDER); white-space: pre-wrap; word-break: break-all; user-select: text;
+}
+.asm-dlg-log {
+  background: #0f1216; color: var(--TEXT_SECONDARY); border: 1px solid var(--BORDER); border-radius: 6px;
+  padding: 8px; font-family: 'JetBrains Mono', 'DejaVu Sans Mono', monospace; font-size: 9pt;
+  white-space: pre-wrap; overflow: auto; flex: 1; min-height: 160px; user-select: text; margin: 0;
+}
+.asm-dlg-buttons { display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+.asm-dlg-buttons .stretch { flex: 1; }
+button.asm-dlg-btn {
+  border: none; border-radius: 6px; padding: 8px 18px; font-size: 10pt; cursor: pointer;
+  background: var(--BG_BUTTON); color: var(--TEXT_PRIMARY);
+}
+button.asm-dlg-btn.accent { background: var(--ACCENT); color: #fff; }
+button.asm-dlg-btn.outline { background: transparent; border: 1px solid var(--BORDER); }
+button.asm-dlg-btn:hover { background: var(--BG_BUTTON_HOVER); color: var(--TEXT_PRIMARY); border-color: transparent; }
+button.asm-dlg-btn:disabled { color: #888; cursor: default; }
+button.asm-dlg-btn.accent:disabled { background: var(--ACCENT); }
+.asm-modal textarea, .asm-modal input[type=text] {
+  background: var(--BG_CARD); color: var(--TEXT_PRIMARY); border: 1px solid var(--BORDER); border-radius: 6px;
+  font: inherit; font-size: 10pt; padding: 8px; outline: none; user-select: text;
+}
+.asm-modal textarea:focus, .asm-modal input[type=text]:focus { border-color: var(--ACCENT); }
+button.asm-dlg-btn.bordered { border: 1px solid var(--BORDER); }
