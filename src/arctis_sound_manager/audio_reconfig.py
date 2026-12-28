@@ -239,6 +239,7 @@ def restore_channel_streams(placed: dict[str, str], timeout_s: float = 8.0) -> i
         logger.debug("audio_reconfig: pulsectl unavailable, no restore: %s", exc)
         return 0
 
+    from arctis_sound_manager.gamepad import asks_for_gamepad
     from arctis_sound_manager.pw_utils import _load_overrides
 
     overrides = _load_overrides()
@@ -265,7 +266,7 @@ def restore_channel_streams(placed: dict[str, str], timeout_s: float = 8.0) -> i
             index_of = {s.name: s.index for s in sinks}
             for si in pulse.sink_input_list():
                 key = _stream_identity(si.proplist)
-                if key is None or key not in placed:
+                if key is None or key not in placed or asks_for_gamepad(si.proplist, sinks):
                     continue
                 if key in overrides:
                     continue

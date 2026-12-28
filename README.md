@@ -106,6 +106,7 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 - **Output channel** — a fifth card for an external device: HDMI, speakers, another sound card.
 - **Mic card** — the volume of what your apps record, which microphone feeds it, and which apps are recording.
 - **Master card** — the headset's own output. On a base station or GameDAC, a gauge shows where its volume wheel sits.
+- **DualSense card** — while a DualSense is plugged in as a sound card: one level and mute for its speaker (or jack), one for its vibrations. Sounds a game sends to the controller stay there.
 - **Show only the cards you use** — hide any card from the *Channels* menu; the channel keeps working.
 - **Per-card output and EQ preset** — each card shows the device it plays on, and a picker for that channel's favourite presets.
 

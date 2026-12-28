@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pulsectl
 
-from arctis_sound_manager import audio_reconfig, singleton
+from arctis_sound_manager import audio_reconfig, gamepad, singleton
 from arctis_sound_manager.constants import (DBUS_BUS_NAME,
                                             DBUS_STATUS_INTERFACE_NAME,
                                             DBUS_STATUS_OBJECT_PATH)
@@ -832,6 +832,13 @@ def _explicit_pin_target(props: dict, sink_map: dict) -> str | None:
     return target
 
 
+def _pinned_sink(props: dict, sinks: list, sink_map: dict) -> str | None:
+    """The sink the stream itself asks for and must stay on: the DualSense
+    (an ``alsa_output.*`` without DS5Dongle's rule), or a foreign virtual one."""
+    return (gamepad.asks_for_gamepad(props, sinks)
+            or _explicit_pin_target(props, sink_map))
+
+
 # ── Capture-direction streams (issue #225) ────────────────────────────────
 # Until now the router only ever looked at sink-inputs, so nothing in ASM had
 # any visibility over a capture stream. A recorder such as Steam's Game
@@ -1009,6 +1016,25 @@ def main():
 # per-tick, from _main_loop() or from tests, without threading this through
 # as a parameter.
 _last_native_check = 0.0
+# Sink index of the controller whose levels were put back.
+_gamepad_index: int | None = None
+
+
+def _follow_gamepad(pulse: pulsectl.Pulse, sinks: list) -> None:
+    """A controller that was plugged in gets its levels back. Done here, as
+    this runs with the window closed and without a headset."""
+    global _gamepad_index
+    pad = gamepad.gamepad_sink(sinks)
+    index = pad.index if pad is not None else None
+    if index == _gamepad_index:
+        return
+    if pad is not None:
+        try:
+            gamepad.restore(pulse, pad)
+        except pulsectl.PulseError as exc:
+            log.warning("Controller: levels not put back: %s", exc)
+            return              # the next pass tries again
+    _gamepad_index = index
 
 
 def _process_tick(pulse: pulsectl.Pulse) -> None:
@@ -1023,6 +1049,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
     global _last_native_check
 
     sinks = pulse.sink_list()
+    _follow_gamepad(pulse, sinks)
 
     # Repatriation is keyed on the headset's actual power state (R2), never
     # on which sink happens to be default: a saved override is sovereign
@@ -1090,7 +1117,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
                 app = si.proplist.get("application.name", "")
                 if not app:
                     continue
-                if _explicit_pin_target(si.proplist, name_to_idx) is not None:
+                if _pinned_sink(si.proplist, sinks, name_to_idx) is not None:
                     # Pinned to a foreign virtual sink (e.g. a virtual-mic
                     # feed) — unaffected by the headset being off.
                     continue
@@ -1177,7 +1204,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
         # to every pass below — restore it if something already moved it.
         # Skipped before any _pa_placed bookkeeping so a same-named sibling
         # stream (e.g. SoundDeck's monitor stream) keeps its own tracking.
-        pinned = _explicit_pin_target(si.proplist, sink_map)
+        pinned = _pinned_sink(si.proplist, sinks, sink_map)
         if pinned is not None:
             pinned_index = sink_map[pinned]
             # Undo only *our* displacement. Sitting on an ASM sink is the
@@ -1358,7 +1385,7 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
 
         # Same foreign-virtual-sink pin guard as the PA pass above, including
         # the "only undo our own displacement" rule.
-        pinned = _explicit_pin_target(s.get("props", {}), sink_map)
+        pinned = _pinned_sink(s.get("props", {}), sinks, sink_map)
         if pinned is not None:
             current_name = s["sink_name"] or ""
             displaced_by_us = (

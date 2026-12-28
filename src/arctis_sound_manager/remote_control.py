@@ -163,6 +163,7 @@ def route(app: str, channel: str) -> int:
     import pulsectl
 
     from arctis_sound_manager.channel_control import CHANNELS
+    from arctis_sound_manager.gamepad import asks_for_gamepad
     from arctis_sound_manager.pw_utils import app_override_key
     from arctis_sound_manager.scripts.video_router import load_overrides, save_overrides
 
@@ -173,10 +174,11 @@ def route(app: str, channel: str) -> int:
     moved = 0
     key = app
     with pulsectl.Pulse("asm-remote") as pulse:
-        target = next((s for s in pulse.sink_list() if s.name == target_name), None)
+        sinks = pulse.sink_list()
+        target = next((s for s in sinks if s.name == target_name), None)
         for si in pulse.sink_input_list():
             props = si.proplist
-            if _is_own_stream(props):
+            if _is_own_stream(props) or asks_for_gamepad(props, sinks):
                 continue
             name = props.get("application.name", "")
             si_key = app_override_key(name, props.get("application.process.binary", ""))

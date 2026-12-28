@@ -1967,6 +1967,16 @@ class HomePage(QWidget):
         self._ext_card.set_on_change(self._on_ext_volume_changed)
         self._ext_card.set_on_drop(self._on_stream_drop_ext)
         self._cards_layout.addWidget(self._ext_card, stretch=1)
+        # The DualSense (hidden until one is plugged in as a sound card). Not a
+        # channel: it stays out of _all_cards(), like the Mic card.
+        from arctis_sound_manager.gui.gamepad_card import GamepadCard
+        self._gamepad_card = GamepadCard(
+            lambda part, value: self._set_gamepad(part, volume=value),
+            lambda part, muted: self._set_gamepad(part, muted=muted))
+        self._gamepad_card.hide()
+        self._gamepad_wanted = "gamepad" not in _read_hidden_channels()
+        self._gamepad_sink = None
+        self._cards_layout.addWidget(self._gamepad_card, stretch=1)
         self._init_stream_controls()
         for card, attr in ((self._master_card, "_sink_master"), (self._game_card, "_sink_game"),
                            (self._chat_card, "_sink_chat"), (self._media_card, "_sink_media"),
@@ -2293,7 +2303,8 @@ class HomePage(QWidget):
 
         self._mic_card._accent = _theme.c("COLOR_MIC")
         for card in (self._game_card, self._chat_card, self._media_card,
-                     self._aux_card, self._master_card, self._ext_card, self._mic_card):
+                     self._aux_card, self._master_card, self._ext_card, self._mic_card,
+                     self._gamepad_card):
             card.apply_theme(t)
 
         # The ChatMix bar's fill mirrors the channel sliders' colours (#269)
@@ -2799,6 +2810,7 @@ class HomePage(QWidget):
 
         try:
             sinks = pulse.sink_list()
+            self._poll_gamepad(pulse, sinks)
 
             sink_game  = _channel_sink(sinks, GAME_SINK_NAME)
             sink_chat  = _channel_sink(sinks, CHAT_SINK_NAME)
@@ -2956,6 +2968,36 @@ class HomePage(QWidget):
                 pass
             self._pulse = None
             self._set_disconnected()
+
+    def _poll_gamepad(self, pulse, sinks) -> None:
+        """DualSense card: there while the controller is, with or without a
+        headset."""
+        from arctis_sound_manager.gamepad import gamepad_sink
+        try:
+            pad = self._gamepad_sink = gamepad_sink(sinks)
+            if pad is not None and self._gamepad_wanted:
+                self._gamepad_card.update_levels(pad)
+                self._gamepad_card.show_apps(
+                    self._update_apps(pulse.sink_input_list(), [pad], self._gamepad_card))
+            self._show_gamepad_card()
+        except Exception:  # noqa: BLE001 — the card just waits for the next tick
+            logger.debug("could not poll the controller", exc_info=True)
+
+    def _show_gamepad_card(self) -> None:
+        shown = self._gamepad_wanted and self._gamepad_sink is not None
+        if shown == self._gamepad_card.isHidden():
+            self._gamepad_card.setVisible(shown)
+            self._fit_cards_to_row()
+
+    def _set_gamepad(self, part: str, **change) -> None:
+        pulse = self._get_pulse()
+        if pulse is None:
+            return
+        from arctis_sound_manager import gamepad
+        try:
+            gamepad.set_part(pulse, part, **change)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Error setting the controller's %s: %s", part, exc)
 
     def _poll_mic(self, pulse) -> None:
         """Mic card: the source applications record from, its volume, and
@@ -3121,7 +3163,11 @@ class HomePage(QWidget):
         """Streams that are playing but belong to no card, newest first."""
         from arctis_sound_manager.pw_utils import app_override_key
 
-        on_cards = self._channel_sink_indices(sinks, sink_ext)
+        from arctis_sound_manager.gamepad import is_gamepad
+        # The controller's own sounds are no application to route, also while
+        # its card is hidden.
+        on_cards = self._channel_sink_indices(sinks, sink_ext) | {
+            s.index for s in sinks if is_gamepad(s)}
         names = {s.index: s.name for s in sinks}
         descs = {s.index: (s.description or s.name) for s in sinks}
 
@@ -3628,7 +3674,7 @@ class HomePage(QWidget):
         """Show the cards the settings file says, e.g. after a profile was
         applied."""
         hidden = _read_hidden_channels()
-        for channel in ("mic", "master", "game", "chat", "media"):
+        for channel in ("mic", "master", "game", "chat", "media", "gamepad"):
             self._apply_channel_visibility(channel, channel not in hidden)
         self._apply_aux_visibility(_read_aux_enabled())
         self._apply_output_visibility(_read_output_channel_visible())
@@ -3655,6 +3701,10 @@ class HomePage(QWidget):
         self._apply_channel_visibility(channel, visible)
 
     def _apply_channel_visibility(self, channel: str, visible: bool) -> None:
+        if channel == "gamepad":
+            self._gamepad_wanted = bool(visible)
+            self._show_gamepad_card()
+            return
         card = self._channel_card(channel)
         if card is None:
             return
@@ -3873,7 +3923,7 @@ class HomePage(QWidget):
         # a window that has not been shown yet, so asking it during start-up
         # counts zero cards and picks the wrong width. isHidden() answers about
         # the widget itself, whatever its parent is doing.
-        cards = (*self._all_cards(), self._mic_card)
+        cards = (*self._all_cards(), self._mic_card, self._gamepad_card)
         shown = [c for c in cards if not c.isHidden()]
         width = card_min_width(len(shown))
         for card in cards:

@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+from arctis_sound_manager.gamepad import asks_for_gamepad
+
 logger = logging.getLogger("pw_utils")
 
 OVERRIDES_FILE = Path.home() / ".config" / "arctis_manager" / "routing_overrides.json"
@@ -1054,6 +1056,10 @@ def reapply_routing_overrides(timeout_s: float = 6.0) -> int:
                 OUTPUT_EQ_SINK, passthrough_sink_name)
             passthrough_sink = passthrough_sink_name(sinks)
 
+            # Those a game sends to the controller are no part of its pin.
+            sink_inputs = [si for si in sink_inputs
+                           if asks_for_gamepad(si.proplist, sinks) is None]
+
             for app_key, sink_name in overrides.items():
                 if passthrough_sink and sink_name == OUTPUT_EQ_SINK:
                     sink_name = passthrough_sink
@@ -1172,7 +1178,7 @@ def restore_channel_streams(snapshot: dict[str, str], timeout_s: float = 6.0) ->
                 target = snapshot.get(key)
                 if target is None or key in pinned or target not in by_name:
                     continue
-                if _is_asm_sink(names.get(si.sink, "")):
+                if _is_asm_sink(names.get(si.sink, "")) or asks_for_gamepad(si.proplist, sinks):
                     continue
                 try:
                     pulse.sink_input_move(si.index, by_name[target])
@@ -2685,7 +2691,7 @@ def reclaim_misrouted_streams() -> tuple[int, list[str]]:
                     continue
                 if any(tag in media_name for tag in ("EQ output", "Virtual Surround", "Sonar")):
                     continue
-                if not app_name:
+                if not app_name or asks_for_gamepad(props, sinks):
                     continue
 
                 current_sink = sinks_by_index.get(si.sink)

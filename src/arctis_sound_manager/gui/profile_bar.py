@@ -178,7 +178,8 @@ class ProfileBar(QWidget):
     # own settings and signals; the others share hidden_channels.
     _CHANNEL_ROWS = (("mic", "mic"), ("master", "master"), ("game", "game"),
                      ("chat", "chat"), ("media", "media"),
-                     ("aux", "aux_channel"), ("output", "output_channel"))
+                     ("aux", "aux_channel"), ("output", "output_channel"),
+                     ("gamepad", "gamepad"))
 
     @staticmethod
     def _read_hidden() -> set[str]:
