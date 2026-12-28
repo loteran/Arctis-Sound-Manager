@@ -46,6 +46,7 @@ Usage:
 
 Options:
   --reinstall    Remove and recreate the container, then reinstall
+  --rust         Install the Rust preview (V.R.*); without it, the usual version
   --no-services  Skip enabling systemd services after install
   -h, --help     Show this help message
 
@@ -61,11 +62,14 @@ EOF
 # ---------------------------------------------------------------------------
 DO_REINSTALL=0
 SKIP_SERVICES=0
+USE_RUST=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --reinstall)   DO_REINSTALL=1 ;;
         --no-services) SKIP_SERVICES=1 ;;
+        # Its package is built on Fedora 43.
+        --rust)        USE_RUST=1; _FEDORA_FLOOR=43 ;;
         -h|--help)     usage; exit 0 ;;
         *) log_error "Unknown argument: $1"; usage; exit 1 ;;
     esac
@@ -266,19 +270,32 @@ ensure_hidraw_dir() {
 # Install ASM inside container via Fedora COPR
 # ---------------------------------------------------------------------------
 install_asm() {
+    # Found before the container is touched: it may not be there.
+    local RUST_TAG="" RUST_PACKAGE=""
+    if [[ $USE_RUST -eq 1 ]]; then
+        # shellcheck source=scripts/distrobox/_rust.sh
+        source "$(dirname "${BASH_SOURCE[0]}")/_rust.sh"
+        rust_find_package 'arctis-sound-manager-rs-.*\.x86_64\.rpm' || return 1
+    fi
     log_step "Installing ASM inside container (Fedora / COPR)..."
     distrobox enter "$_CONTAINER" -- bash -lc '
         set -euo pipefail
         echo "[fedora-install] Updating system..."
         sudo dnf upgrade -y
+        if [ -n "$1" ]; then
+            echo "[fedora-install] Installing the Rust preview..."
+            sudo dnf install -y --allowerasing "$1"
+            exit 0
+        fi
         echo "[fedora-install] Installing USB libraries..."
         sudo dnf install -y libusbx hidapi
         echo "[fedora-install] Enabling COPR: loteran/arctis-sound-manager..."
         sudo dnf copr enable -y loteran/arctis-sound-manager
         echo "[fedora-install] Installing arctis-sound-manager..."
-        sudo dnf install -y arctis-sound-manager
+        # --allowerasing: takes the place of the Rust preview.
+        sudo dnf install -y --allowerasing arctis-sound-manager
         echo "[fedora-install] Done."
-    '
+    ' _ "$RUST_PACKAGE"
 }
 
 # ---------------------------------------------------------------------------

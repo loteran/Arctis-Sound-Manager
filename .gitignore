@@ -30,3 +30,7 @@ CLAUDE.md
 
 # Plasma widget strings, generated at build from lang/*.ini
 src/arctis_sound_manager/desktop/plasmoid/contents/ui/strings.js
+
+# Rust packages
+rust/packaging/deb/*.deb
+rust/packaging/rpm/*.rpm

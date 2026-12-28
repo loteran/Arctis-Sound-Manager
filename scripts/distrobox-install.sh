@@ -8,6 +8,7 @@
 # Options:
 #   --reinstall          Remove and recreate the container, then reinstall
 #   --uninstall          Fully uninstall (services, exports, container)
+#   --rust               Install the Rust preview (V.R.*) instead of the usual version
 #   --no-services        Skip enabling systemd services after install
 #   --base arch|fedora   Deprecated — ignored (image now selected per distro)
 #   -h, --help           Show this help message
@@ -27,6 +28,7 @@ Usage:
 Options:
   --reinstall    Remove and recreate the container, then reinstall
   --uninstall    Fully uninstall ASM (services, exports, container)
+  --rust         Install the Rust preview instead of the usual version
   --no-services  Skip enabling systemd services after install
   -h, --help     Show this help message
 

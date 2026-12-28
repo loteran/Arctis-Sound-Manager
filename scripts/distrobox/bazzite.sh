@@ -42,6 +42,7 @@ Usage:
 
 Options:
   --reinstall    Remove and recreate the container, then reinstall
+  --rust         Install the Rust preview (V.R.*); without it, the usual version
   --no-services  Skip enabling systemd services after install
   -h, --help     Show this help message
 
@@ -54,11 +55,13 @@ EOF
 # ---------------------------------------------------------------------------
 DO_REINSTALL=0
 SKIP_SERVICES=0
+USE_RUST=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --reinstall)   DO_REINSTALL=1 ;;
         --no-services) SKIP_SERVICES=1 ;;
+        --rust)        USE_RUST=1 ;;
         -h|--help)     usage; exit 0 ;;
         *) log_error "Unknown argument: $1"; usage; exit 1 ;;
     esac
@@ -214,6 +217,13 @@ ensure_hidraw_dir() {
 # Install ASM inside container via AUR
 # ---------------------------------------------------------------------------
 install_asm() {
+    # Found before the container is touched: it may not be there.
+    local RUST_TAG="" RUST_PACKAGE=""
+    if [[ $USE_RUST -eq 1 ]]; then
+        # shellcheck source=scripts/distrobox/_rust.sh
+        source "$(dirname "${BASH_SOURCE[0]}")/_rust.sh"
+        rust_find_package 'arctis-sound-manager-rs-.*\.pkg\.tar\.zst' || return 1
+    fi
     log_step "Installing ASM inside container (Arch / AUR)..."
     distrobox enter "$_CONTAINER" -- bash -lc '
         set -euo pipefail
@@ -271,8 +281,15 @@ install_asm() {
         # base-devel and paru to work around something an error message
         # resolves. Failing here with the reason is more useful than a long
         # detour that hides it.
-        echo "[arch-install] Installing arctis-sound-manager from the signed repository..."
-        if ! sudo pacman -Sy --noconfirm arctis-sound-manager; then
+        # --ask 4: yes to replacing the other version, Python or Rust.
+        if [ -n "$1" ]; then
+            echo "[arch-install] Installing the Rust preview..."
+            case "$1" in
+                http*) curl -fsSL "$1" -o /tmp/asm-rust.pkg.tar.zst; set -- /tmp/asm-rust.pkg.tar.zst ;;
+            esac
+            sudo pacman -U --noconfirm --ask 4 "$1"
+        elif echo "[arch-install] Installing arctis-sound-manager from the signed repository..." \
+             && ! sudo pacman -Sy --noconfirm --ask 4 arctis-sound-manager; then
             echo "[arch-install] FAILED to install arctis-sound-manager." >&2
             echo "[arch-install] The container exists but is empty, which is why asm-gui" >&2
             echo "[arch-install] would not be found. To see why, run inside the container:" >&2
@@ -305,7 +322,7 @@ install_asm() {
             || echo "[arch-install] WARN: rnnoise install failed — ClearCast mic NR unavailable" >&2
 
         echo "[arch-install] Done."
-    '
+    ' _ "$RUST_PACKAGE"
 }
 
 # ---------------------------------------------------------------------------

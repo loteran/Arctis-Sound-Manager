@@ -2,27 +2,27 @@
 
 The port is the work of @Denkiyaa (#485).
 
-### Install (Arch, CachyOS and derivatives)
+### Install
 
-Download the `.pkg.tar.zst` below, then:
-
-```bash
-sudo pacman -U ./arctis-sound-manager-rs-*.pkg.tar.zst
-```
+| System | |
+|---|---|
+| Arch, CachyOS | `sudo pacman -U ./arctis-sound-manager-rs-*.pkg.tar.zst` |
+| Ubuntu 24.04+, Mint 22+, Debian 13 | `sudo apt install ./arctis-sound-manager-rs_*.deb` |
+| Fedora 43+ | `sudo dnf install --allowerasing ./arctis-sound-manager-rs-*.rpm` |
+| SteamOS, Bazzite, Silverblue | from a checkout of the `rust` branch: `bash scripts/distrobox-install.sh --rust` |
 
 It **replaces** the Python version, because both drive the same headset. Your settings are kept. Save them first anyway: `cp -a ~/.config/arctis_manager ~/arctis_manager.bak`
 
+On a Steam Deck with Decky Loader, the SteamOS script also installs the Game Mode plugin. By hand: Decky → Settings → Developer → *Install plugin from URL*, with the address of `arctis-sound-manager-decky.zip` below.
+
 ### Go back
 
-```bash
-sudo pacman -S arctis-sound-manager
-```
-
-(`paru -S` or `yay -S` if you installed it from the AUR.)
+Install `arctis-sound-manager` again the way you did before (on Fedora, add `--allowerasing`). In a container, run the script without `--rust`.
 
 ### Known limits
 
-- There is no `.deb` or `.rpm`; Bazzite and SteamOS are untested.
+- SteamOS, Bazzite, Silverblue and the Steam Deck plugin have not been tried with this version on real devices.
+- No repository: updates are announced in the app and installed by hand.
 - The headset is only driven through hidraw. There is no libusb mode, and so no *Headset access* setting.
 - Everything else in v1.7.25 is there: device shortcuts (`asm-cli cycle`), automatic ducking, the behaviour watch (`asm-cli watch`), openSUSE packages, HDMI outputs that stay selected. Some of it has only been tested without real hardware: ducking, shortcuts on Hyprland, the Arctis Pro Wireless.
 

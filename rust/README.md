@@ -25,6 +25,18 @@ The package is `arctis-sound-manager-rs`. It takes the place of the Python versi
 (`arctis-sound-manager`), since only one can drive the headset; installing that
 one again goes back. It is built for baseline x86-64, whatever `makepkg.conf` says.
 
+## Ubuntu, Debian, Fedora
+
+`packaging/deb/build.sh` and `packaging/rpm/build.sh` build the `.deb` and the `.rpm`.
+Build on the oldest release to support: Ubuntu 24.04 (also for Debian 13) and Fedora 43.
+
+## SteamOS, Bazzite, Silverblue
+
+`bash scripts/distrobox-install.sh --rust` installs the newest preview in the container;
+without `--rust` it puts the usual version back. On a Steam Deck with Decky Loader it also
+installs the Game Mode plugin. To try a package that is not published, put it in the home
+directory and set `ASM_RUST_PACKAGE=<file>`.
+
 ## Versions
 
 This build has its own numbers: `V.R.0.1` is workspace version `0.1.0` in
@@ -34,16 +46,16 @@ touches no channel of the Python version. The app looks for `V.R.*` releases onl
 
 ## Build elsewhere
 
-There is no `.deb` / `.rpm` yet. It needs Rust ≥ 1.90, clang, pkg-config and the
-development files of GTK 3, WebKitGTK 4.1, librsvg, GStreamer, PipeWire,
-libpulse and Wayland.
+It needs Rust ≥ 1.90, clang, lld, pkg-config and the development files of GTK 3,
+WebKitGTK 4.1, librsvg, GStreamer, PipeWire, libpulse and Wayland.
 
 ```bash
 cd rust
 cargo build --release --locked --workspace --bins
 ```
 
-`packaging/arch/PKGBUILD` (`package()`) is the reference for where each file goes.
+`packaging/stage.sh <destination> <binaries>` puts every file in its place, for all
+packages; `packaging/post-install.sh` is what they run once installed.
 
 ## Tests
 
