@@ -75,6 +75,8 @@ override_dh_auto_install:
 	# ── Post-upgrade helper (packaging machinery, not in /usr/bin) ──
 	install -Dm755 scripts/restart-user-services.sh \
 	    $(DEST)/usr/lib/arctis-sound-manager/restart-user-services.sh
+	install -Dm755 scripts/cleanup-user-session.sh \
+	    $(DEST)/usr/lib/arctis-sound-manager/cleanup-user-session.sh
 
 	# ── AppStream catalog entry ─────────────────────────────
 	# Debian/Ubuntu still read the pre-1.0 location; AppStream reads whichever

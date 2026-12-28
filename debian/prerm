@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+# Before the files go: the script is one of them. Not on "upgrade".
+if [ "$1" = "remove" ] && [ -x /usr/lib/arctis-sound-manager/cleanup-user-session.sh ]; then
+    /usr/lib/arctis-sound-manager/cleanup-user-session.sh || true
+fi
+
+#DEBHELPER#
+exit 0

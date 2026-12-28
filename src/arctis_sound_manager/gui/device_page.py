@@ -71,6 +71,8 @@ _GUI_SERVICE_TEMPLATE = """\
 Description=Arctis Sound Manager — System Tray
 After=graphical-session.target arctis-manager.service
 Wants=arctis-manager.service
+# Uninstalled (pipx, or a home the package could not clean): do not retry forever.
+ConditionPathExists={asm_gui}
 
 [Service]
 Type=simple

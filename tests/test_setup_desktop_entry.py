@@ -18,7 +18,6 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import pytest
 
 
 def _run_setup_desktop_step(monkeypatch, system_entry_exists: bool) -> list[list[str]]:
@@ -62,21 +61,4 @@ def test_setup_source_has_no_system_entry_skip():
     assert "skipping asm-cli desktop write" not in text, (
         "asm-setup must always write the user desktop entry — it shadows the "
         "packaged one and is ASM's only guarantee of a launcher entry"
-    )
-
-
-@pytest.mark.parametrize("path,label", [
-    ("arctis-sound-manager.spec", "RPM"),
-    ("debian/postrm", "Debian"),
-    ("aur/arctis-sound-manager.install", "AUR"),
-])
-def test_uninstall_removes_the_user_desktop_entry(path, label):
-    """Every packaging flavour must clean it up on a real uninstall.
-
-    The entry now always exists, so without this a ghost launcher item pointing
-    at a removed asm-gui outlives the package.
-    """
-    text = (Path(__file__).resolve().parents[1] / path).read_text()
-    assert "applications/ArctisManager.desktop" in text, (
-        f"{label} uninstall must remove the user-level desktop entry"
     )

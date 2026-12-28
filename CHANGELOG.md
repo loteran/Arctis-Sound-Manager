@@ -14,9 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An HDMI output stays selected after an update or a restart.** The same TV is called "Q95A" or "HDMI 0" depending on whether it was on when PipeWire started, and ASM saved that name: under the other one the Output channel went silent (with Passthrough) until another device was picked and the TV picked again. ASM now saves the output itself, and existing settings are converted.
 - **SteamOS, Bazzite and Silverblue: a container that hangs at login no longer blocks ASM for ever.** The unit that starts it, new in 1.7.24, had no time limit and the services waited for it. After 90 seconds they now start anyway. Run the install script again to get it (spotted by @Canni22, #467).
 - **Steam Deck plugin with distrobox 2.0: errors are shown again.** That version reports every failure as exit code 1 and adds a line of its own, which hid the message from `asm-cli` (#486).
+- **Uninstalling the package no longer leaves a tray service that restarts for ever.** The cleanup only ran with `sudo` (not from a graphical package manager), and never worked with the fish shell, the CachyOS default. It now covers every open session. Settings and audio profiles are kept (discussion #492).
 - **Uninstalling the distrobox version with `--keep-container` removes the ASM menu entry too.**
 
 ### Changed
+- **Switching a channel to another device is faster.** ASM read the whole audio graph again at every step.
 - **Arctis Pro Wireless: ready for the kernel driver that will read its battery** (queued for Linux 7.5). With the hidraw transport ASM then reads the driver's replies instead of asking too: the base can stop answering when queried twice at once, and the driver would have shown the spare battery slot as the headset's battery. While that driver is active, ASM no longer shows whether a spare battery is in the base (#482).
 
 ## [1.7.24] - 28 December 2026

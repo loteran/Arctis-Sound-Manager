@@ -176,6 +176,8 @@ package() {
     # command users are meant to invoke.
     install -Dm755 scripts/restart-user-services.sh \
         "$pkgdir/usr/lib/$pkgname/restart-user-services.sh"
+    install -Dm755 scripts/cleanup-user-session.sh \
+        "$pkgdir/usr/lib/$pkgname/cleanup-user-session.sh"
 
     # PipeWire configs (shared, copied to user dir on first run by asm-setup)
     install -Dm644 scripts/pipewire/10-arctis-virtual-sinks.conf \

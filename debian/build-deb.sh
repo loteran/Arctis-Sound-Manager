@@ -169,6 +169,8 @@ install -Dm644 systemd/app-ArctisManager.service \
 # Used by the GUI to restart ASM's own units after an upgrade.
 install -Dm755 scripts/restart-user-services.sh \
     "${PKGDIR}/usr/lib/arctis-sound-manager/restart-user-services.sh"
+install -Dm755 scripts/cleanup-user-session.sh \
+    "${PKGDIR}/usr/lib/arctis-sound-manager/cleanup-user-session.sh"
 
 # ── dinit user service templates ────────────────────────────
 install -Dm644 dinit/arctis-manager \
@@ -250,6 +252,9 @@ EOF
 
 # ── DEBIAN/postinst ─────────────────────────────────────────
 install -m755 debian/postinst "${PKGDIR}/DEBIAN/postinst"
+
+# ── DEBIAN/prerm ────────────────────────────────────────────
+install -m755 debian/prerm "${PKGDIR}/DEBIAN/prerm"
 
 # ── DEBIAN/postrm ───────────────────────────────────────────
 install -m755 debian/postrm "${PKGDIR}/DEBIAN/postrm"
