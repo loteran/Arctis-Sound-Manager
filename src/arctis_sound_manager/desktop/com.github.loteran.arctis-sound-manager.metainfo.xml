@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.26" date="2026-12-28">
+      <description>
+        <p>DualSense card on the Channels page. It shows while a DualSense or DualSense Edge is plugged in as a sound card, with one level and mute for its speaker (or headphone jack) and one for its vibrations. The levels come back after unplugging, and the *Channels* menu can hide the card. Sounds a game sends to the DualSense stay on the controller. When the game was pinned to a channel, or after an audio effects restart, they could move to the headset with the rest of its sound.</p>
+      </description>
+    </release>
     <release version="1.7.25" date="2026-12-28">
       <description>
         <p>A shortcut to switch a channel to the next device. Settings → General → *Device shortcuts* takes an ordered list of devices, and an optional key, for the mic and each channel. asm-cli cycle &lt;channel&gt; does the same from any desktop. Disconnected devices and a headset that is off are skipped (#487, contributed by @DMLatrofa in #488). An HDMI output stays selected after an update or a restart. The same TV is called "Q95A" or "HDMI 0" depending on whether it was on when PipeWire started, and ASM saved that name: under the other one the Output channel went silent (with Passthrough) until another device was picked and the TV picked again. ASM now saves the output itself, and existing settings are converted. SteamOS, Bazzite and Silverblue: a container that hangs at login no longer blocks ASM for ever. The unit that starts it, new in 1.7.24, had no time limit and the services waited for it. After 90 seconds they now start anyway. Run the install script again to get it (spotted by @Canni22, #467).</p>
@@ -199,11 +204,6 @@
     <release version="1.6.4" date="2026-10-23">
       <description>
         <p>Nix: the package builds again on recent nixpkgs (#344). nixpkgs switched Python packages to structured attributes in October, which passed each grouped wrapper option as a single argument that makeWrapper rejected. Each argument now stands on its own. Contributed by @jgopel. Apps go back to their channel when the dongle or headset comes back (#343). When the channels disappear (dongle unplugged, headset off), every app falls back to another output, and on reconnect only the apps you had pinned to a channel came back; a game left on Game stayed on the monitor speakers. ASM now remembers which channel each app was on and puts it back, without touching an app you have since moved to another ASM channel. Thanks @Fabi0699. Nova Pro Omni: the base station's own screen flashed over ASM's custom display (#330). ASM drew all 64 rows, over the 12-row status strip at the top that the base keeps for itself; each time its charging indicator changed, the Omni redrew its whole screen for up to a second. ASM now draws 128x52 below that strip, as GG does on this family (the Nova Elite too). Thanks @FrDrebin for tracking it down to the charging battery.</p>
-      </description>
-    </release>
-    <release version="1.6.3" date="2026-10-18">
-      <description>
-        <p>The headset's own settings are on the Headset page. Sidetone, mic volume, volume limiter, sleep timer, ANC and the rest of what your model supports moved out of Settings, where they sat among the app's options, onto the Headset page: one card per group, next to the live status, shown as tiles. Settings keeps ASM's own options, in cards too, and neither page scrolls sideways any more. The Sonar tabs are joined to the panel they control, and the Micro tab gets the input picker the other tabs already had. Contributed by @Denkiyaa (#333). Arctis Nova Pro Wireless: ASM starts from what the base station already has. Line out, the stream mix, mic volume, sidetone, gain, Bluetooth, the mute-LED brightness, the sleep timer and the wireless mode are read from the base station before ASM sends anything, so a setting you never changed in ASM keeps the value it had (set in GG or on the DAC) instead of being reset to ASM's default. Also new: the base station's home screen view (detailed or simple). Confirmed on hardware with asm-cli tools probe. Windows owners can record what SteelSeries GG sends to their headset (#337). scripts/reverse-engineering/capture-gg-windows.ps1 finds the SteelSeries device plugged in and walks through that model's own settings in GG, one at a time, while USBPcap records; the result shows ASM exactly what each setting expects on that model. See #337 for the steps.</p>
       </description>
     </release>
   </releases>
