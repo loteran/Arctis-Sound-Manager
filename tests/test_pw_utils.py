@@ -600,6 +600,9 @@ class TestEnsureCaptureLink:
             katana_node, katana_port, stray_link,
             obs_node, obs_port, legit_link,
         ])
+        # The live verification after pw-link -d must see the stray gone.
+        monkeypatch.setattr(pw_utils, "pw_dump_or_none",
+                            lambda: [item for item in data if item is not stray_link])
 
         ok = pw_utils.ensure_capture_link(self._SOURCE, self._CAPTURE, data=data)
 

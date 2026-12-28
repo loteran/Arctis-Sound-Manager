@@ -121,6 +121,91 @@ def test_a_change_made_elsewhere_is_picked_up_on_refresh(selector):
     assert selector._combo.currentData() == "alsa_output.pci-hdmi"
 
 
+def test_external_change_updates_the_home_card_without_reapplying_it(selector, monkeypatch):
+    """The visible Equalizer picker can read an asm-cli change before Home."""
+    from arctis_sound_manager.gui.home_page import AudioCard
+
+    card = AudioCard("Game", "#ff4600")
+    card.set_output_picker(selector)
+    picked = []
+    selector.target_changed.connect(picked.append)
+    monkeypatch.setattr(cos, "set_channel_output", lambda *_: pytest.fail("unexpected write"))
+    assert card._output_lbl.full_text() == "Arctis Nova Pro Wireless"
+    co.save_channel_outputs({"game": "alsa_output.pci-hdmi"})
+    selector.refresh()
+    QApplication.processEvents()
+    assert card._output_lbl.full_text() == "Q95A"
+    co.save_channel_outputs({})
+    selector.refresh()
+    QApplication.processEvents()
+    assert card._output_lbl.full_text() == "Arctis Nova Pro Wireless"
+    assert not picked
+    card.deleteLater()
+
+
+def test_home_poll_tracks_hotplug_while_equalizer_is_hidden(selector, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from arctis_sound_manager.gui.home_page import AudioCard, GAME_SINK_NAME, HomePage
+
+    hdmi = "alsa_output.pci-hdmi"
+    co.save_channel_outputs({"game": hdmi})
+    selector.refresh()
+    assert not selector._timer.isActive()
+    monkeypatch.setattr(selector, "_available", lambda: pytest.fail("redundant Pulse query"))
+
+    card = AudioCard("Game", "#ff4600")
+    card.set_output_picker(selector)
+    home = MagicMock(_preset_cards={"game": card}, _ext_device_nick=None)
+    pulse = home._get_pulse.return_value
+
+    def sink(name, label):
+        return SimpleNamespace(name=name, proplist={"node.nick": label}, mute=False,
+                               volume=SimpleNamespace(value_flat=1))
+
+    game = sink(GAME_SINK_NAME, "Game")
+    headset = sink("alsa_output.SteelSeries", "Arctis")
+    tv = sink(hdmi, "Q95A")
+    assert card._output_lbl.full_text() == "Q95A"
+    for sinks, label in (([game, headset], "Arctis"), ([game, headset, tv], "Q95A")):
+        pulse.sink_list.return_value = sinks
+        home._combo_tick = 0
+        HomePage._poll_volumes(home)
+        QApplication.processEvents()
+        home._set_disconnected.assert_not_called()
+        assert card._output_lbl.full_text() == label
+        assert co.load_channel_outputs() == {"game": hdmi}
+    card.deleteLater()
+
+
+def test_refresh_notifies_once_after_both_selection_and_devices_change(selector, monkeypatch):
+    seen = []
+    selector.labels_changed.connect(lambda: seen.append(selector.current_label()))
+    monkeypatch.setattr(cos.ChannelOutputSelector, "_available", lambda self: [
+        ("", "Arctis 7+"), ("usb", "USB speakers"),
+    ])
+    co.save_channel_outputs({"game": "usb"})
+    selector.refresh()
+    selector.refresh()
+    assert seen == ["USB speakers"]
+
+
+def test_refresh_shows_the_live_profile_or_headset_without_losing_the_saved_name(selector, monkeypatch):
+    old = "alsa_output.card.hdmi-surround71"
+    hdmi = "alsa_output.card.hdmi-stereo"
+    monkeypatch.setattr(cos.ChannelOutputSelector, "_available", lambda self: [
+        ("", "Arctis"), (hdmi, "TV"),
+    ])
+    co.save_channel_outputs({"game": old})
+    selector.refresh()
+    assert selector.current_label() == "TV"
+    assert selector.current_id() == old
+    co.save_channel_outputs({"game": old + "-extra1"})
+    selector.refresh()
+    assert selector.current_label() == "Arctis"
+    assert co.load_channel_outputs() == {"game": old + "-extra1"}
+
+
 def test_a_renamed_default_entry_is_announced(selector, monkeypatch):
     """The headset unplugged or swapped: the selection stays on "" but its
     label changes, and the Channels page echoes that label under each card.

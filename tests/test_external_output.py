@@ -326,3 +326,88 @@ def test_new_strings_exist_in_en_ini():
     ini = (Path(arctis_sound_manager.__file__).parent / "lang" / "en.ini").read_text()
     assert "external_max_channels =" in ini
     assert "bitstream" in ini.split("output_passthrough_hint =")[1].split("\n")[0]
+
+
+def test_passthrough_follows_the_device_only_for_streams_still_on_our_route():
+    choose = vr._output_passthrough_target
+    other = "bluez_output.earbuds.1"
+    for key in ("ours", "manual", "pinned"):
+        assert choose(key, None, vr.OUTPUT_EQ_SINK, True, HDMI) == HDMI
+    assert choose("ours", None, HDMI, True, other) == other
+    assert choose("ours", None, other, False, None) == vr.OUTPUT_EQ_SINK
+    assert choose("manual", None, "Arctis_Chat", True, other) is None
+    assert choose("pinned", "Arctis_Game", HDMI, True, other) == "Arctis_Game"
+    assert choose("unrelated", None, HDMI, True, other) is None
+
+
+@pytest.mark.parametrize("device", [None, "bluez_output.earbuds.1"])
+def test_unlinked_native_output_can_be_retargeted_during_pause(device):
+    choose = vr._output_passthrough_target
+    key = ("pw", 123, "movie", "4")
+    assert choose(key, None, vr.OUTPUT_EQ_SINK, True, HDMI) == HDMI
+    assert choose(key, None, None, device is not None, device) == (device or vr.OUTPUT_EQ_SINK)
+
+
+@pytest.mark.parametrize("reuse_between_ticks", [False, True])
+def test_passthrough_tracks_each_stream_across_ticks(monkeypatch, reuse_between_ticks):
+    """Same app, including overlapping PA and native IDs, plus unrelated audio."""
+    from tests.test_video_router import _FakePulse, _FakeSink, _FakeSinkInput
+
+    eq = _FakeSink(1, vr.OUTPUT_EQ_SINK)
+    tv = _FakeSink(2, HDMI)
+    bt = _FakeSink(3, "bluez_output.earbuds.1")
+    app = "Movie Player"
+    pa = [_FakeSinkInput(i, sink=1 if i in (7, 8) else 2,
+                         proplist={"application.name": app}) for i in (7, 8, 9)]
+    pulse = _FakePulse([eq, tv, bt], pa, default_sink_name=tv.name)
+    native = [{"id": i, "app_name": app, "props": {},
+               "sink_name": eq.name if i in (8, 9) else tv.name} for i in (7, 8, 9)]
+
+    def move_native(stream_id, target):
+        next(s for s in native if s["id"] == stream_id)["sink_name"] = target
+        return True
+
+    for attr in ("_pa_placed", "_native_placed", "_native_targeted", "_pending_moves",
+                 "_move_times", "_last_channel"):
+        monkeypatch.setattr(vr, attr, {})
+    monkeypatch.setattr(vr, "_pa_seen_streams", set())
+    monkeypatch.setattr(vr, "NATIVE_INTERVAL", 0)
+    monkeypatch.setattr(vr, "_last_native_check", 0)
+    monkeypatch.setattr(vr, "get_headset_power", lambda: vr.HeadsetPower.ON)
+    monkeypatch.setattr(vr, "get_native_streams", lambda: native)
+    monkeypatch.setattr(vr, "move_native_stream", move_native)
+    monkeypatch.setattr(vr, "_route_capture_streams", lambda *_: None)
+    monkeypatch.setattr(vr, "load_overrides", lambda: {})
+    monkeypatch.setattr(vr, "save_overrides", lambda _: pytest.fail("unexpected pin"))
+
+    def tick(device):
+        monkeypatch.setattr(vr, "load_output_passthrough", lambda: device is not None)
+        monkeypatch.setattr(vr, "passthrough_sink_name", lambda _: device.name)
+        vr._process_tick(pulse)
+        assert not vr._pending_moves
+
+    tick(tv)
+    assert [s.sink for s in pa] == [2, 2, 2]
+    assert [s["sink_name"] for s in native] == [HDMI, HDMI, HDMI]
+    # A paused native player can lose its links without losing its stream.
+    native[1]["sink_name"] = None
+    tick(tv)
+    assert native[1]["sink_name"] is None  # no redundant target request
+    native[1]["sink_name"] = HDMI
+    for device in (bt, bt, None):
+        tick(device)
+        target = device or eq
+        assert [s.sink for s in pa] == [target.index, target.index, 2]
+        assert [s["sink_name"] for s in native] == [HDMI, target.name, target.name]
+
+    # A new stream reusing a vanished stream's id is not ours.
+    tick(tv)
+    pa.clear()
+    native.clear()
+    if not reuse_between_ticks:
+        tick(tv)
+    props = {"object.serial": "200"} if reuse_between_ticks else {}
+    pa.append(_FakeSinkInput(7, sink=2, proplist={"application.name": app, **props}))
+    native.append({"id": 8, "app_name": app, "props": props, "sink_name": HDMI})
+    tick(bt)
+    assert pa[0].sink == 2 and native[0]["sink_name"] == HDMI

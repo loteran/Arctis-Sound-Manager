@@ -74,3 +74,21 @@ def test_follow_the_system_reads_the_palette():
     assert QColor(colors["BG_MAIN"]) == app.palette().color(QPalette.ColorRole.Window)
     assert next(iter(T.all_theme_labels())) == T.SYSTEM_THEME_ID      # listed first
     assert T.is_builtin(T.SYSTEM_THEME_ID)                            # not editable
+
+
+def test_theme_save_keeps_recent_audio_changes(monkeypatch, tmp_path):
+    from unittest.mock import Mock
+    from arctis_sound_manager import settings
+    from arctis_sound_manager.gui import main_app, window_frame
+
+    monkeypatch.setattr(settings, "SETTINGS_FOLDER", tmp_path)
+    monkeypatch.setattr(main_app, "set_active_theme", Mock())
+    monkeypatch.setattr(main_app, "retheme_widgets", Mock())
+    monkeypatch.setattr(window_frame, "apply", Mock())
+    old = settings.GeneralSettings(micro_input_source="headset", external_output_device="hdmi")
+    window = Mock(_general_settings=old, _sidebar_buttons=[], _built_pages={})
+    settings.GeneralSettings(micro_input_source="desk", external_output_device="bt").write_to_file()
+    main_app.QMainApp._apply_theme(window, "aurora")
+    saved = settings.GeneralSettings.read_from_file()
+    assert saved.theme == "aurora"
+    assert (saved.micro_input_source, saved.external_output_device) == ("desk", "bt")

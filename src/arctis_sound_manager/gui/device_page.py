@@ -186,6 +186,7 @@ class DevicePage(QWidget):
     """
 
     sig_theme_changed = Signal(str)
+    sig_device_shortcuts = Signal()
     sig_theme_create = Signal()
     sig_theme_edit = Signal(str)   # theme_id
     sig_update_result = Signal(str, str, str)  # re-emits (version, url, wheel_url) from manual re-check
@@ -282,6 +283,11 @@ class DevicePage(QWidget):
         self._lang_combo.currentIndexChanged.connect(self._on_lang_combo)
         self._refresh_lang_combo()
         self._add_row(general, I18n.translate("ui", "language"), self._lang_combo)
+
+        shortcuts = QPushButton(I18n.translate("ui", "events_change") + "…")
+        shortcuts.clicked.connect(self.sig_device_shortcuts)
+        self._device_shortcuts_btn = shortcuts
+        self._add_row(general, I18n.translate("ui", "device_shortcuts"), shortcuts)
 
         # "Launch at startup" is in the Headset page's Events card ("When you
         # log in").
@@ -434,7 +440,8 @@ class DevicePage(QWidget):
             card.apply_theme()
         for widget in getattr(self, "_settings_groups", []):
             widget.apply_theme()
-        for btn in (*getattr(self, "_theme_buttons", ()), *getattr(self, "_watch_buttons", ())):
+        for btn in (*getattr(self, "_theme_buttons", ()), *getattr(self, "_watch_buttons", ()),
+                    self._device_shortcuts_btn):
             btn.setStyleSheet(f"""
                 QPushButton {{
                     background-color: {_theme.c('BG_BUTTON')};
