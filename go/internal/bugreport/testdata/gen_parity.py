@@ -106,6 +106,9 @@ class FakeDT(datetime):
         return cls.NOW
 
 
+# This machine's own activity is nobody's business.
+from arctis_sound_manager.watch import report as _watch_report  # noqa: E402
+_watch_report.behaviour_check = lambda: ['(not asked)']
 bug_reporter.datetime = FakeDT
 bug_reporter.Path = RP
 usb_devices_monitor._PYUDEV_AVAILABLE = False

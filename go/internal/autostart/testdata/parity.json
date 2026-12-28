@@ -19,7 +19,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -129,7 +129,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -369,7 +369,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -485,7 +485,7 @@
 },
 "files": {
 ".config/autostart/arctis-manager.desktop": "[Desktop Entry]\nHidden=true\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -849,7 +849,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
 ".xprofile": "export A=1\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\nexport B=2"
 },
 "init": "systemd",
@@ -968,7 +968,7 @@
 },
 "files": {
 ".config/autostart/arctis-gui-autostart.desktop": "x\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -1905,7 +1905,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -2015,7 +2015,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -2255,7 +2255,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -2371,7 +2371,7 @@
 },
 "files": {
 ".config/autostart/arctis-manager.desktop": "[Desktop Entry]\nHidden=true\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -2735,7 +2735,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
 ".xprofile": "export A=1\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\nexport B=2"
 },
 "init": "dinit",
@@ -2854,7 +2854,7 @@
 },
 "files": {
 ".config/autostart/arctis-gui-autostart.desktop": "x\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -7313,7 +7313,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -7431,7 +7431,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -7687,7 +7687,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -7811,7 +7811,7 @@
 },
 "files": {
 ".config/autostart/arctis-manager.desktop": "[Desktop Entry]\nHidden=true\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -8204,7 +8204,7 @@
 "XDG_CURRENT_DESKTOP": "KDE"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
 ".xprofile": "export A=1\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\nexport B=2"
 },
 "init": "systemd",
@@ -8331,7 +8331,7 @@
 },
 "files": {
 ".config/autostart/arctis-gui-autostart.desktop": "x\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -15172,7 +15172,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -15282,7 +15282,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -15522,7 +15522,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -15638,7 +15638,7 @@
 },
 "files": {
 ".config/autostart/arctis-manager.desktop": "[Desktop Entry]\nHidden=true\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -16002,7 +16002,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
 ".xprofile": "export A=1\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\nexport B=2"
 },
 "init": "systemd",
@@ -16121,7 +16121,7 @@
 },
 "files": {
 ".config/autostart/arctis-gui-autostart.desktop": "x\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -17058,7 +17058,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -17168,7 +17168,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -17408,7 +17408,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -17524,7 +17524,7 @@
 },
 "files": {
 ".config/autostart/arctis-manager.desktop": "[Desktop Entry]\nHidden=true\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -17888,7 +17888,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
 ".xprofile": "export A=1\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\nexport B=2"
 },
 "init": "dinit",
@@ -18007,7 +18007,7 @@
 },
 "files": {
 ".config/autostart/arctis-gui-autostart.desktop": "x\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "dinit",
 "op": "enable",
@@ -22466,7 +22466,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -22584,7 +22584,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -22840,7 +22840,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -22964,7 +22964,7 @@
 },
 "files": {
 ".config/autostart/arctis-manager.desktop": "[Desktop Entry]\nHidden=true\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",
@@ -23357,7 +23357,7 @@
 "XDG_CURRENT_DESKTOP": "GNOME:ubuntu"
 },
 "files": {
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
 ".xprofile": "export A=1\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\nexport B=2"
 },
 "init": "systemd",
@@ -23484,7 +23484,7 @@
 },
 "files": {
 ".config/autostart/arctis-gui-autostart.desktop": "x\n",
-".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+".config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager \u2014 System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
 },
 "init": "systemd",
 "op": "enable",

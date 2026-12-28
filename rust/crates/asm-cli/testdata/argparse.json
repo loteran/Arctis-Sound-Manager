@@ -8,7 +8,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -21,7 +21,7 @@
    "COLUMNS": "40"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -34,7 +34,7 @@
    "COLUMNS": "120"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -47,7 +47,7 @@
    "COLUMNS": "20"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -60,7 +60,7 @@
    "COLUMNS": "1"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -73,7 +73,7 @@
    "COLUMNS": "57"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -86,7 +86,7 @@
    "COLUMNS": "x"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -100,7 +100,7 @@
    "FORCE_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -114,7 +114,7 @@
    "PYTHON_COLORS": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -129,7 +129,7 @@
    "NO_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -144,7 +144,7 @@
    "PYTHON_COLORS": "0"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -158,7 +158,7 @@
    "TERM": "xterm",
    "COLUMNS": "80"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -173,7 +173,7 @@
    "TERM": "xterm",
    "COLUMNS": "40"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev          UDEV rules\n    desktop       Desktop entries\n                  management\n    tools         Reverse engineering\n                  tools\n    volume        Adjust a channel\n                  volume — bind this\n                  to a key in your\n                  desktop settings\n                  (e.g. asm-cli volume\n                  game +5)\n    status        Show the headset\n                  state (battery,\n                  power, mic, channel\n                  levels)\n    preset        List the Sonar EQ\n                  presets (favorites\n                  and active one per\n                  channel), or apply\n                  one: asm-cli preset\n                  game \"Counter-Strike\n                  2\"\n    route         List the apps\n                  playing and their\n                  channel, or send one\n                  to a channel (saved,\n                  as dragging it in\n                  the mixer): asm-cli\n                  route Firefox media\n    profile       List your profiles\n                  and the active\n                  output, or apply\n                  one: asm-cli profile\n                  Speakers\n    repair        Restart the audio\n                  effects and\n                  WirePlumber (never\n                  PipeWire), like the\n                  Repair button\n    usb           USB reset / re-\n                  enumeration tools\n    diagnose      Dump diagnostic info\n                  for bug reports\n                  (local-only, nothing\n                  is sent).\n\noptions:\n  -h, --help      show this help\n                  message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev          UDEV rules\n    desktop       Desktop entries\n                  management\n    tools         Reverse engineering\n                  tools\n    volume        Adjust a channel\n                  volume — bind this\n                  to a key in your\n                  desktop settings\n                  (e.g. asm-cli volume\n                  game +5)\n    status        Show the headset\n                  state (battery,\n                  power, mic, channel\n                  levels)\n    cycle         Switch to the next\n                  connected device\n                  chosen in Settings →\n                  Device shortcuts\n    preset        List the Sonar EQ\n                  presets (favorites\n                  and active one per\n                  channel), or apply\n                  one: asm-cli preset\n                  game \"Counter-Strike\n                  2\"\n    route         List the apps\n                  playing and their\n                  channel, or send one\n                  to a channel (saved,\n                  as dragging it in\n                  the mixer): asm-cli\n                  route Firefox media\n    profile       List your profiles\n                  and the active\n                  output, or apply\n                  one: asm-cli profile\n                  Speakers\n    repair        Restart the audio\n                  effects and\n                  WirePlumber (never\n                  PipeWire), like the\n                  Repair button\n    usb           USB reset / re-\n                  enumeration tools\n    diagnose      Dump diagnostic info\n                  for bug reports\n                  (local-only, nothing\n                  is sent).\n    watch         Behaviour watch (off\n                  by default): ASM\n                  checks its own\n                  background activity\n                  and notes anything\n                  unexpected in a\n                  local file\n\noptions:\n  -h, --help      show this help\n                  message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -188,7 +188,7 @@
    "TERM": "xterm",
    "COLUMNS": "120"
   },
-  "stdout": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your desktop settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state (battery, power, mic, channel levels)\n    preset              List the Sonar EQ presets (favorites and active one per channel), or apply one: asm-cli preset\n                        game \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one to a channel (saved, as dragging it in\n                        the mixer): asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only, nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your desktop settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state (battery, power, mic, channel levels)\n    cycle               Switch to the next connected device chosen in Settings → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one per channel), or apply one: asm-cli preset\n                        game \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one to a channel (saved, as dragging it in\n                        the mixer): asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only, nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own background activity and notes anything\n                        unexpected in a local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -203,7 +203,7 @@
    "TERM": "xterm",
    "COLUMNS": "20"
   },
-  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound\nManager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel volume\n    — bind this to\n    a key in your\n    desktop\n    settings (e.g.\n    asm-cli volume\n    game +5)\n    status\n    Show the\n    headset state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    preset\n    List the Sonar\n    EQ presets\n    (favorites and\n    active one per\n    channel), or\n    apply one:\n    asm-cli preset\n    game \"Counter-\n    Strike 2\"\n    route\n    List the apps\n    playing and\n    their channel,\n    or send one to\n    a channel\n    (saved, as\n    dragging it in\n    the mixer):\n    asm-cli route\n    Firefox media\n    profile\n    List your\n    profiles and\n    the active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio effects\n    and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair button\n    usb\n    USB reset /\n    re-enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for bug\n    reports\n    (local-only,\n    nothing is\n    sent).\n\noptions:\n  -h, --help\n    show this help\n    message and\n    exit\n",
+  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound\nManager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel volume\n    — bind this to\n    a key in your\n    desktop\n    settings (e.g.\n    asm-cli volume\n    game +5)\n    status\n    Show the\n    headset state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    cycle\n    Switch to the\n    next connected\n    device chosen\n    in Settings →\n    Device\n    shortcuts\n    preset\n    List the Sonar\n    EQ presets\n    (favorites and\n    active one per\n    channel), or\n    apply one:\n    asm-cli preset\n    game \"Counter-\n    Strike 2\"\n    route\n    List the apps\n    playing and\n    their channel,\n    or send one to\n    a channel\n    (saved, as\n    dragging it in\n    the mixer):\n    asm-cli route\n    Firefox media\n    profile\n    List your\n    profiles and\n    the active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio effects\n    and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair button\n    usb\n    USB reset /\n    re-enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for bug\n    reports\n    (local-only,\n    nothing is\n    sent).\n    watch\n    Behaviour\n    watch (off by\n    default): ASM\n    checks its own\n    background\n    activity and\n    notes anything\n    unexpected in\n    a local file\n\noptions:\n  -h, --help\n    show this help\n    message and\n    exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -218,7 +218,7 @@
    "TERM": "xterm",
    "COLUMNS": "1"
   },
-  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis\nSound\nManager CLI\nv 9.9.9-\nparity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel\n    volume —\n    bind this\n    to a key in\n    your\n    desktop\n    settings\n    (e.g. asm-\n    cli volume\n    game +5)\n    status\n    Show the\n    headset\n    state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    preset\n    List the\n    Sonar EQ\n    presets\n    (favorites\n    and active\n    one per\n    channel),\n    or apply\n    one: asm-\n    cli preset\n    game\n    \"Counter-\n    Strike 2\"\n    route\n    List the\n    apps\n    playing and\n    their\n    channel, or\n    send one to\n    a channel\n    (saved, as\n    dragging it\n    in the\n    mixer):\n    asm-cli\n    route\n    Firefox\n    media\n    profile\n    List your\n    profiles\n    and the\n    active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio\n    effects and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair\n    button\n    usb\n    USB reset /\n    re-\n    enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for\n    bug reports\n    (local-\n    only,\n    nothing is\n    sent).\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n",
+  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis\nSound\nManager CLI\nv 9.9.9-\nparity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel\n    volume —\n    bind this\n    to a key in\n    your\n    desktop\n    settings\n    (e.g. asm-\n    cli volume\n    game +5)\n    status\n    Show the\n    headset\n    state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    cycle\n    Switch to\n    the next\n    connected\n    device\n    chosen in\n    Settings →\n    Device\n    shortcuts\n    preset\n    List the\n    Sonar EQ\n    presets\n    (favorites\n    and active\n    one per\n    channel),\n    or apply\n    one: asm-\n    cli preset\n    game\n    \"Counter-\n    Strike 2\"\n    route\n    List the\n    apps\n    playing and\n    their\n    channel, or\n    send one to\n    a channel\n    (saved, as\n    dragging it\n    in the\n    mixer):\n    asm-cli\n    route\n    Firefox\n    media\n    profile\n    List your\n    profiles\n    and the\n    active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio\n    effects and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair\n    button\n    usb\n    USB reset /\n    re-\n    enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for\n    bug reports\n    (local-\n    only,\n    nothing is\n    sent).\n    watch\n    Behaviour\n    watch (off\n    by\n    default):\n    ASM checks\n    its own\n    background\n    activity\n    and notes\n    anything\n    unexpected\n    in a local\n    file\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -233,7 +233,7 @@
    "TERM": "xterm",
    "COLUMNS": "57"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind\n                        this to a key in your desktop\n                        settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state\n                        (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets\n                        (favorites and active one per\n                        channel), or apply one: asm-cli\n                        preset game \"Counter-Strike 2\"\n    route               List the apps playing and their\n                        channel, or send one to a\n                        channel (saved, as dragging it\n                        in the mixer): asm-cli route\n                        Firefox media\n    profile             List your profiles and the\n                        active output, or apply one:\n                        asm-cli profile Speakers\n    repair              Restart the audio effects and\n                        WirePlumber (never PipeWire),\n                        like the Repair button\n    usb                 USB reset / re-enumeration\n                        tools\n    diagnose            Dump diagnostic info for bug\n                        reports (local-only, nothing is\n                        sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind\n                        this to a key in your desktop\n                        settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state\n                        (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected\n                        device chosen in Settings →\n                        Device shortcuts\n    preset              List the Sonar EQ presets\n                        (favorites and active one per\n                        channel), or apply one: asm-cli\n                        preset game \"Counter-Strike 2\"\n    route               List the apps playing and their\n                        channel, or send one to a\n                        channel (saved, as dragging it\n                        in the mixer): asm-cli route\n                        Firefox media\n    profile             List your profiles and the\n                        active output, or apply one:\n                        asm-cli profile Speakers\n    repair              Restart the audio effects and\n                        WirePlumber (never PipeWire),\n                        like the Repair button\n    usb                 USB reset / re-enumeration\n                        tools\n    diagnose            Dump diagnostic info for bug\n                        reports (local-only, nothing is\n                        sent).\n    watch               Behaviour watch (off by\n                        default): ASM checks its own\n                        background activity and notes\n                        anything unexpected in a local\n                        file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -248,7 +248,7 @@
    "TERM": "xterm",
    "COLUMNS": "x"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -264,7 +264,7 @@
    "COLUMNS": "80",
    "FORCE_COLOR": "1"
   },
-  "stdout": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\n\nArctis Sound Manager CLI v 9.9.9-parity\n\n\u001b[1;34mpositional arguments:\u001b[0m\n  \u001b[1;32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\u001b[0m\n    \u001b[1;32mudev\u001b[0m                UDEV rules\n    \u001b[1;32mdesktop\u001b[0m             Desktop entries management\n    \u001b[1;32mtools\u001b[0m               Reverse engineering tools\n    \u001b[1;32mvolume\u001b[0m              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    \u001b[1;32mstatus\u001b[0m              Show the headset state (battery, power, mic, channel\n                        levels)\n    \u001b[1;32mpreset\u001b[0m              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    \u001b[1;32mroute\u001b[0m               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    \u001b[1;32mprofile\u001b[0m             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    \u001b[1;32mrepair\u001b[0m              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    \u001b[1;32musb\u001b[0m                 USB reset / re-enumeration tools\n    \u001b[1;32mdiagnose\u001b[0m            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\n\u001b[1;34moptions:\u001b[0m\n  \u001b[1;32m-h\u001b[0m, \u001b[1;36m--help\u001b[0m            show this help message and exit\n",
+  "stdout": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\n\nArctis Sound Manager CLI v 9.9.9-parity\n\n\u001b[1;34mpositional arguments:\u001b[0m\n  \u001b[1;32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\u001b[0m\n    \u001b[1;32mudev\u001b[0m                UDEV rules\n    \u001b[1;32mdesktop\u001b[0m             Desktop entries management\n    \u001b[1;32mtools\u001b[0m               Reverse engineering tools\n    \u001b[1;32mvolume\u001b[0m              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    \u001b[1;32mstatus\u001b[0m              Show the headset state (battery, power, mic, channel\n                        levels)\n    \u001b[1;32mcycle\u001b[0m               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    \u001b[1;32mpreset\u001b[0m              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    \u001b[1;32mroute\u001b[0m               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    \u001b[1;32mprofile\u001b[0m             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    \u001b[1;32mrepair\u001b[0m              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    \u001b[1;32musb\u001b[0m                 USB reset / re-enumeration tools\n    \u001b[1;32mdiagnose\u001b[0m            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    \u001b[1;32mwatch\u001b[0m               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\n\u001b[1;34moptions:\u001b[0m\n  \u001b[1;32m-h\u001b[0m, \u001b[1;36m--help\u001b[0m            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -280,7 +280,7 @@
    "COLUMNS": "33",
    "PYTHON_COLORS": "1"
   },
-  "stdout": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\n\nArctis Sound Manager CLI v\n9.9.9-parity\n\n\u001b[1;34mpositional arguments:\u001b[0m\n  \u001b[1;32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\u001b[0m\n    \u001b[1;32mudev\u001b[0m   UDEV rules\n    \u001b[1;32mdesktop\u001b[0m\n           Desktop entries\n           management\n    \u001b[1;32mtools\u001b[0m  Reverse engineering\n           tools\n    \u001b[1;32mvolume\u001b[0m\n           Adjust a channel\n           volume — bind this\n           to a key in your\n           desktop settings\n           (e.g. asm-cli volume\n           game +5)\n    \u001b[1;32mstatus\u001b[0m\n           Show the headset\n           state (battery,\n           power, mic, channel\n           levels)\n    \u001b[1;32mpreset\u001b[0m\n           List the Sonar EQ\n           presets (favorites\n           and active one per\n           channel), or apply\n           one: asm-cli preset\n           game \"Counter-Strike\n           2\"\n    \u001b[1;32mroute\u001b[0m  List the apps\n           playing and their\n           channel, or send one\n           to a channel (saved,\n           as dragging it in\n           the mixer): asm-cli\n           route Firefox media\n    \u001b[1;32mprofile\u001b[0m\n           List your profiles\n           and the active\n           output, or apply\n           one: asm-cli profile\n           Speakers\n    \u001b[1;32mrepair\u001b[0m\n           Restart the audio\n           effects and\n           WirePlumber (never\n           PipeWire), like the\n           Repair button\n    \u001b[1;32musb\u001b[0m    USB reset / re-\n           enumeration tools\n    \u001b[1;32mdiagnose\u001b[0m\n           Dump diagnostic info\n           for bug reports\n           (local-only, nothing\n           is sent).\n\n\u001b[1;34moptions:\u001b[0m\n  \u001b[1;32m-h\u001b[0m, \u001b[1;36m--help\u001b[0m\n           show this help\n           message and exit\n",
+  "stdout": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\n\nArctis Sound Manager CLI v\n9.9.9-parity\n\n\u001b[1;34mpositional arguments:\u001b[0m\n  \u001b[1;32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\u001b[0m\n    \u001b[1;32mudev\u001b[0m   UDEV rules\n    \u001b[1;32mdesktop\u001b[0m\n           Desktop entries\n           management\n    \u001b[1;32mtools\u001b[0m  Reverse engineering\n           tools\n    \u001b[1;32mvolume\u001b[0m\n           Adjust a channel\n           volume — bind this\n           to a key in your\n           desktop settings\n           (e.g. asm-cli volume\n           game +5)\n    \u001b[1;32mstatus\u001b[0m\n           Show the headset\n           state (battery,\n           power, mic, channel\n           levels)\n    \u001b[1;32mcycle\u001b[0m  Switch to the next\n           connected device\n           chosen in Settings →\n           Device shortcuts\n    \u001b[1;32mpreset\u001b[0m\n           List the Sonar EQ\n           presets (favorites\n           and active one per\n           channel), or apply\n           one: asm-cli preset\n           game \"Counter-Strike\n           2\"\n    \u001b[1;32mroute\u001b[0m  List the apps\n           playing and their\n           channel, or send one\n           to a channel (saved,\n           as dragging it in\n           the mixer): asm-cli\n           route Firefox media\n    \u001b[1;32mprofile\u001b[0m\n           List your profiles\n           and the active\n           output, or apply\n           one: asm-cli profile\n           Speakers\n    \u001b[1;32mrepair\u001b[0m\n           Restart the audio\n           effects and\n           WirePlumber (never\n           PipeWire), like the\n           Repair button\n    \u001b[1;32musb\u001b[0m    USB reset / re-\n           enumeration tools\n    \u001b[1;32mdiagnose\u001b[0m\n           Dump diagnostic info\n           for bug reports\n           (local-only, nothing\n           is sent).\n    \u001b[1;32mwatch\u001b[0m  Behaviour watch (off\n           by default): ASM\n           checks its own\n           background activity\n           and notes anything\n           unexpected in a\n           local file\n\n\u001b[1;34moptions:\u001b[0m\n  \u001b[1;32m-h\u001b[0m, \u001b[1;36m--help\u001b[0m\n           show this help\n           message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -297,7 +297,7 @@
    "FORCE_COLOR": "1",
    "NO_COLOR": "1"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -314,7 +314,7 @@
    "FORCE_COLOR": "1",
    "PYTHON_COLORS": "0"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -329,7 +329,7 @@
    "TERM": "xterm",
    "COLUMNS": "80"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -344,7 +344,7 @@
    "TERM": "xterm",
    "COLUMNS": "40"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev          UDEV rules\n    desktop       Desktop entries\n                  management\n    tools         Reverse engineering\n                  tools\n    volume        Adjust a channel\n                  volume — bind this\n                  to a key in your\n                  desktop settings\n                  (e.g. asm-cli volume\n                  game +5)\n    status        Show the headset\n                  state (battery,\n                  power, mic, channel\n                  levels)\n    preset        List the Sonar EQ\n                  presets (favorites\n                  and active one per\n                  channel), or apply\n                  one: asm-cli preset\n                  game \"Counter-Strike\n                  2\"\n    route         List the apps\n                  playing and their\n                  channel, or send one\n                  to a channel (saved,\n                  as dragging it in\n                  the mixer): asm-cli\n                  route Firefox media\n    profile       List your profiles\n                  and the active\n                  output, or apply\n                  one: asm-cli profile\n                  Speakers\n    repair        Restart the audio\n                  effects and\n                  WirePlumber (never\n                  PipeWire), like the\n                  Repair button\n    usb           USB reset / re-\n                  enumeration tools\n    diagnose      Dump diagnostic info\n                  for bug reports\n                  (local-only, nothing\n                  is sent).\n\noptions:\n  -h, --help      show this help\n                  message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev          UDEV rules\n    desktop       Desktop entries\n                  management\n    tools         Reverse engineering\n                  tools\n    volume        Adjust a channel\n                  volume — bind this\n                  to a key in your\n                  desktop settings\n                  (e.g. asm-cli volume\n                  game +5)\n    status        Show the headset\n                  state (battery,\n                  power, mic, channel\n                  levels)\n    cycle         Switch to the next\n                  connected device\n                  chosen in Settings →\n                  Device shortcuts\n    preset        List the Sonar EQ\n                  presets (favorites\n                  and active one per\n                  channel), or apply\n                  one: asm-cli preset\n                  game \"Counter-Strike\n                  2\"\n    route         List the apps\n                  playing and their\n                  channel, or send one\n                  to a channel (saved,\n                  as dragging it in\n                  the mixer): asm-cli\n                  route Firefox media\n    profile       List your profiles\n                  and the active\n                  output, or apply\n                  one: asm-cli profile\n                  Speakers\n    repair        Restart the audio\n                  effects and\n                  WirePlumber (never\n                  PipeWire), like the\n                  Repair button\n    usb           USB reset / re-\n                  enumeration tools\n    diagnose      Dump diagnostic info\n                  for bug reports\n                  (local-only, nothing\n                  is sent).\n    watch         Behaviour watch (off\n                  by default): ASM\n                  checks its own\n                  background activity\n                  and notes anything\n                  unexpected in a\n                  local file\n\noptions:\n  -h, --help      show this help\n                  message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -359,7 +359,7 @@
    "TERM": "xterm",
    "COLUMNS": "120"
   },
-  "stdout": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your desktop settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state (battery, power, mic, channel levels)\n    preset              List the Sonar EQ presets (favorites and active one per channel), or apply one: asm-cli preset\n                        game \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one to a channel (saved, as dragging it in\n                        the mixer): asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only, nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your desktop settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state (battery, power, mic, channel levels)\n    cycle               Switch to the next connected device chosen in Settings → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one per channel), or apply one: asm-cli preset\n                        game \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one to a channel (saved, as dragging it in\n                        the mixer): asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only, nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own background activity and notes anything\n                        unexpected in a local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -374,7 +374,7 @@
    "TERM": "xterm",
    "COLUMNS": "20"
   },
-  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound\nManager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel volume\n    — bind this to\n    a key in your\n    desktop\n    settings (e.g.\n    asm-cli volume\n    game +5)\n    status\n    Show the\n    headset state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    preset\n    List the Sonar\n    EQ presets\n    (favorites and\n    active one per\n    channel), or\n    apply one:\n    asm-cli preset\n    game \"Counter-\n    Strike 2\"\n    route\n    List the apps\n    playing and\n    their channel,\n    or send one to\n    a channel\n    (saved, as\n    dragging it in\n    the mixer):\n    asm-cli route\n    Firefox media\n    profile\n    List your\n    profiles and\n    the active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio effects\n    and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair button\n    usb\n    USB reset /\n    re-enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for bug\n    reports\n    (local-only,\n    nothing is\n    sent).\n\noptions:\n  -h, --help\n    show this help\n    message and\n    exit\n",
+  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound\nManager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel volume\n    — bind this to\n    a key in your\n    desktop\n    settings (e.g.\n    asm-cli volume\n    game +5)\n    status\n    Show the\n    headset state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    cycle\n    Switch to the\n    next connected\n    device chosen\n    in Settings →\n    Device\n    shortcuts\n    preset\n    List the Sonar\n    EQ presets\n    (favorites and\n    active one per\n    channel), or\n    apply one:\n    asm-cli preset\n    game \"Counter-\n    Strike 2\"\n    route\n    List the apps\n    playing and\n    their channel,\n    or send one to\n    a channel\n    (saved, as\n    dragging it in\n    the mixer):\n    asm-cli route\n    Firefox media\n    profile\n    List your\n    profiles and\n    the active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio effects\n    and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair button\n    usb\n    USB reset /\n    re-enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for bug\n    reports\n    (local-only,\n    nothing is\n    sent).\n    watch\n    Behaviour\n    watch (off by\n    default): ASM\n    checks its own\n    background\n    activity and\n    notes anything\n    unexpected in\n    a local file\n\noptions:\n  -h, --help\n    show this help\n    message and\n    exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -389,7 +389,7 @@
    "TERM": "xterm",
    "COLUMNS": "1"
   },
-  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis\nSound\nManager CLI\nv 9.9.9-\nparity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel\n    volume —\n    bind this\n    to a key in\n    your\n    desktop\n    settings\n    (e.g. asm-\n    cli volume\n    game +5)\n    status\n    Show the\n    headset\n    state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    preset\n    List the\n    Sonar EQ\n    presets\n    (favorites\n    and active\n    one per\n    channel),\n    or apply\n    one: asm-\n    cli preset\n    game\n    \"Counter-\n    Strike 2\"\n    route\n    List the\n    apps\n    playing and\n    their\n    channel, or\n    send one to\n    a channel\n    (saved, as\n    dragging it\n    in the\n    mixer):\n    asm-cli\n    route\n    Firefox\n    media\n    profile\n    List your\n    profiles\n    and the\n    active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio\n    effects and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair\n    button\n    usb\n    USB reset /\n    re-\n    enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for\n    bug reports\n    (local-\n    only,\n    nothing is\n    sent).\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n",
+  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis\nSound\nManager CLI\nv 9.9.9-\nparity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel\n    volume —\n    bind this\n    to a key in\n    your\n    desktop\n    settings\n    (e.g. asm-\n    cli volume\n    game +5)\n    status\n    Show the\n    headset\n    state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    cycle\n    Switch to\n    the next\n    connected\n    device\n    chosen in\n    Settings →\n    Device\n    shortcuts\n    preset\n    List the\n    Sonar EQ\n    presets\n    (favorites\n    and active\n    one per\n    channel),\n    or apply\n    one: asm-\n    cli preset\n    game\n    \"Counter-\n    Strike 2\"\n    route\n    List the\n    apps\n    playing and\n    their\n    channel, or\n    send one to\n    a channel\n    (saved, as\n    dragging it\n    in the\n    mixer):\n    asm-cli\n    route\n    Firefox\n    media\n    profile\n    List your\n    profiles\n    and the\n    active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio\n    effects and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair\n    button\n    usb\n    USB reset /\n    re-\n    enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for\n    bug reports\n    (local-\n    only,\n    nothing is\n    sent).\n    watch\n    Behaviour\n    watch (off\n    by\n    default):\n    ASM checks\n    its own\n    background\n    activity\n    and notes\n    anything\n    unexpected\n    in a local\n    file\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -404,7 +404,7 @@
    "TERM": "xterm",
    "COLUMNS": "57"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind\n                        this to a key in your desktop\n                        settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state\n                        (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets\n                        (favorites and active one per\n                        channel), or apply one: asm-cli\n                        preset game \"Counter-Strike 2\"\n    route               List the apps playing and their\n                        channel, or send one to a\n                        channel (saved, as dragging it\n                        in the mixer): asm-cli route\n                        Firefox media\n    profile             List your profiles and the\n                        active output, or apply one:\n                        asm-cli profile Speakers\n    repair              Restart the audio effects and\n                        WirePlumber (never PipeWire),\n                        like the Repair button\n    usb                 USB reset / re-enumeration\n                        tools\n    diagnose            Dump diagnostic info for bug\n                        reports (local-only, nothing is\n                        sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind\n                        this to a key in your desktop\n                        settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state\n                        (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected\n                        device chosen in Settings →\n                        Device shortcuts\n    preset              List the Sonar EQ presets\n                        (favorites and active one per\n                        channel), or apply one: asm-cli\n                        preset game \"Counter-Strike 2\"\n    route               List the apps playing and their\n                        channel, or send one to a\n                        channel (saved, as dragging it\n                        in the mixer): asm-cli route\n                        Firefox media\n    profile             List your profiles and the\n                        active output, or apply one:\n                        asm-cli profile Speakers\n    repair              Restart the audio effects and\n                        WirePlumber (never PipeWire),\n                        like the Repair button\n    usb                 USB reset / re-enumeration\n                        tools\n    diagnose            Dump diagnostic info for bug\n                        reports (local-only, nothing is\n                        sent).\n    watch               Behaviour watch (off by\n                        default): ASM checks its own\n                        background activity and notes\n                        anything unexpected in a local\n                        file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -419,7 +419,7 @@
    "TERM": "xterm",
    "COLUMNS": "x"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -434,7 +434,7 @@
    "TERM": "xterm",
    "COLUMNS": "80"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -453,7 +453,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: +5\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: +5\n",
   "code": 2,
   "ns": null
  },
@@ -469,7 +469,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: -l\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: -l\n",
   "code": 2,
   "ns": null
  },
@@ -486,7 +486,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: -x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: -x\n",
   "code": 2,
   "ns": null
  },
@@ -502,7 +502,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: -j\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: -j\n",
   "code": 2,
   "ns": null
  },
@@ -519,7 +519,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: x\n",
   "code": 2,
   "ns": null
  },
@@ -537,7 +537,7 @@
    "FORCE_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: unrecognized arguments: x\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: unrecognized arguments: x\n",
   "code": 2,
   "ns": null
  },
@@ -555,7 +555,7 @@
    "PYTHON_COLORS": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: unrecognized arguments: x\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: unrecognized arguments: x\n",
   "code": 2,
   "ns": null
  },
@@ -574,7 +574,7 @@
    "NO_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: x\n",
   "code": 2,
   "ns": null
  },
@@ -593,7 +593,7 @@
    "PYTHON_COLORS": "0"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: x\n",
   "code": 2,
   "ns": null
  },
@@ -608,7 +608,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -623,7 +623,7 @@
    "COLUMNS": "40"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -638,7 +638,7 @@
    "COLUMNS": "120"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -653,7 +653,7 @@
    "COLUMNS": "20"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -668,7 +668,7 @@
    "COLUMNS": "1"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -683,7 +683,7 @@
    "COLUMNS": "57"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -698,7 +698,7 @@
    "COLUMNS": "x"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -714,7 +714,7 @@
    "FORCE_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -730,7 +730,7 @@
    "PYTHON_COLORS": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -747,7 +747,7 @@
    "NO_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -764,7 +764,7 @@
    "PYTHON_COLORS": "0"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: 'bogus' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -779,7 +779,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -795,7 +795,7 @@
    "FORCE_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -811,7 +811,7 @@
    "PYTHON_COLORS": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -828,7 +828,7 @@
    "NO_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -845,7 +845,7 @@
    "PYTHON_COLORS": "0"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -860,7 +860,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: the following arguments are required: command\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: the following arguments are required: command\n",
   "code": 2,
   "ns": null
  },
@@ -877,7 +877,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: --bogus\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --bogus\n",
   "code": 2,
   "ns": null
  },
@@ -894,7 +894,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: extra\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: extra\n",
   "code": 2,
   "ns": null
  },
@@ -909,7 +909,7 @@
    "TERM": "xterm",
    "COLUMNS": "80"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -925,7 +925,7 @@
    "TERM": "xterm",
    "COLUMNS": "40"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev          UDEV rules\n    desktop       Desktop entries\n                  management\n    tools         Reverse engineering\n                  tools\n    volume        Adjust a channel\n                  volume — bind this\n                  to a key in your\n                  desktop settings\n                  (e.g. asm-cli volume\n                  game +5)\n    status        Show the headset\n                  state (battery,\n                  power, mic, channel\n                  levels)\n    preset        List the Sonar EQ\n                  presets (favorites\n                  and active one per\n                  channel), or apply\n                  one: asm-cli preset\n                  game \"Counter-Strike\n                  2\"\n    route         List the apps\n                  playing and their\n                  channel, or send one\n                  to a channel (saved,\n                  as dragging it in\n                  the mixer): asm-cli\n                  route Firefox media\n    profile       List your profiles\n                  and the active\n                  output, or apply\n                  one: asm-cli profile\n                  Speakers\n    repair        Restart the audio\n                  effects and\n                  WirePlumber (never\n                  PipeWire), like the\n                  Repair button\n    usb           USB reset / re-\n                  enumeration tools\n    diagnose      Dump diagnostic info\n                  for bug reports\n                  (local-only, nothing\n                  is sent).\n\noptions:\n  -h, --help      show this help\n                  message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev          UDEV rules\n    desktop       Desktop entries\n                  management\n    tools         Reverse engineering\n                  tools\n    volume        Adjust a channel\n                  volume — bind this\n                  to a key in your\n                  desktop settings\n                  (e.g. asm-cli volume\n                  game +5)\n    status        Show the headset\n                  state (battery,\n                  power, mic, channel\n                  levels)\n    cycle         Switch to the next\n                  connected device\n                  chosen in Settings →\n                  Device shortcuts\n    preset        List the Sonar EQ\n                  presets (favorites\n                  and active one per\n                  channel), or apply\n                  one: asm-cli preset\n                  game \"Counter-Strike\n                  2\"\n    route         List the apps\n                  playing and their\n                  channel, or send one\n                  to a channel (saved,\n                  as dragging it in\n                  the mixer): asm-cli\n                  route Firefox media\n    profile       List your profiles\n                  and the active\n                  output, or apply\n                  one: asm-cli profile\n                  Speakers\n    repair        Restart the audio\n                  effects and\n                  WirePlumber (never\n                  PipeWire), like the\n                  Repair button\n    usb           USB reset / re-\n                  enumeration tools\n    diagnose      Dump diagnostic info\n                  for bug reports\n                  (local-only, nothing\n                  is sent).\n    watch         Behaviour watch (off\n                  by default): ASM\n                  checks its own\n                  background activity\n                  and notes anything\n                  unexpected in a\n                  local file\n\noptions:\n  -h, --help      show this help\n                  message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -941,7 +941,7 @@
    "TERM": "xterm",
    "COLUMNS": "120"
   },
-  "stdout": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your desktop settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state (battery, power, mic, channel levels)\n    preset              List the Sonar EQ presets (favorites and active one per channel), or apply one: asm-cli preset\n                        game \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one to a channel (saved, as dragging it in\n                        the mixer): asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only, nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your desktop settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state (battery, power, mic, channel levels)\n    cycle               Switch to the next connected device chosen in Settings → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one per channel), or apply one: asm-cli preset\n                        game \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one to a channel (saved, as dragging it in\n                        the mixer): asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only, nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own background activity and notes anything\n                        unexpected in a local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -957,7 +957,7 @@
    "TERM": "xterm",
    "COLUMNS": "20"
   },
-  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound\nManager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel volume\n    — bind this to\n    a key in your\n    desktop\n    settings (e.g.\n    asm-cli volume\n    game +5)\n    status\n    Show the\n    headset state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    preset\n    List the Sonar\n    EQ presets\n    (favorites and\n    active one per\n    channel), or\n    apply one:\n    asm-cli preset\n    game \"Counter-\n    Strike 2\"\n    route\n    List the apps\n    playing and\n    their channel,\n    or send one to\n    a channel\n    (saved, as\n    dragging it in\n    the mixer):\n    asm-cli route\n    Firefox media\n    profile\n    List your\n    profiles and\n    the active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio effects\n    and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair button\n    usb\n    USB reset /\n    re-enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for bug\n    reports\n    (local-only,\n    nothing is\n    sent).\n\noptions:\n  -h, --help\n    show this help\n    message and\n    exit\n",
+  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound\nManager CLI v\n9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel volume\n    — bind this to\n    a key in your\n    desktop\n    settings (e.g.\n    asm-cli volume\n    game +5)\n    status\n    Show the\n    headset state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    cycle\n    Switch to the\n    next connected\n    device chosen\n    in Settings →\n    Device\n    shortcuts\n    preset\n    List the Sonar\n    EQ presets\n    (favorites and\n    active one per\n    channel), or\n    apply one:\n    asm-cli preset\n    game \"Counter-\n    Strike 2\"\n    route\n    List the apps\n    playing and\n    their channel,\n    or send one to\n    a channel\n    (saved, as\n    dragging it in\n    the mixer):\n    asm-cli route\n    Firefox media\n    profile\n    List your\n    profiles and\n    the active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio effects\n    and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair button\n    usb\n    USB reset /\n    re-enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for bug\n    reports\n    (local-only,\n    nothing is\n    sent).\n    watch\n    Behaviour\n    watch (off by\n    default): ASM\n    checks its own\n    background\n    activity and\n    notes anything\n    unexpected in\n    a local file\n\noptions:\n  -h, --help\n    show this help\n    message and\n    exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -973,7 +973,7 @@
    "TERM": "xterm",
    "COLUMNS": "1"
   },
-  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis\nSound\nManager CLI\nv 9.9.9-\nparity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel\n    volume —\n    bind this\n    to a key in\n    your\n    desktop\n    settings\n    (e.g. asm-\n    cli volume\n    game +5)\n    status\n    Show the\n    headset\n    state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    preset\n    List the\n    Sonar EQ\n    presets\n    (favorites\n    and active\n    one per\n    channel),\n    or apply\n    one: asm-\n    cli preset\n    game\n    \"Counter-\n    Strike 2\"\n    route\n    List the\n    apps\n    playing and\n    their\n    channel, or\n    send one to\n    a channel\n    (saved, as\n    dragging it\n    in the\n    mixer):\n    asm-cli\n    route\n    Firefox\n    media\n    profile\n    List your\n    profiles\n    and the\n    active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio\n    effects and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair\n    button\n    usb\n    USB reset /\n    re-\n    enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for\n    bug reports\n    (local-\n    only,\n    nothing is\n    sent).\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n",
+  "stdout": "usage: asm-cli\n       [-h]\n       {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis\nSound\nManager CLI\nv 9.9.9-\nparity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev\n    UDEV rules\n    desktop\n    Desktop\n    entries\n    management\n    tools\n    Reverse\n    engineering\n    tools\n    volume\n    Adjust a\n    channel\n    volume —\n    bind this\n    to a key in\n    your\n    desktop\n    settings\n    (e.g. asm-\n    cli volume\n    game +5)\n    status\n    Show the\n    headset\n    state\n    (battery,\n    power, mic,\n    channel\n    levels)\n    cycle\n    Switch to\n    the next\n    connected\n    device\n    chosen in\n    Settings →\n    Device\n    shortcuts\n    preset\n    List the\n    Sonar EQ\n    presets\n    (favorites\n    and active\n    one per\n    channel),\n    or apply\n    one: asm-\n    cli preset\n    game\n    \"Counter-\n    Strike 2\"\n    route\n    List the\n    apps\n    playing and\n    their\n    channel, or\n    send one to\n    a channel\n    (saved, as\n    dragging it\n    in the\n    mixer):\n    asm-cli\n    route\n    Firefox\n    media\n    profile\n    List your\n    profiles\n    and the\n    active\n    output, or\n    apply one:\n    asm-cli\n    profile\n    Speakers\n    repair\n    Restart the\n    audio\n    effects and\n    WirePlumber\n    (never\n    PipeWire),\n    like the\n    Repair\n    button\n    usb\n    USB reset /\n    re-\n    enumeration\n    tools\n    diagnose\n    Dump\n    diagnostic\n    info for\n    bug reports\n    (local-\n    only,\n    nothing is\n    sent).\n    watch\n    Behaviour\n    watch (off\n    by\n    default):\n    ASM checks\n    its own\n    background\n    activity\n    and notes\n    anything\n    unexpected\n    in a local\n    file\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -989,7 +989,7 @@
    "TERM": "xterm",
    "COLUMNS": "57"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind\n                        this to a key in your desktop\n                        settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state\n                        (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets\n                        (favorites and active one per\n                        channel), or apply one: asm-cli\n                        preset game \"Counter-Strike 2\"\n    route               List the apps playing and their\n                        channel, or send one to a\n                        channel (saved, as dragging it\n                        in the mixer): asm-cli route\n                        Firefox media\n    profile             List your profiles and the\n                        active output, or apply one:\n                        asm-cli profile Speakers\n    repair              Restart the audio effects and\n                        WirePlumber (never PipeWire),\n                        like the Repair button\n    usb                 USB reset / re-enumeration\n                        tools\n    diagnose            Dump diagnostic info for bug\n                        reports (local-only, nothing is\n                        sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind\n                        this to a key in your desktop\n                        settings (e.g. asm-cli volume\n                        game +5)\n    status              Show the headset state\n                        (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected\n                        device chosen in Settings →\n                        Device shortcuts\n    preset              List the Sonar EQ presets\n                        (favorites and active one per\n                        channel), or apply one: asm-cli\n                        preset game \"Counter-Strike 2\"\n    route               List the apps playing and their\n                        channel, or send one to a\n                        channel (saved, as dragging it\n                        in the mixer): asm-cli route\n                        Firefox media\n    profile             List your profiles and the\n                        active output, or apply one:\n                        asm-cli profile Speakers\n    repair              Restart the audio effects and\n                        WirePlumber (never PipeWire),\n                        like the Repair button\n    usb                 USB reset / re-enumeration\n                        tools\n    diagnose            Dump diagnostic info for bug\n                        reports (local-only, nothing is\n                        sent).\n    watch               Behaviour watch (off by\n                        default): ASM checks its own\n                        background activity and notes\n                        anything unexpected in a local\n                        file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -1005,7 +1005,7 @@
    "TERM": "xterm",
    "COLUMNS": "x"
   },
-  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stdout": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\n\nArctis Sound Manager CLI v 9.9.9-parity\n\npositional arguments:\n  {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch}\n    udev                UDEV rules\n    desktop             Desktop entries management\n    tools               Reverse engineering tools\n    volume              Adjust a channel volume — bind this to a key in your\n                        desktop settings (e.g. asm-cli volume game +5)\n    status              Show the headset state (battery, power, mic, channel\n                        levels)\n    cycle               Switch to the next connected device chosen in Settings\n                        → Device shortcuts\n    preset              List the Sonar EQ presets (favorites and active one\n                        per channel), or apply one: asm-cli preset game\n                        \"Counter-Strike 2\"\n    route               List the apps playing and their channel, or send one\n                        to a channel (saved, as dragging it in the mixer):\n                        asm-cli route Firefox media\n    profile             List your profiles and the active output, or apply\n                        one: asm-cli profile Speakers\n    repair              Restart the audio effects and WirePlumber (never\n                        PipeWire), like the Repair button\n    usb                 USB reset / re-enumeration tools\n    diagnose            Dump diagnostic info for bug reports (local-only,\n                        nothing is sent).\n    watch               Behaviour watch (off by default): ASM checks its own\n                        background activity and notes anything unexpected in a\n                        local file\n\noptions:\n  -h, --help            show this help message and exit\n",
   "stderr": "",
   "code": 0,
   "ns": null
@@ -1023,7 +1023,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: x\n",
   "code": 2,
   "ns": null
  },
@@ -1039,7 +1039,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: --bogus\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --bogus\n",
   "code": 2,
   "ns": null
  },
@@ -1056,7 +1056,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: --bogus\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --bogus\n",
   "code": 2,
   "ns": null
  },
@@ -1072,7 +1072,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -1089,7 +1089,7 @@
    "FORCE_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -1106,7 +1106,7 @@
    "PYTHON_COLORS": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -1124,7 +1124,7 @@
    "NO_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -1142,7 +1142,7 @@
    "PYTHON_COLORS": "0"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose')\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: argument command: invalid choice: '-' (choose from 'udev', 'desktop', 'tools', 'volume', 'status', 'cycle', 'preset', 'route', 'profile', 'repair', 'usb', 'diagnose', 'watch')\n",
   "code": 2,
   "ns": null
  },
@@ -1158,7 +1158,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: -\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: -\n",
   "code": 2,
   "ns": null
  },
@@ -1260,7 +1260,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: y\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: y\n",
   "code": 2,
   "ns": null
  },
@@ -1502,7 +1502,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: -x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: -x\n",
   "code": 2,
   "ns": null
  },
@@ -1616,7 +1616,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: c\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: c\n",
   "code": 2,
   "ns": null
  },
@@ -1672,7 +1672,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: x\n",
   "code": 2,
   "ns": null
  },
@@ -1767,7 +1767,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: y\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: y\n",
   "code": 2,
   "ns": null
  },
@@ -1879,7 +1879,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: --bad\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --bad\n",
   "code": 2,
   "ns": null
  },
@@ -1897,7 +1897,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: --bad\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --bad\n",
   "code": 2,
   "ns": null
  },
@@ -2043,7 +2043,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: y\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: y\n",
   "code": 2,
   "ns": null
  },
@@ -2059,7 +2059,7 @@
    "COLUMNS": "80"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: -x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: -x\n",
   "code": 2,
   "ns": null
  },
@@ -2439,7 +2439,7 @@
    "COLUMNS": "24"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: c\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: c\n",
   "code": 2,
   "ns": null
  },
@@ -2457,7 +2457,7 @@
    "COLUMNS": "40"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: c\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: c\n",
   "code": 2,
   "ns": null
  },
@@ -2475,7 +2475,7 @@
    "COLUMNS": "57"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: c\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: c\n",
   "code": 2,
   "ns": null
  },
@@ -2493,7 +2493,7 @@
    "COLUMNS": "140"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: c\n",
+  "stderr": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: c\n",
   "code": 2,
   "ns": null
  },
@@ -2512,7 +2512,7 @@
    "FORCE_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: unrecognized arguments: c\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: unrecognized arguments: c\n",
   "code": 2,
   "ns": null
  },
@@ -2528,7 +2528,7 @@
    "COLUMNS": "24"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: --x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --x\n",
   "code": 2,
   "ns": null
  },
@@ -2544,7 +2544,7 @@
    "COLUMNS": "40"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: --x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --x\n",
   "code": 2,
   "ns": null
  },
@@ -2560,7 +2560,7 @@
    "COLUMNS": "57"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: --x\n",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --x\n",
   "code": 2,
   "ns": null
  },
@@ -2576,7 +2576,7 @@
    "COLUMNS": "140"
   },
   "stdout": "",
-  "stderr": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\nasm-cli: error: unrecognized arguments: --x\n",
+  "stderr": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --x\n",
   "code": 2,
   "ns": null
  },
@@ -2593,8 +2593,867 @@
    "FORCE_COLOR": "1"
   },
   "stdout": "",
-  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,preset,route,profile,repair,usb,diagnose} ...\u001b[0m\nasm-cli: error: unrecognized arguments: --x\n",
+  "stderr": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli\u001b[0m [\u001b[32m-h\u001b[0m]\n               \u001b[32m{udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\u001b[0m\nasm-cli: error: unrecognized arguments: --x\n",
   "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle [-h] {micro,game,chat,media,aux,output}\nasm-cli cycle: error: the following arguments are required: channel\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "24"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle\n       [-h]\n       {micro,game,chat,media,aux,output}\nasm-cli cycle: error: the following arguments are required: channel\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "40"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle [-h]\n                     {micro,game,chat,media,aux,output}\nasm-cli cycle: error: the following arguments are required: channel\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "140"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle [-h] {micro,game,chat,media,aux,output}\nasm-cli cycle: error: the following arguments are required: channel\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "game"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "ns": {
+   "command": "cycle",
+   "channel": "game"
+  }
+ },
+ {
+  "argv": [
+   "cycle",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle [-h] {micro,game,chat,media,aux,output}\nasm-cli cycle: error: argument channel: invalid choice: 'x' (choose from 'micro', 'game', 'chat', 'media', 'aux', 'output')\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "24"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle\n       [-h]\n       {micro,game,chat,media,aux,output}\nasm-cli cycle: error: argument channel: invalid choice: 'x' (choose from 'micro', 'game', 'chat', 'media', 'aux', 'output')\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "40"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle [-h]\n                     {micro,game,chat,media,aux,output}\nasm-cli cycle: error: argument channel: invalid choice: 'x' (choose from 'micro', 'game', 'chat', 'media', 'aux', 'output')\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "140"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle [-h] {micro,game,chat,media,aux,output}\nasm-cli cycle: error: argument channel: invalid choice: 'x' (choose from 'micro', 'game', 'chat', 'media', 'aux', 'output')\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "game",
+   "chat"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: chat\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "--",
+   "micro"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "ns": {
+   "command": "cycle",
+   "channel": "micro"
+  }
+ },
+ {
+  "argv": [
+   "cycle",
+   "--"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle [-h] {micro,game,chat,media,aux,output}\nasm-cli cycle: error: the following arguments are required: channel\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "--x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli cycle [-h] {micro,game,chat,media,aux,output}\nasm-cli cycle: error: the following arguments are required: channel\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "game",
+   "--x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: --x\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "usage: asm-cli cycle [-h] {micro,game,chat,media,aux,output}\n\npositional arguments:\n  {micro,game,chat,media,aux,output}\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "24"
+  },
+  "stdout": "usage: asm-cli cycle\n       [-h]\n       {micro,game,chat,media,aux,output}\n\npositional arguments:\n  {micro,game,chat,media,aux,output}\n\noptions:\n  -h, --help\n    show this help\n    message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "40"
+  },
+  "stdout": "usage: asm-cli cycle [-h]\n                     {micro,game,chat,media,aux,output}\n\npositional arguments:\n  {micro,game,chat,media,aux,output}\n\noptions:\n  -h, --help      show this help\n                  message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "140"
+  },
+  "stdout": "usage: asm-cli cycle [-h] {micro,game,chat,media,aux,output}\n\npositional arguments:\n  {micro,game,chat,media,aux,output}\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "cycle",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80",
+   "FORCE_COLOR": "1"
+  },
+  "stdout": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli cycle\u001b[0m [\u001b[32m-h\u001b[0m] \u001b[32m{micro,game,chat,media,aux,output}\u001b[0m\n\n\u001b[1;34mpositional arguments:\u001b[0m\n  \u001b[1;32m{micro,game,chat,media,aux,output}\u001b[0m\n\n\u001b[1;34moptions:\u001b[0m\n  \u001b[1;32m-h\u001b[0m, \u001b[1;36m--help\u001b[0m            show this help message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch [-h] {on,off,status,live} ...\nasm-cli watch: error: the following arguments are required: watch_action\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "24"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch\n       [-h]\n       {on,off,status,live} ...\nasm-cli watch: error: the following arguments are required: watch_action\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "40"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch [-h]\n                     {on,off,status,live} ...\nasm-cli watch: error: the following arguments are required: watch_action\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "140"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch [-h] {on,off,status,live} ...\nasm-cli watch: error: the following arguments are required: watch_action\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "on"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "ns": {
+   "command": "watch",
+   "watch_action": "on"
+  }
+ },
+ {
+  "argv": [
+   "watch",
+   "off",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: x\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "off",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "24"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: x\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "off",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "40"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli [-h]\n               {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: x\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "off",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "140"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli [-h] {udev,desktop,tools,volume,status,cycle,preset,route,profile,repair,usb,diagnose,watch} ...\nasm-cli: error: unrecognized arguments: x\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "status"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "ns": {
+   "command": "watch",
+   "watch_action": "status"
+  }
+ },
+ {
+  "argv": [
+   "watch",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch [-h] {on,off,status,live} ...\nasm-cli watch: error: argument watch_action: invalid choice: 'x' (choose from 'on', 'off', 'status', 'live')\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "24"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch\n       [-h]\n       {on,off,status,live} ...\nasm-cli watch: error: argument watch_action: invalid choice: 'x' (choose from 'on', 'off', 'status', 'live')\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "40"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch [-h]\n                     {on,off,status,live} ...\nasm-cli watch: error: argument watch_action: invalid choice: 'x' (choose from 'on', 'off', 'status', 'live')\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "140"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch [-h] {on,off,status,live} ...\nasm-cli watch: error: argument watch_action: invalid choice: 'x' (choose from 'on', 'off', 'status', 'live')\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "ns": {
+   "command": "watch",
+   "watch_action": "live",
+   "duration": 0.0
+  }
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "--duration",
+   "1.5"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "ns": {
+   "command": "watch",
+   "watch_action": "live",
+   "duration": 1.5
+  }
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "--duration=2"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "ns": {
+   "command": "watch",
+   "watch_action": "live",
+   "duration": 2.0
+  }
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "--duration",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch live [-h] [--duration S]\nasm-cli watch live: error: argument --duration: invalid float value: 'x'\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "--duration",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "24"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch live\n       [-h]\n       [--duration S]\nasm-cli watch live: error: argument --duration: invalid float value: 'x'\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "--duration",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "40"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch live [-h]\n                          [--duration S]\nasm-cli watch live: error: argument --duration: invalid float value: 'x'\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "--duration",
+   "x"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "140"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch live [-h] [--duration S]\nasm-cli watch live: error: argument --duration: invalid float value: 'x'\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "--duration"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "",
+  "stderr": "usage: asm-cli watch live [-h] [--duration S]\nasm-cli watch live: error: argument --duration: expected one argument\n",
+  "code": 2,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "usage: asm-cli watch [-h] {on,off,status,live} ...\n\npositional arguments:\n  {on,off,status,live}\n    on                  Turn the behaviour watch on\n    off                 Turn the behaviour watch off\n    status              Show what the watch has noted\n    live                Follow new findings as they appear\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "24"
+  },
+  "stdout": "usage: asm-cli watch\n       [-h]\n       {on,off,status,live} ...\n\npositional arguments:\n  {on,off,status,live}\n    on\n    Turn the behaviour\n    watch on\n    off\n    Turn the behaviour\n    watch off\n    status\n    Show what the\n    watch has noted\n    live\n    Follow new\n    findings as they\n    appear\n\noptions:\n  -h, --help\n    show this help\n    message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "40"
+  },
+  "stdout": "usage: asm-cli watch [-h]\n                     {on,off,status,live} ...\n\npositional arguments:\n  {on,off,status,live}\n    on            Turn the behaviour\n                  watch on\n    off           Turn the behaviour\n                  watch off\n    status        Show what the watch\n                  has noted\n    live          Follow new findings\n                  as they appear\n\noptions:\n  -h, --help      show this help\n                  message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "140"
+  },
+  "stdout": "usage: asm-cli watch [-h] {on,off,status,live} ...\n\npositional arguments:\n  {on,off,status,live}\n    on                  Turn the behaviour watch on\n    off                 Turn the behaviour watch off\n    status              Show what the watch has noted\n    live                Follow new findings as they appear\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80",
+   "FORCE_COLOR": "1"
+  },
+  "stdout": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli watch\u001b[0m [\u001b[32m-h\u001b[0m] \u001b[32m{on,off,status,live} ...\u001b[0m\n\n\u001b[1;34mpositional arguments:\u001b[0m\n  \u001b[1;32m{on,off,status,live}\u001b[0m\n    \u001b[1;32mon\u001b[0m                  Turn the behaviour watch on\n    \u001b[1;32moff\u001b[0m                 Turn the behaviour watch off\n    \u001b[1;32mstatus\u001b[0m              Show what the watch has noted\n    \u001b[1;32mlive\u001b[0m                Follow new findings as they appear\n\n\u001b[1;34moptions:\u001b[0m\n  \u001b[1;32m-h\u001b[0m, \u001b[1;36m--help\u001b[0m            show this help message and exit\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80"
+  },
+  "stdout": "usage: asm-cli watch live [-h] [--duration S]\n\noptions:\n  -h, --help    show this help message and exit\n  --duration S  Stop after S seconds (default: until Ctrl+C)\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "24"
+  },
+  "stdout": "usage: asm-cli watch live\n       [-h]\n       [--duration S]\n\noptions:\n  -h, --help\n    show this help\n    message and exit\n  --duration S\n    Stop after S\n    seconds (default:\n    until Ctrl+C)\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "40"
+  },
+  "stdout": "usage: asm-cli watch live [-h]\n                          [--duration S]\n\noptions:\n  -h, --help    show this help message\n                and exit\n  --duration S  Stop after S seconds\n                (default: until\n                Ctrl+C)\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "140"
+  },
+  "stdout": "usage: asm-cli watch live [-h] [--duration S]\n\noptions:\n  -h, --help    show this help message and exit\n  --duration S  Stop after S seconds (default: until Ctrl+C)\n",
+  "stderr": "",
+  "code": 0,
+  "ns": null
+ },
+ {
+  "argv": [
+   "watch",
+   "live",
+   "-h"
+  ],
+  "env": {
+   "HOME": "/tmp/asm-cli-parity-zhiib0ig/argparse/home",
+   "LANG": "C.UTF-8",
+   "TERM": "xterm",
+   "COLUMNS": "80",
+   "FORCE_COLOR": "1"
+  },
+  "stdout": "\u001b[1;34musage: \u001b[0m\u001b[1;35masm-cli watch live\u001b[0m [\u001b[32m-h\u001b[0m] [\u001b[36m--duration \u001b[33mS\u001b[0m]\n\n\u001b[1;34moptions:\u001b[0m\n  \u001b[1;32m-h\u001b[0m, \u001b[1;36m--help\u001b[0m    show this help message and exit\n  \u001b[1;36m--duration\u001b[0m \u001b[1;33mS\u001b[0m  Stop after S seconds (default: until Ctrl+C)\n",
+  "stderr": "",
+  "code": 0,
   "ns": null
  }
 ]

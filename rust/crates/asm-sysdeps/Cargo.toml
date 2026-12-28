@@ -13,6 +13,7 @@ asm-svc.workspace = true
 asm-udevcheck.workspace = true
 asm-updatecheck.workspace = true
 libc.workspace = true
+libloading.workspace = true
 log.workspace = true
 
 [dev-dependencies]

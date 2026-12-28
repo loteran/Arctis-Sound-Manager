@@ -26,6 +26,8 @@ pub struct Sink {
 pub struct SinkInput {
     pub index: i64,
     pub sink: Option<i64>,
+    /// Paused.
+    pub corked: bool,
     pub props: Dict,
     pub volume: Vec<f64>,
 }
@@ -123,6 +125,7 @@ pub fn parse_sink_inputs(json: &str) -> Result<Vec<SinkInput>> {
     objects(json, |o| SinkInput {
         index: index(o),
         sink: o.get("sink").as_i64(),
+        corked: o.get("corked").truthy(),
         props: props(o),
         volume: volumes(o).map(|(_, v)| v).collect(),
     })

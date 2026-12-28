@@ -306,7 +306,7 @@ def manager(cfg_name, settings, state):
     m._session.np = state['now_playing']
     m._session.away = state['away']
     om.profile_manager.active_profile_name = lambda: state['profile']
-    om.playing_channels = lambda: state['playing']
+    om.playing_channels = lambda **_: state['playing']
     om._active_eq_preset = lambda ch: state['presets'].get(ch, 'Flat')
     return m, sent
 

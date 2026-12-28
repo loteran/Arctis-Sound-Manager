@@ -9,10 +9,11 @@ use asm_loopback::{
 };
 use asm_profile::Profile;
 use asm_pw::{
-    DEFAULT_RECONFIG_WINDOW_S, Sink, migrate_unstable_sink_ids, resolve_device_name, sink_candidates,
+    DEFAULT_RECONFIG_WINDOW_S, Dump, Sink, migrate_unstable_sink_ids, resolve_device_name, sink_candidates,
 };
 use asm_svc::Opts;
 use indexmap::IndexMap;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The settings that name an output.
@@ -46,8 +47,9 @@ impl Core {
         self.parts.config_dir.join(name.file_name().unwrap_or_default())
     }
 
-    /// Once per run: names outputs saved by a nick that several share (which
-    /// of them holds it changes from boot to boot) by their node.
+    /// Names outputs saved by an unstable nick ([`asm_pw::unstable_nicks`])
+    /// by their node. Once per run, and again while one of them is not in the
+    /// graph: at login an HDMI output appears after the daemon.
     fn migrate_unstable_output_ids(&self) {
         if std::mem::replace(&mut lock(&self.state).sink_ids_migrated, true) {
             return;
@@ -67,11 +69,28 @@ impl Core {
                 return log::debug!("output id migration put off: {e}");
             }
         };
-        for (k, node) in migrate_unstable_sink_ids(&saved, &sinks) {
-            log::info!("Saved output {k}={:?} pinned to {node} (shared nick)", saved[&k]);
-            if let Err(e) = general.set(&k, node) {
+        let (built_for, built_target) = self.parts.sonar.remembered_output();
+        let noted = general.get_str("redirect_audio_on_disconnect_node_for");
+        let mut remembered = HashMap::from([(noted, general.get_str("redirect_audio_on_disconnect_node"))]);
+        remembered.insert(built_for.clone(), built_target.clone());
+        let changes = migrate_unstable_sink_ids(&saved, &sinks, &remembered);
+        let settled = |k: &String, v: &String| {
+            changes.contains_key(k)
+                || v.starts_with("alsa_output.")
+                || v.starts_with("bluez_output.")
+                || sinks.iter().any(|s| s.name == *v || s.prop("node.nick") == v)
+        };
+        lock(&self.state).sink_ids_migrated = saved.iter().all(|(k, v)| settled(k, v));
+        for (k, node) in &changes {
+            log::info!("Saved output {k}={:?} pinned to {node} (unstable nick)", saved[k]);
+            if let Err(e) = general.set(k, node.as_str()) {
                 log::warn!("could not save {k}: {e}");
             }
+        }
+        // The same output under a better name: the chain on disk is right.
+        const OUTPUT: &str = "external_output_device";
+        if changes.get(OUTPUT) == Some(&built_target) && saved.get(OUTPUT) == Some(&built_for) {
+            self.parts.sonar.output_renamed();
         }
         self.redirect(|r| r.remember_disconnect_node());
     }
@@ -248,15 +267,19 @@ impl Core {
         Some(st.descriptions.get(&mic).cloned().unwrap_or(mic))
     }
 
-    /// The node `wanted` (a name or nick) is now.
+    /// The node `wanted` (a name or nick, for a sink also under another card
+    /// profile) is now.
     fn resolve(&self, wanted: &str, nodes: asm_pw::Result<Vec<Sink>>) -> Option<String> {
         if wanted.is_empty() {
             return None;
         }
         let nodes = nodes.inspect_err(|e| log::debug!("could not look for {wanted:?}: {e}")).ok()?;
-        let node = nodes.into_iter().find(|n| n.name == wanted || n.prop("node.nick") == wanted)?;
-        lock(&self.state).descriptions.insert(node.name.clone(), description(&node).into());
-        Some(node.name)
+        let node = nodes.iter().find(|n| n.name == wanted || n.prop("node.nick") == wanted).or_else(|| {
+            let renamed = resolve_device_name(wanted, &sink_candidates(&nodes))?;
+            nodes.iter().find(|n| n.name == renamed)
+        })?;
+        lock(&self.state).descriptions.insert(node.name.clone(), description(node).into());
+        Some(node.name.clone())
     }
 
     /// Whether generic mode waits for its output, so that a change of the
@@ -373,10 +396,11 @@ impl Core {
     fn setup_loopbacks(&self) {
         let sonar = self.eq_mode_is_sonar();
         let device = self.device_state();
-        let Some(specs) = device.specs(sonar, self.parts.general.get_bool("aux_enabled")) else {
+        let Some(mut specs) = device.specs(sonar, self.parts.general.get_bool("aux_enabled")) else {
             log::info!("setup_loopbacks: no device registered, skipping loopback creation");
             return;
         };
+        self.aim(&mut specs);
         {
             let mut st = lock(&self.state);
             if st.stopping {
@@ -435,7 +459,8 @@ impl Core {
         }
         let device = self.device_state();
         let spec = device.is_set().then(|| device.single_spec("aux", self.eq_mode_is_sonar(), true)).flatten();
-        let Some(spec) = spec else { return false };
+        let Some(mut spec) = spec else { return false };
+        self.aim(std::slice::from_mut(&mut spec));
         log::info!("{} is enabled but missing — creating it", spec.capture_name);
         if let Err(e) = self.parts.loopbacks.start(spec.clone()) {
             log::error!("could not start {}: {e}", spec.capture_name);
@@ -483,9 +508,10 @@ impl Core {
         }
         log::info!("recreate {what}: requested via D-Bus");
         let aux = self.parts.general.get_bool("aux_enabled");
-        let Some(specs) = specs(&device, self.eq_mode_is_sonar(), aux) else {
+        let Some(mut specs) = specs(&device, self.eq_mode_is_sonar(), aux) else {
             return log::warn!("recreate {what}: no such channel");
         };
+        self.aim(&mut specs);
         let streams = self.streams_on(&specs);
         for s in &specs {
             if let Err(e) = self.parts.loopbacks.start(s.clone()) {
@@ -516,13 +542,49 @@ impl Core {
         }
     }
 
+    /// Without an EQ below it, a sink itself goes to the output chosen for
+    /// its channel (#483).
+    fn aim(&self, specs: &mut [Spec]) {
+        for s in specs.iter_mut().filter(|s| !s.feeds_eq()) {
+            let target = self.parts.sonar.channel_destination(&s.channel, None);
+            if !target.is_empty() {
+                s.target = target;
+            }
+        }
+    }
+
+    /// [`Core::aim`] for the running sinks: another output was chosen, or one
+    /// was plugged in or out. Returns those that have to be linked again.
+    pub(crate) fn retarget_simple_loopbacks(&self, data: Option<&Dump>) -> Vec<Spec> {
+        let mut moved = self.parts.loopbacks.specs();
+        moved.retain_mut(|s| {
+            if s.feeds_eq() || s.target.is_empty() {
+                return false;
+            }
+            let target = self.parts.sonar.channel_destination(&s.channel, data);
+            if target.is_empty() || !self.parts.loopbacks.retarget(&s.channel, &target) {
+                return false;
+            }
+            log::info!("channel '{}': output {} -> {target}", s.channel, s.target);
+            s.target = target;
+            true
+        });
+        moved
+    }
+
     pub fn apply_channel_outputs(&self) {
         let sonar = &self.parts.sonar;
+        // One look at the graph: the links do not depend on each other.
+        let graph = self.parts.tools.pw_dump_or_none();
         let linked = sonar
-            .ensure_spatial_eq_links(&sonar.spatial_channels(), None, &[])
-            .and_then(|_| sonar.ensure_physical_output_links(None, &[]));
+            .ensure_spatial_eq_links(&sonar.spatial_channels(), graph.as_ref(), &[])
+            .and_then(|_| sonar.ensure_physical_output_links(graph.as_ref(), &[]));
         if let Err(e) = linked {
             log::warn!("Linking the channel outputs failed: {e}");
+        }
+        let moved = self.retarget_simple_loopbacks(graph.as_ref());
+        if !moved.is_empty() {
+            self.ops.link_loopbacks(&moved, LINK_ATTEMPTS, LINK_DELAY_S);
         }
     }
 

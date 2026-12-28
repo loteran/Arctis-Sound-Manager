@@ -110,8 +110,6 @@ pub struct AudioHealth {
 pub struct Snapshot<'a> {
     /// Whether the headset is on; None without one.
     pub headset_online: Option<bool>,
-    /// "hidraw" or "libusb"; anything else is reported as null.
-    pub transport: &'a str,
     pub settings_findings: &'a [String],
 }
 
@@ -273,7 +271,7 @@ impl AudioHealth {
             Some(true) => "online",
             Some(false) => "offline",
         };
-        let transport = Some(snapshot.transport).filter(|t| matches!(*t, "libusb" | "hidraw"));
+        let transport = snapshot.headset_online.map(|_| "hidraw");
         let s = self.lock();
         let filter_chain = match s.filter_chain {
             None => "unknown",

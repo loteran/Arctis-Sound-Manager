@@ -59,6 +59,31 @@ pub fn find(vid: i64, pid: i64, interface: i64) -> Option<Node> {
     nodes.find(|n| (n.vendor_id, n.product_id, n.interface) == (vid, pid, interface))
 }
 
+/// Arctis Pro Wireless.
+const PRO_WIRELESS: i64 = 0x1290;
+
+/// Whether only one may ask for the status: this base drops a request that
+/// comes while it answers another, and can stop answering until it is reset.
+/// Its replies do not say what they answer either, so the driver would take
+/// one to us for its own (#482).
+pub fn kernel_polls_alone(product_id: i64) -> bool {
+    product_id == PRO_WIRELESS
+}
+
+/// Which request of the kernel driver `frame` answers, for replies that do
+/// not say; `main` is the only one it sends to most headsets.
+pub fn kernel_request_answered(product_id: i64, frame: &[u8], main: i64) -> Option<i64> {
+    if product_id != PRO_WIRELESS {
+        return Some(main);
+    }
+    // As the driver tells them apart.
+    match frame.get(1)? {
+        0x02 => Some(0x41aa),
+        0x00 => Some(0x40aa),
+        _ => None,
+    }
+}
+
 /// The interface on which the kernel driver hid-steelseries-arctis (Linux
 /// 7.3+) asks the headset at `usb_path` for its status, every 3 s. Its
 /// replies reach hidraw too. None when it does not: other headsets are asked
@@ -72,6 +97,7 @@ fn kernel_poll_interface_in(driver: &Path, product_id: i64, usb_path: &str) -> O
         0x12b6 => 3, // Arctis 1 Xbox
         0x12ad => 5, // Arctis 7 2018/2019
         0x12c2 => 0, // Arctis 9
+        PRO_WIRELESS => 0,
         _ => return None,
     };
     let bound = |e: fs::DirEntry| {
@@ -87,6 +113,49 @@ fn kernel_poll_interface_in(driver: &Path, product_id: i64, usb_path: &str) -> O
         })
     };
     fs::read_dir(driver).ok()?.flatten().any(bound).then_some(interface)
+}
+
+/// A plugged-in device whose interface has no hidraw node, and who holds that
+/// interface. `interface_of` says which one matters for a vid and pid.
+pub fn without_node(interface_of: impl Fn(i64, i64) -> Option<i64>) -> Option<String> {
+    without_node_in(Path::new("/sys/bus/usb/devices"), interface_of)
+}
+
+fn without_node_in(devices: &Path, interface_of: impl Fn(i64, i64) -> Option<i64>) -> Option<String> {
+    let entries = |dir: &Path| -> Vec<PathBuf> {
+        let mut all: Vec<_> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        all.sort();
+        all
+    };
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let driver = |p: &Path| fs::read_link(p.join("driver")).map_or("none".into(), |d| name(&d));
+    let all = entries(devices);
+    all.iter().find_map(|device| {
+        let hex = |file: &str| {
+            i64::from_str_radix(fs::read_to_string(device.join(file)).ok()?.trim(), 16).ok()
+        };
+        let (vid, pid) = (hex("idVendor")?, hex("idProduct")?);
+        let wanted = interface_of(vid, pid)?;
+        let unit = name(device);
+        // "<unit>:<configuration>.<interface>"
+        let is_it = |p: &&PathBuf| {
+            let number = name(p).strip_prefix(&format!("{unit}:")).and_then(|r| r.split_once('.')?.1.parse().ok());
+            number == Some(wanted)
+        };
+        let Some(interface) = all.iter().find(is_it) else {
+            return Some(format!("{vid:04x}:{pid:04x} on {unit} has no interface {wanted}"));
+        };
+        let hid: Vec<_> = entries(interface).into_iter().filter(|p| name(p).starts_with("0003:")).collect();
+        if hid.iter().any(|h| h.join("hidraw").exists()) {
+            return None;
+        }
+        let hid: Vec<_> = hid.iter().map(|h| format!("{} driver={}", name(h), driver(h))).collect();
+        let hid = if hid.is_empty() { "none".into() } else { hid.join(", ") };
+        let usb = driver(interface);
+        Some(format!(
+            "{vid:04x}:{pid:04x} on {unit} has no hidraw node for interface {wanted} (USB driver={usb}, HID device: {hid})"
+        ))
+    })
 }
 
 /// Another process with the USB device open.
@@ -169,6 +238,29 @@ mod tests {
         assert_eq!(brief, [("/dev/hidraw1", 10), ("/dev/hidraw3", 4)]);
         assert_eq!(nodes[0].identity(), "1038:22a1@1-4.2");
         assert!(scan_in(&t.path().join("none")).is_err());
+    }
+
+    #[test]
+    fn says_who_holds_an_interface_without_a_node() {
+        let t = tempfile::tempdir().unwrap();
+        let ask = || without_node_in(t.path(), |vid, pid| ((vid, pid) == (0x1038, 0x12e0)).then_some(4));
+        let write = |file: &str, text: &str| {
+            let file = t.path().join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        };
+        write("1-5/idVendor", "046d\n");
+        write("1-5/idProduct", "c52b\n");
+        assert_eq!(ask(), None);
+        write("1-6.1/idVendor", "1038\n");
+        write("1-6.1/idProduct", "12e0\n");
+        assert_eq!(ask().unwrap(), "1038:12e0 on 1-6.1 has no interface 4");
+        fs::create_dir_all(t.path().join("1-6.1:1.4")).unwrap();
+        symlink("/sys/bus/usb/drivers/usbfs", t.path().join("1-6.1:1.4/driver")).unwrap();
+        let held = "1038:12e0 on 1-6.1 has no hidraw node for interface 4 (USB driver=usbfs, HID device: none)";
+        assert_eq!(ask().unwrap(), held);
+        fs::create_dir_all(t.path().join("1-6.1:1.4/0003:1038:12E0.0005/hidraw/hidraw3")).unwrap();
+        assert_eq!(ask(), None);
     }
 
     #[test]

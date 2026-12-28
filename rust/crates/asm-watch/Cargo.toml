@@ -1,0 +1,14 @@
+[package]
+name = "asm-watch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+asm-general.workspace = true
+libc.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -9,7 +9,10 @@ touches the real audio graph or the real ~/.config. The Go test rebuilds the
 same world and compares the full trace: commands, logs, sleeps, power
 queries, and routing_overrides.json after every tick.
 
-Run from the repo root:  python3 go/internal/videorouter/testdata/gen_parity.py
+Run from the repo root:  python3 go/internal/videorouter/testdata/gen_parity.py [output]
+
+The Rust port follows streams instead of applications since 1.7.25 and has a
+recording of its own: rust/crates/asm-videorouter/tests/parity.json.gz.
 """
 import copy
 import gzip
@@ -32,7 +35,7 @@ os.environ.pop("ARCTIS_LOG_LEVEL", None)
 sys.path.insert(0, "src")
 
 import pulsectl  # noqa: E402
-from arctis_sound_manager import audio_reconfig, external_output, pw_utils  # noqa: E402
+from arctis_sound_manager import audio_reconfig, external_output, pw_graph_mirror, pw_utils  # noqa: E402
 from arctis_sound_manager.power_status import HeadsetPower  # noqa: E402
 from arctis_sound_manager.scripts import video_router as vr  # noqa: E402
 
@@ -234,10 +237,13 @@ vr.pulsectl = SimpleNamespace(Pulse=FakePulse, PulseLoopStop=pulsectl.PulseLoopS
                               PulseDisconnected=pulsectl.PulseDisconnected)
 vr.time = FakeTime
 audio_reconfig.time = FakeTime
-vr.asyncio = SimpleNamespace(run=drive, wait_for=lambda c, timeout: c)
+vr.asyncio = SimpleNamespace(
+    wait_for=lambda c, timeout: c,
+    new_event_loop=lambda: SimpleNamespace(run_until_complete=drive, is_closed=lambda: False, close=lambda: None))
 vr._fetch_headset_power_async = W.power
 vr.open = fake_open
 pw_utils._pw_run = W.pw_run
+pw_graph_mirror.get_snapshot = lambda: None
 
 
 def write_file(key, text):
@@ -281,7 +287,7 @@ def reset():
     W.trace, W.state, W.mono, W.wall, W.loop_steps = [], {}, 1000.0, 1.8e9, []
     RECORDS.clear()
     for d in (vr._pa_placed, vr._last_channel, vr._native_placed, vr._native_targeted,
-              vr._move_times, vr._pending_moves, vr._passthrough_moved):
+              vr._move_times, vr._pending_moves, vr._passthrough_moved, vr._pa_seen_streams):
         d.clear()
     vr._last_native_check = 0.0
     vr._power_cache = (0.0, HeadsetPower.UNKNOWN)
@@ -690,10 +696,11 @@ def main():
         except Exception:  # noqa: BLE001
             res = "error"
         out["power"].append({"body": body, "power": res})
-    (HERE / "parity.json.gz").write_bytes(gzip.compress(
+    dest = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "parity.json.gz"
+    dest.write_bytes(gzip.compress(
         json.dumps(out, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode(), mtime=0))
     shutil.rmtree(TMP, ignore_errors=True)
-    print(f"wrote {HERE / 'parity.json.gz'}: {len(out['ticks'])} tick scenarios "
+    print(f"wrote {dest}: {len(out['ticks'])} tick scenarios "
           f"({sum(1 for t in out['ticks'] for e in t['trace'] if e['ev'] == 'tick_end')} ticks), "
           f"{len(out['loops'])} loop scenarios")
 

@@ -178,6 +178,7 @@ impl Drop for Conn {
 
 impl Conn {
     fn open() -> Option<Conn> {
+        asm_base::activity::note(asm_base::activity::Kind::PulseOpen, "pactl");
         let mut props = Proplist::new()?;
         props.set_str(APPLICATION_NAME, "Arctis Sound Manager").ok()?;
         let main = Mainloop::new()?;

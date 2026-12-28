@@ -12,6 +12,7 @@ mod detect;
 mod export;
 mod feedback;
 mod feed;
+mod keys;
 mod library;
 mod paths;
 mod pipeline;
@@ -35,7 +36,8 @@ pub use pipeline::{FPS_CHOICES, convert_chain, video_branch};
 pub use recorder::*;
 pub use screencast::{forget, load_token, save_token, token_file};
 pub use setup::*;
-pub use shortcut::ClipShortcut;
+pub use keys::portal_trigger;
+pub use shortcut::{Action, Shortcuts};
 pub use sources::{
     AudioTrack, capture_stream_properties, resolve_audio_sources, track_label, track_title,
     unique_tracks,

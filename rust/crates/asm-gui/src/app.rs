@@ -117,6 +117,7 @@ pub fn run(launch: Launch) {
     }
 
     gtk::main();
+    app.backend.stop_shortcuts();
     if let Some(l) = &app.listener {
         l.close();
     }
@@ -281,10 +282,15 @@ impl App {
             games: asm_gamepresets::config_file(),
             game_state: asm_gamepresets::state_file(),
         });
+        self.backend.start_statistics();
         let tray = match tray {
             Ok(t) => {
                 let _ = self.tray.set(t.clone());
                 t.start();
+                let (backend, tray) = (self.backend.clone(), t.clone());
+                std::thread::spawn(move || {
+                    backend.start_shortcuts(Box::new(move |text| tray.announce(text)));
+                });
                 // Acts only while asm-router does not run.
                 if let Err(e) = asm_gamepresets::Runner::system(shared.tools).spawn() {
                     log::warn!("Automatic game presets unavailable: {e}");
@@ -454,6 +460,10 @@ impl Host for Desk {
     fn open_window(&self, token: Option<String>) {
         self.0.open(token);
     }
+    fn edit_shortcuts(&self) {
+        self.0.backend.edit_shortcuts();
+        self.0.open(None);
+    }
     fn exit(&self) {
         self.0.exit(Stop::Wait);
     }
@@ -518,6 +528,10 @@ mod tests {
             self.0.lock().unwrap().push(format!("event {event} {}", data.dumps()));
         }
         fn set_pending_import(&self, _: &str) {}
+        fn start_statistics(&self) {}
+        fn start_shortcuts(&self, _: Box<dyn Fn(&str) + Send + Sync>) {}
+        fn stop_shortcuts(&self) {}
+        fn edit_shortcuts(&self) {}
         fn theme_colors(&self) -> HashMap<String, String> {
             HashMap::new()
         }

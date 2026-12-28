@@ -179,6 +179,31 @@ impl Bus {
         Ok(sub)
     }
 
+    /// Calls `f` when the portal's process ends or starts, with whether there
+    /// was one and whether there is one now. On the same thread.
+    pub fn watch_portal(
+        self: &Arc<Self>, f: impl Fn(bool, bool) + Send + Sync + 'static,
+    ) -> Result<Subscription, PortalError> {
+        const OWNER: &str = "NameOwnerChanged";
+        let mut sub = Subscription { bus: self.clone(), id: 0, rules: Vec::new() };
+        let rule = signal("org.freedesktop.DBus", OWNER)?.arg(0, PORTAL)?.build();
+        self.dbus()?.add_match_rule(rule.clone()).map_err(zbus::Error::from)?;
+        sub.rules.push(rule);
+        let handler = move |m: &Message| {
+            if m.header().member().is_some_and(|n| n.as_str() == OWNER)
+                && let Ok((PORTAL, was, is)) = m.body().deserialize::<(&str, &str, &str)>()
+            {
+                f(!was.is_empty(), !is.is_empty());
+            }
+        };
+        let mut r = lock(&self.routes);
+        r.next += 1;
+        sub.id = r.next;
+        r.handlers.push((sub.id, Arc::new(handler)));
+        drop(r);
+        Ok(sub)
+    }
+
     /// Calls a portal method that answers at once.
     pub fn call<B>(&self, interface: &str, method: &str, body: &B) -> zbus::Result<Message>
     where

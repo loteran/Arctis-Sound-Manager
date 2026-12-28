@@ -3,6 +3,7 @@
 // cards of "general" settings, with the language, telemetry, update check
 // and theme controls.
 
+import { dialog } from '../app.js';
 import { loadCSS, onSettings, onStatus, startFeed } from './headset/common.js';
 import { SettingsWidget, dualState, statusKeyNames } from './headset/settings_widget.js';
 import { EVENT_GENERAL_KEYS, EventsSection } from './settings/events.js';
@@ -13,7 +14,7 @@ import { openThemeExportDialog, openThemeImportDialog } from './settings/theme_d
 const INTERFACE_KEYS = ['systray_show_battery', 'systray_chatmix_osd', 'systray_master_osd', 'systray_icon_color'];
 const SHOWN_ELSEWHERE = ['external_output_device', 'hrir_id', 'preferred_device', 'micro_input_source'];
 const GENERIC_KEYS = ['generic_device_mode', 'generic_output_device', 'generic_input_device'];
-const ADVANCED_KEYS = ['usb_transport', 'pipewire_quantum'];
+const ADVANCED_KEYS = ['pipewire_quantum', 'behaviour_watch'];
 const COMPACT_LABEL_WIDTH = 200;
 
 let A = null;
@@ -41,6 +42,9 @@ class DevicePage {
     this.langCodes = [];
     this.rebuildLangCombo();
     general.append(this.row(t('ui', 'language'), this.langCombo));
+    const shortcuts = h('button', { class: 'st-btn st-check' }, t('ui', 'events_change') + '…');
+    shortcuts.addEventListener('click', () => openShortcuts());
+    general.append(this.row(t('ui', 'device_shortcuts'), shortcuts));
 
     this.telemetryToggle = dualState(asm, {
       offText: t('settings_values', 'off'), onText: t('settings_values', 'on'), on: false, accent: true,
@@ -78,9 +82,22 @@ class DevicePage {
 
     this.genericGroup = this.addGroup(this.addCard(content, 'settings_group_generic'), GENERIC_KEYS);
     this.genericGroup.onRefreshed = () => this.applyGenericVisibility();
-    this.addGroup(this.addCard(content, 'settings_group_advanced'), ADVANCED_KEYS);
+    const advanced = this.addCard(content, 'settings_group_advanced');
+    this.addGroup(advanced, ADVANCED_KEYS);
+    const findings = h('button', { class: 'st-btn' }, t('ui', 'behaviour_watch_show'));
+    findings.addEventListener('click', () => this.showWatchFindings());
+    advanced.append(this.row('', findings));
 
     asm.api('general.get').then(g => this.refreshThemeCombo(g.theme)).catch(() => this.refreshThemeCombo(asm.currentTheme()));
+  }
+
+  async showWatchFindings() {
+    const { h, t } = this.asm;
+    const found = await this.asm.api('settings.watch.findings').catch(() => ({ lines: [] }));
+    const lines = found.lines.length ? found.lines
+      : [t('ui', found.on ? 'behaviour_watch_none' : 'behaviour_watch_off')];
+    if (!found.reachable) lines.push(t('ui', 'behaviour_watch_unreachable'));
+    dialog(h('div', {}, h('h3', {}, t('ui', 'behaviour_watch_title')), lines.map(l => h('p', {}, l))));
   }
 
   card(title, body) {
@@ -293,6 +310,12 @@ export { runStartupDialogs, watchPermissionError };
 
 // A theme imported from an arctis-asm:// link.
 export function themeImported(id) { return page?.useImportedTheme(id); }
+
+// The shortcuts that switch devices, also from the tray's menu.
+export async function openShortcuts() {
+  const { openShortcutsDialog } = await import('./settings/shortcuts_dialog.js');
+  return openShortcutsDialog(A).catch(e => A.toast(e.message));
+}
 
 // The home banner's "Install update" (HomePage._do_install_update).
 export function installUpdate(d) {

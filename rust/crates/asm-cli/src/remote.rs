@@ -19,6 +19,8 @@ const REPAIR_TIMEOUT_S: f64 = 40.0;
 pub enum Ask<'a> {
     /// Put a preset on a channel.
     Preset { channel: &'a str, name: &'a str },
+    /// Switch a channel to the next device of its list; the device's name.
+    Cycle { channel: &'a str },
     /// List the profiles, the output and what is tied to outputs.
     Profiles,
     /// `auto`: as a change of the output applies it.
@@ -61,6 +63,7 @@ pub fn ask_window(what: Ask) -> Result<Value, String> {
                 false => Err(pyfmt::str(answer.get("error"))),
             }
         }
+        Ask::Cycle { channel } => server.cycle(channel).map(Value::from),
         Ask::Profiles => {
             let all = server.call("home.profiles", Value::Null)?;
             let mut auto = server.call("home.profile_outputs", Value::Null)?;
@@ -250,6 +253,18 @@ impl Cli {
             self.say(format!("{app}: {channel}{saved}"));
         }
         Ok(())
+    }
+
+    // ── devices ─────────────────────────────────────────────────────────────
+
+    pub fn cycle(&self, channel: &str) -> Done<i32> {
+        match (self.window)(Ask::Cycle { channel }) {
+            Ok(device) => {
+                self.say(format!("{channel}: {}", pyfmt::str(&device)));
+                Ok(0)
+            }
+            Err(e) => self.refuse("cycle", &e),
+        }
     }
 
     // ── profiles ────────────────────────────────────────────────────────────

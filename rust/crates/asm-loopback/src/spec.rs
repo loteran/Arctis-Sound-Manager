@@ -69,6 +69,13 @@ pub fn make_specs(
         .collect()
 }
 
+impl Spec {
+    /// Whether it goes through the channel's EQ, not straight to an output.
+    pub fn feeds_eq(&self) -> bool {
+        self.target.starts_with("effect_input.")
+    }
+}
+
 /// The pw-loopback command line of a sink.
 pub fn build_argv(exe: &str, s: &Spec) -> Vec<String> {
     let (channels, position) =

@@ -221,6 +221,7 @@ impl DBusCaller {
             _ => {}
         }
         let connect = || {
+            asm_base::activity::note(asm_base::activity::Kind::DbusOpen, "session");
             match bus {
                 Bus::Session => connection::Builder::session()?,
                 Bus::System => connection::Builder::system()?,

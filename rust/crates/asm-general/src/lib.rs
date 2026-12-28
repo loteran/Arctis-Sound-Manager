@@ -31,7 +31,6 @@ static DEFAULTS: LazyLock<Dict> = LazyLock::new(|| {
         "external_max_channels" => true,
         "preferred_device" => Value::Null,
         "generic_device_mode" => false,
-        "usb_transport" => 1,
         "generic_output_device" => Value::Null,
         "generic_input_device" => Value::Null,
         "hrir_id" => "atmos",
@@ -46,6 +45,9 @@ static DEFAULTS: LazyLock<Dict> = LazyLock::new(|| {
         "output_channel_visible" => true,
         "hidden_channels" => Value::List(vec![]),
         "chatmix_channels" => vec!["game"],
+        // Lowers Game, Media and Aux while Chat speaks.
+        "ducking_enabled" => false,
+        "ducking_amount_db" => 12,
         "headset_idle_off_minutes" => 0,
         "clips_enabled" => false,
         "clips_autostart" => false,
@@ -95,6 +97,8 @@ static DEFAULTS: LazyLock<Dict> = LazyLock::new(|| {
         "systray_master_osd" => false,
         "preset_sync_enabled" => true,
         "preset_sync_announce" => true,
+        // ASM checks its own background activity (asm-watch).
+        "behaviour_watch" => false,
         "theme" => "steelseries",
     }
 });
@@ -184,8 +188,20 @@ impl Settings {
     /// file again first: writing the copy held here would undo what another
     /// process changed since.
     pub fn set(&self, name: &str, value: impl Into<Value>) -> io::Result<()> {
+        self.store(name, None, value.into()).map(drop)
+    }
+
+    /// The same, but only over `expected`; whether that was still there.
+    pub fn replace(&self, name: &str, expected: &Value, value: impl Into<Value>) -> io::Result<bool> {
+        self.store(name, Some(expected), value.into())
+    }
+
+    fn store(&self, name: &str, expected: Option<&Value>, value: Value) -> io::Result<bool> {
         let _writing = lock(&self.writing);
         let _file = file::lock(&self.path);
+        if expected.is_some_and(|e| self.get(name) != *e) {
+            return Ok(false);
+        }
         let mut data = match read(&self.path, self.valid_hrir) {
             Some(mut d) => {
                 fix_display_order(&mut d);
@@ -193,13 +209,13 @@ impl Settings {
             }
             None => lock(&self.data).clone(),
         };
-        data.insert(name.to_string(), value.into());
+        data.insert(name.to_string(), value);
         let data = Value::Dict(data);
         let text = asm_yaml::dump(&data);
         if let Value::Dict(d) = data {
             *lock(&self.data) = d;
         }
-        atomic_write(&self.path, text.as_bytes())
+        atomic_write(&self.path, text.as_bytes()).map(|()| true)
     }
 
     /// The channels the ChatMix dial treats as "game"; never empty.

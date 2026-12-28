@@ -54,6 +54,10 @@ impl Backend for Demo {
     fn set_pending_import(&self, url: &str) {
         eprintln!("demo: import {url}");
     }
+    fn start_statistics(&self) {}
+    fn start_shortcuts(&self, _: Box<dyn Fn(&str) + Send + Sync>) {}
+    fn stop_shortcuts(&self) {}
+    fn edit_shortcuts(&self) {}
     fn theme_colors(&self) -> HashMap<String, String> {
         [
             ("BG_MAIN", "#16191E"), ("BG_CARD", "#1C2026"), ("BG_BUTTON", "#2D363E"),

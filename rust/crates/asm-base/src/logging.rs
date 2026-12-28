@@ -98,6 +98,7 @@ impl Log for Logger {
         if !self.enabled(r.metadata()) || captured(r) {
             return;
         }
+        crate::activity::logged(r);
         let msg = r.args().to_string();
         let line = match self.0 {
             Style::Bracket => format!("[{}] {msg}\n", name(r.level(), self.0)),

@@ -109,6 +109,7 @@ fn rig(spec: &Value) -> Rig {
     let udev = spec.get("udev");
     system.udev_rules_valid = if udev.is_null() || udev.as_bool() == Some(true) { || true } else { || false };
     system.fetch = Arc::new(|_, _, _| panic!("no network in tests"));
+    system.openh264_encodes = || true;
     system.lib_dirs = vec![dir.path().join("lib")];
     Rig { system, root, log, _dir: dir }
 }
@@ -130,6 +131,7 @@ fn distributions() {
             PackageManager::Dnf => "dnf",
             PackageManager::Apt => "apt",
             PackageManager::Pacman => "pacman",
+            PackageManager::Zypper => "zypper",
         });
         assert_eq!(manager, case.get("pkgmgr").as_str());
     }

@@ -233,6 +233,7 @@ impl Case {
             runner: fake.clone(),
             interactive: Box::new(move |argv, timeout| interactive.answer(argv, timeout).map(|o| o.code)),
             bus: Box::new(|_, _, _| Err(BusError::Timeout)),
+            change_setting: |_, _| Err("no settings here".into()),
             window: Box::new(|what| panic!("not asked for {what:?}")),
             // As for the files' owner, also when root runs the tests.
             may: |path, how| {
@@ -346,8 +347,7 @@ fn base64(text: &str) -> Vec<u8> {
 
 #[test]
 fn command_lines() {
-    // From the Python, without its "watch": what shows all
-    // commands, and those that are newer than the other recording.
+    // From the Python: what shows all commands, and those that are newer than the other recording.
     let newer = include_str!("../testdata/argparse.json");
     let newer = Value::loads(newer).unwrap();
     let newer = newer.as_list().unwrap();
@@ -373,7 +373,8 @@ fn command_lines() {
             let home = text(case.get("env"), "HOME");
             let default = match key.as_str() {
                 "command" => got.commands[0].into(),
-                "action" => got.commands[1].into(),
+                "action" | "watch_action" => got.commands[1].into(),
+                "duration" => 0.0.into(),
                 "vendor_id" => 0x1038.into(),
                 "args" => Value::List(Vec::new()),
                 "output" if got.commands[0] == "tools" => format!("{home}/asm-probe.json").into(),
@@ -385,12 +386,13 @@ fn command_lines() {
                 Some(Arg::Flag) => true.into(),
                 Some(Arg::Text(t)) => t.as_str().into(),
                 Some(Arg::Int(n)) => (*n).into(),
+                Some(Arg::Number(n)) => (*n).into(),
                 Some(Arg::Words(w)) => Value::List(w.iter().map(|w| w.as_str().into()).collect()),
             };
             assert_eq!(&given, value, "{what}: {key}");
         }
     }
-    assert_eq!((newer.len(), cases.len()), (150, 375 + 76));
+    assert_eq!((newer.len(), cases.len()), (201, 375 + 127));
 }
 
 #[test]
@@ -764,6 +766,21 @@ fn profile_apply() {
     assert_eq!(run(&["profile", "x"], Err("it failed")).0, refused("it failed"));
 }
 
+#[test]
+fn cycle_switches_a_channel() {
+    let run = |channel: &str| {
+        let mut c = remote(&["cycle", channel], &[], &[]);
+        c.cli.window = Box::new(|what| match what {
+            Ask::Cycle { channel: "game" } => Ok("Speakers".into()),
+            Ask::Cycle { .. } => Err("no other selected device is connected".into()),
+            _ => panic!("{what:?}"),
+        });
+        c.outcome()
+    };
+    assert_eq!(run("game"), (0, "game: Speakers\n".into(), String::new()));
+    assert_eq!(run("micro"), (2, String::new(), "asm-cli cycle: no other selected device is connected\n".into()));
+}
+
 fn playing() -> (Value, Value) {
     let sinks = r#"[{"index": 1, "name": "Arctis_Game"}, {"index": 2, "name": "Arctis_Chat"},
         {"index": 3, "name": "Arctis_Media"}, {"index": 9, "name": "alsa_output.hdmi"}]"#;
@@ -881,4 +898,28 @@ fn probe_reads_the_gain_as_the_headset_stores_it() {
     assert_eq!(bands(""), others);
     assert_eq!(bands(r#""gain_encoding": null,"#), others);
     assert_eq!(bands(r#""gain_encoding": "other","#)[0], "20 1f 00 01 14 82 05 3e 00 01 1a 82 05");
+}
+
+#[test]
+fn watch() {
+    let run = |args: &[&str], reply: Option<&'static str>| {
+        let mut c = remote(args, &[], &[]);
+        c.cli.bus = Box::new(move |object, method, _| {
+            assert_eq!((object, method), ("Status", "GetWatchSummary"));
+            reply.map(String::from).ok_or(BusError::Timeout)
+        });
+        c.cli.change_setting = |name, value| {
+            assert_eq!(name, "behaviour_watch");
+            if value == true.into() { Ok(()) } else { Err("no".into()) }
+        };
+        c.outcome()
+    };
+    let on = "behaviour watch on (running processes pick it up within a minute)\n";
+    assert_eq!(run(&["watch", "on"], None), (0, on.into(), String::new()));
+    let refused = "asm-cli watch: could not write the setting: no\n";
+    assert_eq!(run(&["watch", "off"], None), (1, refused.into(), String::new()));
+    let reply = r#"{"enabled": true, "findings": {"roles": {"guard": {"findings": []}}}}"#;
+    let (code, out, _) = run(&["watch", "status"], Some(reply));
+    assert_eq!((code, out.lines().next()), (0, Some("behaviour watch: on")));
+    assert!(out.ends_with("\nguard: nothing flagged\n"), "{out}");
 }

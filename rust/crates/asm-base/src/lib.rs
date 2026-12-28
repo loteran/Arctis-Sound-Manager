@@ -2,6 +2,7 @@
 //! Python text conversions whose bytes matter, logging, running commands,
 //! the clock, single-instance pid files and the data directories.
 
+pub mod activity;
 pub mod assets;
 pub mod logging;
 pub mod pyfmt;

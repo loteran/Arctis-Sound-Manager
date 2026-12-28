@@ -28,6 +28,10 @@ impl std::error::Error for AttachError {}
 pub(crate) trait Bus {
     fn scan(&self) -> io::Result<Vec<Node>>;
     fn open(&self, node: &Node, options: Options) -> io::Result<Arc<dyn Hid>>;
+    /// Why a headset that is plugged in is not among the nodes.
+    fn without_node(&self, _: &[Arc<Profile>]) -> Option<String> {
+        None
+    }
 }
 
 struct SystemBus;
@@ -35,6 +39,12 @@ struct SystemBus;
 impl Bus for SystemBus {
     fn scan(&self) -> io::Result<Vec<Node>> {
         asm_hidraw::scan()
+    }
+    fn without_node(&self, profiles: &[Arc<Profile>]) -> Option<String> {
+        asm_hidraw::without_node(|vid, pid| {
+            let p = match_device(profiles, vid, pid).filter(|p| !p.generic && !p.audio_only)?;
+            Some(p.command_interface)
+        })
     }
     fn open(&self, node: &Node, options: Options) -> io::Result<Arc<dyn Hid>> {
         let (vid, pid, interface) = (node.vendor_id, node.product_id, node.interface);
@@ -100,7 +110,7 @@ pub(crate) fn attach_on(
     let (p, node) = named(preferred)
         .or_else(moved)
         .or(candidates.first())
-        .ok_or(AttachError::NoHeadset)?;
+        .ok_or_else(|| bus.without_node(profiles).map_or(AttachError::NoHeadset, AttachError::Failed))?;
     let options =
         Options { pad_length: p.padding.length, filler: p.padding.filler, feature: p.command_feature };
     let dev = bus

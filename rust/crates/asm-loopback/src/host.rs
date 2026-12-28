@@ -91,6 +91,8 @@ impl Host for RealHost {
     }
     fn spawn(&self, argv: &[String], env: &[(&str, String)]) -> io::Result<Box<dyn Process>> {
         let [prog, args @ ..] = argv else { return Err(io::ErrorKind::InvalidInput.into()) };
+        asm_base::activity::note(asm_base::activity::Kind::Asm, "loopback:start");
+        asm_base::activity::spawned(argv);
         let mut cmd = Command::new(prog);
         cmd.args(args).envs(env.iter().map(|(k, v)| (k, v)));
         Ok(Box::new(asm_base::run::unblock_signals_in(&mut cmd).spawn()?))

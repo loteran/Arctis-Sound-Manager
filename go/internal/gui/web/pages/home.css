@@ -181,6 +181,11 @@ button.app-tag:hover { background: var(--tag); border-color: var(--tag); }
 .chatmix-checks { display: flex; justify-content: center; gap: 16px; }
 .chatmix-checks label { display: flex; align-items: center; gap: 4px; color: var(--TEXT_SECONDARY); font-size: 9pt; }
 
+.ducking-line { flex: none; display: flex; justify-content: center; align-items: center; gap: 10px; }
+.ducking-line label { display: flex; align-items: center; gap: 5px; color: var(--TEXT_SECONDARY); font-size: 9pt; cursor: pointer; }
+.ducking-line input { margin: 0; }
+.ducking-line select { font-size: 8.5pt; padding: 1px 6px; }
+
 /* other applications */
 .unassigned { display: flex; flex-direction: column; gap: 6px; padding-top: 16px; }
 .unassigned-head { display: flex; align-items: center; gap: 8px; }

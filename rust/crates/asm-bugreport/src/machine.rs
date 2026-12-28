@@ -26,6 +26,8 @@ pub struct Machine {
     pub(crate) setting: Box<dyn Fn(&str) -> Value + Send + Sync>,
     /// Whether the desktop can share a window.
     pub(crate) screencast_portal: fn() -> bool,
+    /// The section about ASM itself, from what the daemon says about it.
+    pub(crate) behaviour: fn(Option<&Value>) -> Vec<String>,
     pub(crate) udev_rules_valid: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
@@ -80,6 +82,7 @@ impl Machine {
                 settings.get_or_init(|| asm_general::Settings::load(None)).get(k)
             }),
             screencast_portal,
+            behaviour: |daemon| asm_watch::behaviour_check(daemon, None),
             udev_rules_valid: Box::new(|| asm_udevcheck::status() == asm_udevcheck::Status::Ok),
         }
     }

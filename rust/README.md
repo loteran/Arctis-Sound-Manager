@@ -6,6 +6,9 @@ profiles, settings files and translations (`../src/arctis_sound_manager/…`) an
 offers the same D-Bus API, so an existing configuration carries over unchanged.
 The web UI is embedded from `../go/internal/gui/web` at build time.
 
+The headset is driven through hidraw only; unlike the Python version there is no
+libusb mode. Its nodes need the udev rules (`asm-cli udev write-rules`).
+
 PipeWire and PulseAudio are followed in-process instead of by running `pw-dump`
 and `pactl` over and over, which is where most of the CPU saving comes from.
 

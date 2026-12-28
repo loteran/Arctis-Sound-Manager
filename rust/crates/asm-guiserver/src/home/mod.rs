@@ -286,7 +286,7 @@ fn poll_cards(
         muted.filter_map(|(card, s)| Some((card.to_string(), flags.muted.contains(&s?.index).into()))).collect();
     out.insert("muted".into(), muted.into());
 
-    let levels = mix_stream_levels(&inputs);
+    let levels = mix_stream_levels(&inputs, ctx.tools.ducking());
     let level = |ch: &str| levels.get(ch).copied().flatten();
     let channels = ctx.general().chatmix_channels();
     out.insert("chatmix".into(), bar_position(channels.iter().map(|c| level(c)), level("chat")).into());
@@ -492,10 +492,13 @@ fn chatmix_toggle(ctx: &Arc<Ctx>, a: &Value) -> Answer {
     Ok(channels)
 }
 
+const PAGE_SETTINGS: [&str; 5] =
+    ["aux_enabled", "streamer_mode", "output_channel_visible", "ducking_enabled", "ducking_amount_db"];
+
 /// `{name, value, notify}`: with `notify` the daemon acts on it too.
 fn set_setting(ctx: &Arc<Ctx>, a: &Value) -> Answer {
     let name = a.get("name").as_str().unwrap_or_default();
-    if !["aux_enabled", "streamer_mode", "output_channel_visible"].contains(&name) {
+    if !PAGE_SETTINGS.contains(&name) {
         return Err(format!("home.set_setting: {name} is not a Channels page setting"));
     }
     let value = a.get("value");

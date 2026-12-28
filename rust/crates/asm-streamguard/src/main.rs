@@ -37,6 +37,7 @@ fn main() -> ExitCode {
             wake();
         }
     });
+    asm_watch::start("guard");
     Guard::new(live, config_file(&home)).run(&stop);
     singleton::release(&pid);
     ExitCode::SUCCESS

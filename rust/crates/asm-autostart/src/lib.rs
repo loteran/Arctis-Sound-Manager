@@ -24,7 +24,9 @@ pub fn gui_service_unit(asm_gui: &str) -> String {
         "[Unit]\n\
          Description=Arctis Sound Manager — System Tray\n\
          After=graphical-session.target arctis-manager.service\n\
-         Wants=arctis-manager.service\n\n\
+         Wants=arctis-manager.service\n\
+         # Uninstalled (pipx, or a home the package could not clean): do not retry forever.\n\
+         ConditionPathExists={asm_gui}\n\n\
          [Service]\n\
          Type=simple\n\
          ExecStart={asm_gui} --systray\n\

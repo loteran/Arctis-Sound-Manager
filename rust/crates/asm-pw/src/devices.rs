@@ -3,7 +3,7 @@
 
 use crate::{
     Overrides, Result, Sink, SinkInput, Tools,
-    app_override_key, first_non_empty, resolve_device_name, sink_candidates, volume_flat,
+    app_override_key, ducking_of, first_non_empty, resolve_device_name, sink_candidates, volume_flat,
 };
 use asm_base::{Dict, dict, pyfmt};
 use indexmap::IndexMap;
@@ -28,11 +28,12 @@ pub(crate) fn volume_to_mix(volume: f64) -> i64 {
 }
 
 /// The mix level of each channel, None where its loopback is not running.
-pub fn mix_stream_levels(inputs: &[SinkInput]) -> IndexMap<&'static str, Option<i64>> {
+/// `ducking`: [`Tools::ducking`], which is no part of the mix.
+pub fn mix_stream_levels(inputs: &[SinkInput], ducking: f64) -> IndexMap<&'static str, Option<i64>> {
     let level = |stream| inputs.iter().find(|si| si.prop("node.name") == stream);
     MIX_STREAM_NAMES
         .iter()
-        .map(|(ch, stream)| (*ch, level(*stream).map(|si| volume_to_mix(volume_flat(&si.volume)))))
+        .map(|(ch, stream)| (*ch, level(*stream).map(|si| volume_to_mix(volume_flat(&si.volume) / ducking_of(ch, ducking)))))
         .collect()
 }
 
@@ -129,7 +130,9 @@ impl Tools {
     /// rest at 100, chat at `chat_mix`.
     pub fn set_mix(&self, media_mix: i64, chat_mix: i64, channels: &[String]) -> Result<()> {
         let inputs = self.pulse_sink_inputs()?;
+        let ducking = self.ducking();
         for (ch, stream) in MIX_STREAM_NAMES {
+            let factor = ducking_of(ch, ducking);
             let pct = match ch {
                 "chat" => chat_mix,
                 _ if channels.iter().any(|c| c == ch) => media_mix,
@@ -137,8 +140,8 @@ impl Tools {
             }
             .clamp(0, 100);
             for si in inputs.iter().filter(|si| si.prop("node.name") == stream) {
-                if volume_to_mix(volume_flat(&si.volume)) != pct
-                    && let Err(e) = self.set_sink_input_volume_all(si, mix_to_volume(pct))
+                if volume_to_mix(volume_flat(&si.volume) / factor) != pct
+                    && let Err(e) = self.set_sink_input_volume_all(si, mix_to_volume(pct) * factor)
                 {
                     log::debug!("set_mix: {e}");
                 }

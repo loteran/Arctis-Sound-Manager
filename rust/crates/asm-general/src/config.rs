@@ -118,7 +118,6 @@ pub static SETTINGS_CONFIG: LazyLock<Vec<Config>> = LazyLock::new(|| {
                 (90, "90_minutes"),
             ],
         ),
-        buttons("usb_transport", 1, &[(1, "usb_transport_hidraw"), (0, "usb_transport_libusb")]),
         toggle("generic_device_mode", false),
         select("generic_output_device", Value::Null, "external_audio_devices", "description"),
         select("generic_input_device", Value::Null, "pulse_audio_sources", "description"),
@@ -151,6 +150,7 @@ pub static SETTINGS_CONFIG: LazyLock<Vec<Config>> = LazyLock::new(|| {
         ),
         toggle("preset_sync_enabled", true),
         toggle("preset_sync_announce", true),
+        toggle("behaviour_watch", false),
     ]
 });
 

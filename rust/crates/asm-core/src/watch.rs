@@ -118,6 +118,9 @@ impl Engine for Core {
     fn pw_node_exists(&self, name: &str) -> Result<bool> {
         Ok(pw_node_exists(name, &self.parts.tools.pw_dump()))
     }
+    fn retarget_simple_loopbacks(&self, data: &Dump) {
+        Core::retarget_simple_loopbacks(self, Some(data));
+    }
     fn ensure_loopback_link(
         &self, playback: &str, target: &str, data: &Dump,
     ) -> Result<(bool, Option<LinkOutcome>)> {

@@ -12,6 +12,7 @@ pub enum Kind {
     Int,
     /// Also "0x1038".
     AnyInt,
+    Seconds,
 }
 
 pub struct Opt {
@@ -33,6 +34,8 @@ pub enum Rest {
     Words { key: &'static str, metavar: &'static str, help: &'static str },
     /// Up to one word for each of these.
     Optional(&'static [Word]),
+    /// One of these words must follow.
+    Choice { key: &'static str, choices: &'static [&'static str] },
     /// One of these must follow.
     Commands { key: &'static str, commands: &'static [Command] },
 }
@@ -56,6 +59,7 @@ pub enum Arg {
     Flag,
     Text(String),
     Int(i64),
+    Number(f64),
     Words(Vec<String>),
 }
 
@@ -80,6 +84,9 @@ impl Matches {
     pub fn int(&self, key: &str) -> Option<i64> {
         if let Some(Arg::Int(n)) = self.last(key) { Some(*n) } else { None }
     }
+    pub fn number(&self, key: &str) -> Option<f64> {
+        if let Some(Arg::Number(n)) = self.last(key) { Some(*n) } else { None }
+    }
     pub fn words(&self, key: &str) -> &[String] {
         if let Some(Arg::Words(w)) = self.last(key) { w } else { &[] }
     }
@@ -102,6 +109,12 @@ struct Found {
     name: String,
     /// What follows the name in the same argument, and whether after "=".
     attached: Option<(bool, String)>,
+}
+
+fn invalid_choice(key: &str, given: &str, choices: impl Iterator<Item = &'static str>) -> String {
+    let choices: Vec<_> = choices.map(pyfmt::repr_str).collect();
+    let given = pyfmt::repr_str(given);
+    format!("argument {key}: invalid choice: {given} (choose from {})", choices.join(", "))
 }
 
 /// `int(text, 0)`
@@ -159,6 +172,9 @@ impl Opt {
             Kind::Path => Ok(Arg::Text(tidy_path(text))),
             Kind::Int => int(pyfmt::int(text)),
             Kind::AnyInt => int(any_int(text)),
+            Kind::Seconds => pyfmt::float_of(&text.into())
+                .map(Arg::Number)
+                .ok_or_else(|| format!("invalid float value: {}", pyfmt::repr_str(text))),
         }
     }
 }
@@ -217,18 +233,24 @@ impl Parser {
                         break;
                     };
                     let Some(command) = commands.iter().find(|c| c.name == name) else {
-                        let names: Vec<_> = commands.iter().map(|c| pyfmt::repr_str(c.name)).collect();
-                        return Err(wrong(&format!(
-                            "argument {key}: invalid choice: {} (choose from {})",
-                            pyfmt::repr_str(name),
-                            names.join(", ")
-                        )));
+                        return Err(wrong(&invalid_choice(key, name, commands.iter().map(|c| c.name))));
                     };
                     out.commands.push(command.name);
                     had_rest = true;
                     let prog = format!("{prog} {name}");
                     nested = command.parser.parse_into(&prog, &args[start + 1..], screen, out)?;
                     break;
+                }
+                Rest::Choice { key, choices } if !had_rest => {
+                    let at = if args[i] == "--" { i + 1 } else { i };
+                    let Some(word) = args.get(at) else { break };
+                    if !choices.contains(&word.as_str()) {
+                        return Err(wrong(&invalid_choice(key, word, choices.iter().copied())));
+                    }
+                    out.args.push((key, Arg::Text(word.clone())));
+                    had_rest = true;
+                    i = at + 1;
+                    continue;
                 }
                 Rest::Words { key, .. } if !had_rest => {
                     let mut words = args[i..end].to_vec();
@@ -252,7 +274,7 @@ impl Parser {
             }
             i = end;
         }
-        if let (Rest::Commands { key, .. }, false) = (&self.rest, had_rest) {
+        if let (Rest::Commands { key, .. } | Rest::Choice { key, .. }, false) = (&self.rest, had_rest) {
             return Err(wrong(&format!("the following arguments are required: {key}")));
         }
         unknown.extend(nested);

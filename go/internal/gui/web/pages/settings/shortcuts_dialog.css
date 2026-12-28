@@ -1,0 +1,18 @@
+/* DeviceShortcutsDialog */
+.sc-dialog { width: min(600px, 90vw); }
+.sc-dialog .asm-modal-body { gap: 12px; padding: 16px 20px; }
+.sc-tabs { display: flex; flex-wrap: wrap; }
+.sc-tab { background: none; border: none; border-bottom: 2px solid var(--BORDER); color: var(--TEXT_PRIMARY); padding: 8px 12px; font: inherit; cursor: pointer; }
+.sc-tab[aria-selected=true] { border-color: var(--ACCENT); background: var(--BG_CARD); font-weight: bold; }
+.sc-row { display: flex; gap: 8px; align-items: center; }
+.sc-row.top { align-items: flex-start; }
+.sc-list { flex: 1; min-width: 0; height: 190px; overflow: auto; border: 1px solid var(--BORDER); border-radius: 6px; outline: none; }
+.sc-list:focus-visible { border-color: var(--ACCENT); }
+.sc-device { display: flex; gap: 8px; align-items: center; padding: 7px; cursor: grab; }
+.sc-device span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-device.selected { background: var(--BG_BUTTON_HOVER); }
+.sc-device.dragged { opacity: .5; }
+.sc-tools { display: flex; flex-direction: column; gap: 6px; }
+.sc-tools button { padding: 6px 12px; }
+.asm-modal input[type=text].sc-key { flex: 1; min-width: 0; cursor: pointer; }
+.sc-command { flex: 1; font-family: monospace; background: var(--BG_CARD); border-radius: 6px; padding: 8px; user-select: text; }

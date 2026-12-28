@@ -28,6 +28,10 @@ fn parity_with_python() {
             want.retain(|f| f.get("key").as_str() != Some("preferred_device"));
             moved += before - want.len();
         }
+        // There is no choice any more: always hidraw.
+        let old = |f: &Value| f.get("key").as_str() == Some("usb_transport");
+        let transport = c.get("values").get("usb_transport") != c.get("after").get("usb_transport");
+        want.retain(|f| !old(f));
         assert_eq!(got.len(), want.len(), "{got:?}");
         for (g, w) in got.iter().zip(&want) {
             let action = match g.action {
@@ -44,8 +48,11 @@ fn parity_with_python() {
         let changed = apply(get, &got, |k, v| {
             after.insert(k.into(), v.clone());
         });
-        assert_eq!(Some(changed), c.get("changed").as_bool());
-        assert_eq!(&Value::Dict(after), c.get("after"));
+        assert_eq!(Some(changed || transport), c.get("changed").as_bool());
+        let mut wanted = c.get("after").as_dict().unwrap().clone();
+        after.shift_remove("usb_transport");
+        wanted.shift_remove("usb_transport");
+        assert_eq!(after, wanted);
         total += want.len();
     }
     assert!(total > 1000 && moved < 100, "{total} {moved}");

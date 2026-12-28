@@ -5,6 +5,7 @@
 mod balance;
 mod bluetooth;
 mod channels;
+mod ducking;
 mod generic;
 mod hush;
 mod links;
@@ -16,6 +17,7 @@ mod streams;
 pub mod task;
 mod watch;
 
+pub use ducking::Ducking;
 pub use hush::{Hush, state_file as hush_state_file};
 pub use links::Links;
 pub use sonar::{Sonar, SonarRuntime};
@@ -278,7 +280,6 @@ impl Core {
         };
         self.parts.health.json(&asm_health::Snapshot {
             headset_online: engine.map(Engine::online),
-            transport: if engine.is_some() { "hidraw" } else { "" },
             settings_findings: &findings,
         })
     }

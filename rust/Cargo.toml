@@ -48,6 +48,7 @@ asm-sysdeps = { path = "crates/asm-sysdeps" }
 asm-udevcheck = { path = "crates/asm-udevcheck" }
 asm-updatecheck = { path = "crates/asm-updatecheck" }
 asm-videorouter = { path = "crates/asm-videorouter" }
+asm-watch = { path = "crates/asm-watch" }
 asm-watchdog = { path = "crates/asm-watchdog" }
 asm-yaml = { path = "crates/asm-yaml" }
 asm-streamguard = { path = "crates/asm-streamguard" }
@@ -66,6 +67,7 @@ gstreamer = "0.25"
 gstreamer-app = "0.25"
 indexmap = "2"
 libc = "0.2"
+libloading = "0.8"
 libpulse-binding = "2.30"
 log = { version = "0.4", features = ["std"] }
 pipewire = { version = "0.10", features = ["v0_3_77"] }

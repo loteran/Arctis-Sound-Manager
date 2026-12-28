@@ -25,6 +25,8 @@ pub struct Script {
     /// Every call: its name, with the options that matter.
     pub calls: Vec<String>,
     pub shortcut_session: String,
+    /// What BindShortcuts was given: `id=preferred key`.
+    pub shortcuts: Vec<String>,
 }
 
 pub struct Portal {
@@ -55,6 +57,7 @@ impl Portal {
             }),
             calls: Vec::new(),
             shortcut_session: String::new(),
+            shortcuts: Vec::new(),
         }));
         let (messages, c, s) = (MessageIterator::from(&conn), conn.clone(), script.clone());
         std::thread::spawn(move || {
@@ -100,9 +103,11 @@ fn serve(conn: &Connection, script: &mut Script, m: &Message) {
         "Start" => body.deserialize::<(ObjectPath, &str, Options)>().unwrap().2,
         "OpenFile" => body.deserialize::<(&str, &str, Options)>().unwrap().2,
         "BindShortcuts" => {
-            let (session, _, _, o): (ObjectPath, Vec<(String, Options)>, &str, Options) =
+            let (session, all, _, o): (ObjectPath, Vec<(String, Options)>, &str, Options) =
                 body.deserialize().unwrap();
             script.shortcut_session = session.to_string();
+            let key = |about: &Options| about.get("preferred_trigger").map(|v| shown(v)).unwrap_or_default();
+            script.shortcuts = all.iter().map(|(id, about)| format!("{id}={}", key(about))).collect();
             o
         }
         _ => Options::new(),
@@ -138,8 +143,12 @@ fn serve(conn: &Connection, script: &mut Script, m: &Message) {
         }
         "OpenFile" => drop(results.insert("uris", vec!["file:///tmp/a%20b"].into())),
         "BindShortcuts" => {
-            let about = HashMap::from([("trigger_description".to_string(), Value::from("Alt+F"))]);
-            results.insert("shortcuts", vec![("save-clip".to_string(), about)].into());
+            let bound = |s: &String| {
+                let id = s.split('=').next().unwrap().to_string();
+                let key = if id == "save-clip" { "Alt+F" } else { "F9" };
+                (id, HashMap::from([("trigger_description".to_string(), Value::from(key))]))
+            };
+            results.insert("shortcuts", script.shortcuts.iter().map(bound).collect::<Vec<_>>().into());
         }
         _ => code = Some(0),
     }

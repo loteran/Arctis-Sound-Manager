@@ -9,7 +9,7 @@
 mod fake_portal;
 
 use asm_base::ExecRunner;
-use asm_clips::{Capture, CaptureError, ClipShortcut, forget, gst_init, load_token, pick_folder};
+use asm_clips::{Action, Capture, CaptureError, Shortcuts, forget, gst_init, load_token, pick_folder};
 use asm_pw::Tools;
 use fake_portal::{Playing, Portal, in_sandbox, output, test_screen};
 use std::collections::HashMap;
@@ -126,45 +126,75 @@ fn broken_pipeline(p: &Portal) {
 fn shortcut(p: &Portal) {
     let (pressed, presses) = channel();
     let (changed, changes) = channel();
-    let s = ClipShortcut::default();
+    let wait = Duration::from_secs(2);
+    let action = |id: &str, trigger: &str| {
+        let (pressed, name) = (pressed.clone(), id.to_string());
+        let run = Arc::new(move || pressed.send(name.clone()).unwrap_or(()));
+        Action { id: id.into(), description: "Switch".into(), trigger: trigger.into(), run }
+    };
+    let s = Shortcuts::new();
+    s.on_change(move || changed.send(()).unwrap_or(()));
     assert!(!s.configure());
-    assert!(s.bind(move || pressed.send(()).unwrap_or(()), move || changed.send(()).unwrap_or(())));
+    s.set(vec![action("cycle-game", "F9")], false);
+    changes.recv_timeout(wait).unwrap();
     assert!(s.available());
-    assert_eq!(s.current_trigger(), "Alt+F");
+    assert_eq!((s.trigger("cycle-game"), s.clip_trigger()), ("F9".into(), None));
     let ours = p.script.lock().unwrap().shortcut_session.clone();
     let activate = |session: &str, id: &str| {
         let session = ObjectPath::try_from(session).unwrap();
         p.signal("Activated", &(session, id, 7u64, HashMap::<&str, Value>::new()));
     };
-    let wait = Duration::from_secs(2);
-    activate("/another/session", "save-clip");
+    activate("/another/session", "cycle-game");
     activate(&ours, "another");
-    activate(&ours, "save-clip");
-    presses.recv_timeout(wait).unwrap();
+    activate(&ours, "cycle-game");
+    assert_eq!(presses.recv_timeout(wait).unwrap(), "cycle-game");
     let about = HashMap::from([("trigger_description", Value::from("Meta+C"))]);
-    let now = vec![("save-clip", about)];
+    let now = vec![("cycle-game", about)];
     p.signal("ShortcutsChanged", &(ObjectPath::try_from(&*ours).unwrap(), now));
     changes.recv_timeout(wait).unwrap();
-    assert_eq!(s.current_trigger(), "Meta+C");
+    assert_eq!(s.trigger("cycle-game"), "Meta+C");
     assert!(presses.try_recv().is_err(), "somebody else's shortcut");
     assert!(s.configure());
-    s.close();
+
+    // Nothing new to ask for.
+    p.calls();
+    s.set(vec![action("cycle-game", "F9")], false);
+    assert!(changes.recv_timeout(Duration::from_millis(200)).is_err());
+    assert_eq!(p.calls(), Vec::<String>::new());
+
+    // One more, refused: the one there was stays.
+    p.script.lock().unwrap().answer = Some(1);
+    s.set(vec![action("cycle-game", "F9"), action("cycle-chat", "F10")], false);
+    changes.recv_timeout(wait).unwrap();
+    assert_eq!((s.trigger("cycle-game"), s.trigger("cycle-chat")), ("Meta+C".into(), String::new()));
+    activate(&ours, "cycle-game");
+    presses.recv_timeout(wait).unwrap();
+    // Asked again, both are bound, in place of the first session.
+    p.script.lock().unwrap().answer = Some(0);
+    p.calls();
+    s.set(vec![action("cycle-game", "F9"), action("cycle-chat", "F10")], true);
+    changes.recv_timeout(wait).unwrap();
     p.wait_call("Session.Close");
-    activate(&ours, "save-clip");
+    assert_eq!(p.script.lock().unwrap().shortcuts, ["cycle-game=F9", "cycle-chat=F10"]);
+    assert_eq!(s.trigger("cycle-chat"), "F9");
+    activate(&ours, "cycle-game");
     assert!(presses.recv_timeout(Duration::from_millis(200)).is_err(), "still bound");
+
+    // None is left.
+    p.calls();
+    s.set(vec![], false);
+    changes.recv_timeout(wait).unwrap();
+    p.wait_call("Session.Close");
     assert!(!s.available());
 
     // Closed while the desktop is still asking the user.
     p.calls();
     p.script.lock().unwrap().answer = None;
-    let s = Arc::new(ClipShortcut::default());
-    let binding = std::thread::spawn({
-        let s = s.clone();
-        move || s.bind(|| {}, || {})
-    });
+    s.set(vec![action("cycle-game", "F9")], false);
     p.wait_call("GlobalShortcuts.BindShortcuts");
     s.close();
-    assert!(!binding.join().unwrap());
+    p.wait_call("Request.Close");
+    assert!(!s.available());
     p.script.lock().unwrap().answer = Some(0);
 }
 

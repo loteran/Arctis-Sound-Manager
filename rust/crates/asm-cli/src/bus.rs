@@ -34,6 +34,18 @@ pub fn call(object: &str, member: &str, seconds: f64) -> Result<String, BusError
     })
 }
 
+/// Whether the daemon took the setting.
+pub fn set(name: &str, json: &str) -> bool {
+    let call = || {
+        let bus = Builder::session()?.method_timeout(Duration::from_secs(3)).build()?;
+        let path = format!("/{}/Settings", NAME.replace('.', "/"));
+        let interface = format!("{NAME}.Settings");
+        let reply = bus.call_method(Some(NAME), path, Some(interface), "SetSetting", &(name, json))?;
+        reply.body().deserialize::<bool>()
+    };
+    call().unwrap_or(false)
+}
+
 impl Cli {
     /// What a method of the settings answers, `{"ok": false, "error": …}`
     /// when it could not be asked.

@@ -16,6 +16,16 @@ pub trait Sonar: asm_watchdog::Sonar {
     fn reset_filter_chain_safe_mode(&self);
     /// The microphone feeding the EQ; None when nothing does.
     fn resolve_micro_input_source(&self) -> Option<String>;
+    /// The output a channel plays to: the chosen one while it is there, else
+    /// the headset. `data` None is the graph now.
+    fn channel_destination(&self, channel: &str, data: Option<&Dump>) -> String;
+    /// [`Runtime::remembered_output`].
+    fn remembered_output(&self) -> (String, String);
+    /// The setting only names the Output channel's device differently: its
+    /// file stays.
+    fn output_renamed(&self);
+    /// [`Runtime::restore_automatic_output`].
+    fn restore_automatic_output(&self, device: &str);
     fn ensure_max_channels_pass(&self, data: &Dump);
     fn check_and_fix_stale_configs(&self) -> StaleConfigs;
     /// Whether filter-chain was restarted for it.
@@ -122,6 +132,18 @@ impl Sonar for SonarRuntime {
     }
     fn resolve_micro_input_source(&self) -> Option<String> {
         self.with(|rt| rt.resolve_micro_input_source().map(str::to_string))
+    }
+    fn channel_destination(&self, channel: &str, data: Option<&Dump>) -> String {
+        self.with(|rt| rt.channel_destination(channel, data))
+    }
+    fn remembered_output(&self) -> (String, String) {
+        self.with(|rt| rt.remembered_output())
+    }
+    fn output_renamed(&self) {
+        self.with(|rt| rt.env.sync_output_setting_snapshot());
+    }
+    fn restore_automatic_output(&self, device: &str) {
+        self.with(|rt| rt.restore_automatic_output(device));
     }
     fn ensure_max_channels_pass(&self, data: &Dump) {
         let widest = self.general.get("external_max_channels").as_bool().unwrap_or(true);

@@ -402,6 +402,42 @@ fn untagged_replies_to_the_kernel_count() {
     assert!(r.fake.commands().is_empty());
 }
 
+/// The Arctis Pro Wireless base must not be asked twice (#482).
+#[test]
+fn the_pro_wireless_is_left_to_the_kernel() {
+    let p = named("arctis_pro_wireless.yaml");
+    let polled = |polls| {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::<Fake>::default();
+        let parts = parts(&p, dir.path());
+        let parts = Parts { device: Some(fake.clone()), kernel_polls: polls, product_id: 0x1290, ..parts };
+        Rig { engine: Engine::new(parts), fake, dir, stop: Arc::default() }
+    };
+    let r = polled(|_, _| Some(0));
+    let raw = |k| r.engine.raw_status(k);
+    r.engine.request_status().unwrap();
+    assert!(r.fake.commands().is_empty(), "the driver has just been found");
+    // The link state, then the battery.
+    r.engine.handle(&[4, 2, 0]);
+    r.engine.handle(&[3, 0, 0]);
+    r.engine.handle(&[9, 9, 0]);
+    assert_eq!((raw("headset_power_status"), raw("headset_battery_charge")), (4.into(), 3.into()));
+    Fast.sleep(8.0);
+    r.engine.handle(&[2, 2, 0]);
+    Fast.sleep(8.0);
+    r.engine.poll_status().unwrap();
+    assert!(r.fake.commands().is_empty());
+    r.engine.set_setting("mic_side_tone", 4).unwrap();
+    assert_eq!(r.fake.commands()[0][..3], [0x39, 0xaa, 4], "settings still go out");
+    Fast.sleep(3.0);
+    r.engine.poll_status().unwrap();
+    assert_eq!(r.fake.commands().len(), 3, "the driver went quiet");
+
+    let r = polled(|_, _| None);
+    r.engine.request_status().unwrap();
+    assert_eq!(r.fake.commands().len(), 3);
+}
+
 #[test]
 fn a_failing_extra_request_does_not_fail_the_poll() {
     let p = profile(&STATUS.replace("[0xb1]", "[0xb1, 0xb2]"));

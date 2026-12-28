@@ -199,22 +199,24 @@ impl Router {
     /// Swaps the output EQ for the passthrough device while that is on, and
     /// back after.
     fn apply_passthrough(
-        &mut self, w: &World, key: &str, wanted: Option<String>, current: Option<&str>, sent_to_eq: bool,
+        &mut self, w: &World, key: &StreamKey, wanted: Option<String>, current: Option<&str>, sent_to_eq: bool,
     ) -> Option<String> {
+        // Still where it was put. A paused one may have no link at all.
+        let ours = self.passthrough_moved.get(key).is_some_and(|to| current.is_none_or(|c| c == to));
         match &w.passthrough {
             Passthrough::On(None) => wanted,
             Passthrough::On(Some(device)) => {
-                let on_eq = sent_to_eq || current == Some(OUTPUT_EQ_SINK);
+                // One of ours follows when another device is chosen.
+                let on_eq = sent_to_eq || current == Some(OUTPUT_EQ_SINK) || ours;
                 if wanted.as_deref() == Some(OUTPUT_EQ_SINK) || wanted.is_none() && on_eq {
-                    self.passthrough_moved.insert(key.to_string(), device.clone());
+                    self.passthrough_moved.insert(key.clone(), device.clone());
                     return Some(device.clone());
                 }
-                let ours = current == Some(device) && self.passthrough_moved.contains_key(key);
-                wanted.or_else(|| ours.then(|| device.clone()))
+                self.passthrough_moved.remove(key);
+                wanted
             }
             Passthrough::Off => {
-                let Some(moved_to) = self.passthrough_moved.get(key) else { return wanted };
-                if wanted.is_none() && current == Some(moved_to) {
+                if wanted.is_none() && ours {
                     return Some(OUTPUT_EQ_SINK.to_string());
                 }
                 self.passthrough_moved.remove(key);
@@ -243,12 +245,13 @@ impl Router {
         let there = |index: &i64| inputs.iter().any(|si| si.index == *index);
         self.sent.retain(|index, _| there(index));
         self.settled.retain(there);
+        let mut live = HashSet::new();
         for si in inputs {
             let app = si.prop("application.name");
             if app.is_empty() {
                 continue;
             }
-            let key = app_override_key(app, si.prop("application.process.binary"));
+            let app_key = app_override_key(app, si.prop("application.process.binary"));
             let current = name_of(&w.sinks, si.sink);
 
             if let Some(pinned) = explicit_pin(&si.props, &w.sinks) {
@@ -260,9 +263,12 @@ impl Router {
                 continue;
             }
 
-            let previous = self.last_channel.get(&key).cloned();
+            let serial = si.prop("object.serial").to_string();
+            let key = StreamKey { native: false, id: si.index, app: app_key.clone(), serial };
+            live.insert(key.clone());
+            let previous = self.last_channel.get(&app_key).cloned();
             if let Some(ch) = current.filter(|c| is_channel(c)) {
-                self.last_channel.insert(key.clone(), ch.to_string());
+                self.last_channel.insert(app_key.clone(), ch.to_string());
             }
             let lost = self.move_was_lost(si);
             // A stream that was on no sink before cannot have been moved: a
@@ -308,14 +314,14 @@ impl Router {
                 continue;
             }
 
-            let mut wanted = self.apply_passthrough(w, &key, w.pin(&key, app), current, false);
+            let mut wanted = self.apply_passthrough(w, &key, w.pin(&app_key, app), current, false);
             if wanted.is_none() && w.arctis_is_default {
                 if let Some(auto) = auto_route(app, &si.props, &self.proc_root) {
                     log::info!("Auto-route: '{app}' -> {auto}");
-                    self.pin(&mut w.overrides, &key, auto)?;
+                    self.pin(&mut w.overrides, &app_key, auto)?;
                     wanted = Some(auto.to_string());
                 } else if let Some(current) = current.filter(|c| !is_asm_channel(c)) {
-                    let channel = self.last_channel.get(&key).map_or(MEDIA, String::as_str);
+                    let channel = self.last_channel.get(&app_key).map_or(MEDIA, String::as_str);
                     if index_of(&w.sinks, channel).is_some() {
                         log::info!(
                             "Adopt: '{app}' was on '{current}' while Arctis is default — moving to {channel}"
@@ -340,18 +346,19 @@ impl Router {
             };
             self.pulse_placed.insert(key, placed);
         }
+        self.forget_closed(false, &live);
         Ok(())
     }
 
     /// The streams of applications that speak PipeWire themselves.
     fn native_pass(&mut self, w: &mut World, now: f64) -> Result<()> {
         let streams = native_streams(&self.tools.pw_dump());
-        self.native_targeted.retain(|id, _| streams.iter().any(|s| s.id == *id));
+        let mut live = HashSet::new();
         for s in &streams {
             let app = s.app_name.as_str();
             let current = s.sink_name.as_deref();
             let binary = s.props.get("application.process.binary").filter(|b| b.truthy());
-            let key = app_override_key(app, &binary.map(pyfmt::str).unwrap_or_default());
+            let app_key = app_override_key(app, &binary.map(pyfmt::str).unwrap_or_default());
 
             if dont_reconnect(&s.props) {
                 continue;
@@ -364,6 +371,9 @@ impl Router {
                 continue;
             }
 
+            let serial = s.props.get("object.serial").map(pyfmt::str).unwrap_or_default();
+            let key = StreamKey { native: true, id: s.id, app: app_key.clone(), serial };
+            live.insert(key.clone());
             if let Some(placed) = self.native_placed.get(&key).cloned() {
                 match current.filter(|c| !c.is_empty() && placed.as_deref() != Some(*c)) {
                     None => {
@@ -389,12 +399,12 @@ impl Router {
                 continue;
             }
 
-            let targeted = self.native_targeted.get(&s.id).cloned();
+            let targeted = self.native_targeted.get(&key).cloned();
             let asks_for_eq = |k: &str| s.props.get(k).and_then(Value::as_str) == Some(OUTPUT_EQ_SINK);
             let sent_to_eq = asks_for_eq("target.object")
                 || asks_for_eq("node.target")
                 || targeted.as_deref() == Some(OUTPUT_EQ_SINK);
-            let mut wanted = self.apply_passthrough(w, &key, w.pin(&key, app), current, sent_to_eq);
+            let mut wanted = self.apply_passthrough(w, &key, w.pin(&app_key, app), current, sent_to_eq);
             if wanted.is_none() && w.arctis_is_default && !app.is_empty() {
                 let auto = auto_route(app, &s.props, &self.proc_root).or_else(|| {
                     let current = current.filter(|c| !c.is_empty() && !is_asm_channel(c))?;
@@ -405,7 +415,7 @@ impl Router {
                 });
                 if let Some(auto) = auto {
                     log::info!("Auto-route (native): '{app}' -> {auto}");
-                    self.pin(&mut w.overrides, &key, auto)?;
+                    self.pin(&mut w.overrides, &app_key, auto)?;
                     wanted = Some(auto.to_string());
                 }
             }
@@ -419,13 +429,14 @@ impl Router {
                 if !sent && current != Some(&wanted) {
                     log::info!("Override native: moving '{app}' -> {wanted}");
                     if self.tools.move_native_stream(s.id, &wanted, None) {
-                        self.native_targeted.insert(s.id, wanted.clone());
+                        self.native_targeted.insert(key.clone(), wanted.clone());
                     }
                 }
                 Some(wanted)
             };
             self.native_placed.insert(key, placed);
         }
+        self.forget_closed(true, &live);
         Ok(())
     }
 

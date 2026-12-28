@@ -153,7 +153,7 @@ mod tests {
 
     fn input(v: &Value) -> SinkInput {
         SinkInput {
-            index: v.get("index").as_i64().unwrap(), sink: v.get("sink").as_i64(),
+            index: v.get("index").as_i64().unwrap(), sink: v.get("sink").as_i64(), corked: false,
             props: v.get("proplist").as_dict().unwrap().clone(), volume: vec![],
         }
     }

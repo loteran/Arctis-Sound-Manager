@@ -108,7 +108,7 @@ fn processes_do_not_lose_each_others_settings() {
 fn defaults_and_order() {
     let s = home().load();
     let d = s.to_dict();
-    assert_eq!(d.len(), 76);
+    assert_eq!(d.len(), 78);
     assert_eq!(d.keys().next().unwrap(), "redirect_audio_on_connect");
     assert_eq!(d.keys().last().unwrap(), "theme");
     assert_eq!(d["weather_lat"], Value::Float(0.0));

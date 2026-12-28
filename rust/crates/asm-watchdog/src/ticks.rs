@@ -144,6 +144,9 @@ impl Watchdog {
             return;
         };
         self.engine.audio_health_tick(true);
+        // Before the links are checked against them: an output may have come
+        // or gone.
+        self.engine.retarget_simple_loopbacks(&data);
         let untouched = [cooled, restarted].concat();
         if let Err(e) = self.link_loopbacks(st, now, &data, &untouched, &mut reroute) {
             log::error!("Checking the loopbacks' links failed: {e}");

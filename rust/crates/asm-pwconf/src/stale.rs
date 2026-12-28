@@ -92,11 +92,11 @@ impl Env {
         repaired(path, "as a flat bypass (no saved state)", reason, result)
     }
 
-    /// Writes the Output channel's file for the external output configured
-    /// now. ASM makes its links, so filter-chain need not be restarted.
+    /// Writes the Output channel's file for `wanted`, else for the external
+    /// output configured now. ASM makes its links, so filter-chain need not be restarted.
     /// Returns the output, None when there is no suitable one.
-    pub fn regenerate_output_conf(&self, reason: &str) -> Option<String> {
-        let (target, channels, position) = self.resolve_external_output(None);
+    pub fn regenerate_output_conf(&self, wanted: Option<&str>, reason: &str) -> Option<String> {
+        let (target, channels, position) = self.resolve_external_output(wanted);
         let out = Output {
             channel: "output",
             target: target.as_deref().unwrap_or_default(),

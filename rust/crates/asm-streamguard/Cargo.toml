@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 asm-base.workspace = true
 asm-pwlive.workspace = true
+asm-watch.workspace = true
 libc.workspace = true
 log.workspace = true
 

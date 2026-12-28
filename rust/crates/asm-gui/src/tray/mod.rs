@@ -47,6 +47,8 @@ pub trait Host: Send + Sync {
     /// Shows the main window; with the panel's activation token it may take
     /// the focus.
     fn open_window(&self, token: Option<String>);
+    /// Shows the dialog of the shortcuts that switch devices.
+    fn edit_shortcuts(&self);
     /// "Exit": stops ASM's services, then the GUI.
     fn exit(&self);
     fn apply_profile(&self, name: &str) -> Result<(), String>;
@@ -336,6 +338,7 @@ impl Tray {
     fn act(self: &Arc<Self>, action: Action) {
         match action {
             Action::Open => self.host.open_window(None),
+            Action::DeviceShortcuts => self.host.edit_shortcuts(),
             Action::Exit => self.host.exit(),
             Action::Profile(name) => {
                 if let Err(e) = self.host.apply_profile(&name) {
@@ -402,6 +405,11 @@ impl Tray {
     }
 
     /// A desktop notification, as Qt's tray shows a message.
+    /// Shows a text to the user.
+    pub fn announce(&self, text: &str) {
+        self.notify(text, Severity::Information, 4000);
+    }
+
     fn notify(&self, text: &str, severity: Severity, milliseconds: i32) {
         let (icon, urgency) = match severity {
             Severity::Information => ("dialog-information", 0u8),

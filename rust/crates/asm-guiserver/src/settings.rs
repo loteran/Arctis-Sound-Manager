@@ -36,7 +36,7 @@ impl Ctx {
         self.config.join("telemetry.yaml")
     }
 
-    fn telemetry(&self) -> Dict {
+    pub(crate) fn telemetry(&self) -> Dict {
         let text = std::fs::read_to_string(self.telemetry_file()).unwrap_or_default();
         asm_yaml::load(&text).ok().and_then(|v| v.as_dict().cloned()).unwrap_or_default()
     }
@@ -49,7 +49,7 @@ impl Ctx {
         }
     }
 
-    fn save_telemetry(&self, mut data: Dict) -> std::io::Result<()> {
+    pub(crate) fn save_telemetry(&self, mut data: Dict) -> std::io::Result<()> {
         data.sort_keys();
         let items: Vec<_> = data.iter().map(|(k, v)| format!("{k}: {}", yaml_scalar(v))).collect();
         std::fs::create_dir_all(&self.config)?;
@@ -59,6 +59,20 @@ impl Ctx {
     fn setup_flag(&self) -> PathBuf {
         self.config.join(".setup_done")
     }
+}
+
+/// `{on, reachable, lines}`: what the behaviour watch noted.
+fn watch_findings(ctx: &Arc<Ctx>, _: &Value) -> Answer {
+    let reply = ctx.daemon.call("Status", "GetWatchSummary", 5.0, &[]).ok();
+    let reply = reply.and_then(|r| Value::loads(r.as_str()?).ok()).filter(|v| v.as_dict().is_some());
+    let (on, findings) = match &reply {
+        Some(d) => (d.get("enabled").truthy(), d.get("findings").clone()),
+        None => (asm_watch::enabled(), asm_watch::Store::default().summary(asm_base::activity::now())),
+    };
+    let mut lines = asm_watch::format_summary(&findings);
+    lines.retain(|l| !l.ends_with(": nothing flagged"));
+    lines.truncate(30);
+    Ok(dict! {"on" => on, "reachable" => reply.is_some(), "lines" => lines}.into())
 }
 
 fn telemetry_get(ctx: &Arc<Ctx>, _: &Value) -> Answer {
@@ -236,6 +250,7 @@ fn pick_file(ctx: &Arc<Ctx>, a: &Value) -> Answer {
 }
 
 pub(crate) const CALLS: &[Call] = &[
+    Call::plain("settings.watch.findings", watch_findings),
     Call::plain("settings.telemetry.get", telemetry_get),
     Call::plain("settings.telemetry.set", telemetry_set),
     Call::plain("settings.autostart.get", autostart_get),

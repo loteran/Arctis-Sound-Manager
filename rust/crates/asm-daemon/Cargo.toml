@@ -34,6 +34,7 @@ asm-sonarrt.workspace = true
 asm-svc.workspace = true
 asm-sysdeps.workspace = true
 asm-udevcheck.workspace = true
+asm-watch.workspace = true
 asm-watchdog.workspace = true
 libc.workspace = true
 log.workspace = true

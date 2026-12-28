@@ -6,6 +6,7 @@ mod container;
 
 pub use container::{Lookup, container_env, host_exec};
 
+use asm_base::activity::{self, Kind};
 use asm_base::{Clock, Cmd, ExecRunner, Output, RealClock, RunError, Runner, assets, pyfmt, run};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -227,6 +228,7 @@ impl Controller {
         if real.is_empty() {
             return true;
         }
+        activity::note(Kind::Asm, format!("service:{verb}"));
         if init == Init::Systemd {
             let flags: &[&str] = if no_block { &["--no-block"] } else { &[] };
             return self.run(&[&["systemctl", "--user", verb], flags, &real[..]].concat(), timeout);

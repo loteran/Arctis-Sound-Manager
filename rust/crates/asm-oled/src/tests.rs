@@ -594,6 +594,9 @@ fn a_busy_interface_is_left_alone() {
     let r = rig(&Config::default(), dict! {});
     r.m.update_display(false);
     r.sent();
+    r.m.send_frame();
+    assert!(r.sent().is_empty(), "the panel shows it already");
+    r.clock.advance(60.0);
     r.host.world().error = Some(libc::EBUSY);
     r.m.send_frame();
     assert_eq!(r.sent().len(), 10, "five attempts for each half");
@@ -608,6 +611,7 @@ fn a_busy_interface_is_left_alone() {
         r.host.world().error = Some(error);
         r.m.send_frame();
         assert_eq!(r.sent().len(), 2);
+        r.clock.advance(60.0);
     }
 }
 

@@ -34,6 +34,15 @@ pub trait Backend: Send + Sync {
     fn publish(&self, event: &str, data: Value);
     /// Keeps an `arctis-asm://` link for a page that has yet to load.
     fn set_pending_import(&self, url: &str);
+    /// Sends the anonymous statistics once a day, if the user agreed to that.
+    fn start_statistics(&self);
+    /// Takes the shortcuts that switch devices; `notify` shows a text to the
+    /// user.
+    fn start_shortcuts(&self, notify: Box<dyn Fn(&str) + Send + Sync>);
+    /// Gives them back.
+    fn stop_shortcuts(&self);
+    /// Opens their dialog, in the page there is or the next.
+    fn edit_shortcuts(&self);
     /// The chosen theme, every key set.
     fn theme_colors(&self) -> HashMap<String, String>;
 }

@@ -27,7 +27,7 @@ export function emit(name, data) { (listeners[name] || []).forEach(fn => { try {
 
 function openEvents() {
   const es = new EventSource('/events');
-  for (const name of ['status', 'health', 'daemon', 'language', 'theme', 'settings', 'navigate', 'update', 'sonar_preset', 'import_url']) {
+  for (const name of ['status', 'health', 'daemon', 'language', 'theme', 'settings', 'navigate', 'update', 'sonar_preset', 'import_url', 'shortcuts', 'edit_shortcuts']) {
     es.addEventListener(name, ev => emit(name, JSON.parse(ev.data)));
   }
   es.onerror = () => { es.close(); setTimeout(openEvents, 2000); };
@@ -224,6 +224,7 @@ async function start() {
   // A preset applied outside the window (tray, automatic per game).
   on('sonar_preset', d => emit('eq-preset-applied', d));
   on('import_url', () => importPending().catch(console.error));
+  on('edit_shortcuts', () => editShortcuts().catch(console.error));
   on('restart-now', () => api('settings.update.restart'));
   api('settings.update.check', { force: false }).catch(() => {});
   import('./pages/settings.js').then(m => { m.runStartupDialogs(ASM); m.watchPermissionError(ASM); });
@@ -248,4 +249,10 @@ async function importPending() {
   await (await import('./pages/settings.js')).themeImported(theme.id);
   toast(t('ui', 'theme_import_success_msg', { name: theme.name }), 4000);
 }
-start().then(importPending).catch(console.error);
+// "Device shortcuts…" in the tray's menu.
+async function editShortcuts() {
+  if (!await api('shortcuts.asked')) return;
+  await navigate('settings');
+  await (await import('./pages/settings.js')).openShortcuts();
+}
+start().then(() => Promise.all([importPending(), editShortcuts()])).catch(console.error);

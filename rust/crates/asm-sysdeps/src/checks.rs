@@ -38,8 +38,8 @@ impl Scope {
 
 pub(crate) enum Install {
     Nothing,
-    /// The packages for dnf, apt and pacman.
-    Packages([&'static [&'static str]; 3]),
+    /// The packages for dnf, apt, pacman and zypper.
+    Packages([&'static [&'static str]; 4]),
     /// Packaged by a copr on Fedora, built from source on Debian.
     Rnnoise,
     /// One of ASM's own commands.
@@ -89,7 +89,7 @@ const RNNOISE_SOURCE: &str = "set -e; \
 impl Install {
     /// The command, without what gives it its privileges.
     pub(crate) fn command(&self, manager: Option<PackageManager>, init: impl Fn() -> Init) -> Option<Vec<String>> {
-        let packages = |of: &[&'static [&'static str]; 3]| {
+        let packages = |of: &[&'static [&'static str]; 4]| {
             let manager = manager?;
             Some([&manager.install()[..], of[manager as usize]].concat())
         };
@@ -99,7 +99,8 @@ impl Install {
             Install::Rnnoise => match manager? {
                 PackageManager::Dnf => vec!["bash", "-c", RNNOISE_COPR],
                 PackageManager::Apt => vec!["bash", "-c", RNNOISE_SOURCE],
-                PackageManager::Pacman => packages(&[&[], &[], &["noise-suppression-for-voice"]])?,
+                PackageManager::Pacman => packages(&[&[], &[], &["noise-suppression-for-voice"], &[]])?,
+                PackageManager::Zypper => packages(&[&[], &[], &[], &["ladspa-rnnoise"]])?,
             },
             Install::Own(argv) => argv.to_vec(),
             Install::RestartPipewire if init() == Init::Dinit => {
@@ -119,13 +120,13 @@ use Install::*;
 use Severity::*;
 
 /// What ASM needs.
-pub static CHECKS: [Check; 23] = [
+pub static CHECKS: [Check; 24] = [
     check(
         Blocking,
         "LADSPA SWH plugins (plate_1423 / sc4m_1916 / gate_1410)",
         "Spatial Audio, Smart Volume, mic noise gate",
         Probe::Ladspa(&["plate_1423.so", "sc4m_1916.so", "gate_1410.so"]),
-        Packages([&["ladspa-swh-plugins"], &["swh-plugins"], &["swh-plugins"]]),
+        Packages([&["ladspa-swh-plugins"], &["swh-plugins"], &["swh-plugins"], &["ladspa-swh-plugins"]]),
     ),
     Check {
         user_action: "On Debian, Ubuntu and derivatives the plugin is not packaged, so Install \
@@ -182,28 +183,28 @@ pub static CHECKS: [Check; 23] = [
         "pactl CLI (pulseaudio-utils)",
         "audio routing + default-sink save/restore",
         Probe::Commands(&["pactl"]),
-        Packages([&["pulseaudio-utils"], &["pulseaudio-utils"], &["libpulse"]]),
+        Packages([&["pulseaudio-utils"], &["pulseaudio-utils"], &["libpulse"], &["pulseaudio-utils"]]),
     ),
     check(
         Degraded,
         "pw-link (PipeWire CLI)",
         "loopback link cleanup",
         Probe::Commands(&["pw-link"]),
-        Packages([&["pipewire"], &["pipewire-bin"], &["pipewire"]]),
+        Packages([&["pipewire"], &["pipewire-bin"], &["pipewire"], &["pipewire-tools"]]),
     ),
     check(
         Blocking,
         "pw-loopback (PipeWire CLI)",
         "virtual Game/Chat/Media sinks",
         Probe::Commands(&["pw-loopback"]),
-        Packages([&["pipewire"], &["pipewire-bin"], &["pipewire"]]),
+        Packages([&["pipewire"], &["pipewire-bin"], &["pipewire"], &["pipewire-tools"]]),
     ),
     check(
         Blocking,
         "WirePlumber",
         "PipeWire session/policy management + routing",
         Probe::Commands(&["wireplumber"]),
-        Packages([&["wireplumber"]; 3]),
+        Packages([&["wireplumber"]; 4]),
     ),
     check(
         Blocking,
@@ -217,49 +218,56 @@ pub static CHECKS: [Check; 23] = [
         "PipeWire >= 1.0",
         "virtual sinks + filter-chain modules",
         Probe::PipewireVersion,
-        Packages([&["pipewire"]; 3]),
+        Packages([&["pipewire"]; 4]),
     ),
     check(
         Blocking,
         "wpctl (wireplumber)",
         "volume control + sink switching",
         Probe::Commands(&["wpctl"]),
-        Packages([&["wireplumber"]; 3]),
+        Packages([&["wireplumber"]; 4]),
     ),
     check(
         Degraded,
         "pw-dump (pipewire CLI)",
         "orphan stream detection in router",
         Probe::Commands(&["pw-dump"]),
-        Packages([&["pipewire"]; 3]),
+        Packages([&["pipewire"], &["pipewire"], &["pipewire"], &["pipewire-tools"]]),
+    ),
+    check(
+        Optional,
+        "pw-record (pipewire CLI)",
+        "automatic ducking (lower the others when Chat speaks)",
+        Probe::Commands(&["pw-record"]),
+        Packages([&["pipewire"], &["pipewire-bin"], &["pipewire"], &["pipewire-tools"]]),
     ),
     check(
         Optional,
         "pw-top (pipewire CLI)",
         "audio glitch (xrun) detection on the surround chain",
         Probe::Commands(&["pw-top"]),
-        Packages([&["pipewire"]; 3]),
+        Packages([&["pipewire"], &["pipewire"], &["pipewire"], &["pipewire-tools"]]),
     ),
     check(
         Optional,
         "bluetoothctl (BlueZ CLI)",
         "reconnecting a Bluetooth channel output that dropped",
         Probe::Commands(&["bluetoothctl"]),
-        Packages([&["bluez"], &["bluez"], &["bluez-utils"]]),
+        Packages([&["bluez"], &["bluez"], &["bluez-utils"], &["bluez"]]),
     ),
     check(
         Degraded,
         "pw-metadata",
         "EQ profile metadata + default-sink switching",
         Probe::Commands(&["pw-metadata"]),
-        Packages([&["pipewire"]; 3]),
+        Packages([&["pipewire"], &["pipewire"], &["pipewire"], &["pipewire-tools"]]),
     ),
     check(
         Degraded,
         "dbus-send",
         "bug-report dialog D-Bus diagnostic dump",
         Probe::Commands(&["dbus-send"]),
-        Packages([&["dbus-tools"], &["dbus-bin"], &["dbus"]]),
+        Packages([&["dbus-tools"], &["dbus-bin"], &["dbus"], &["dbus-1-tools"]]),
     ),
     Check {
         scope: Scope::Host,
@@ -268,7 +276,7 @@ pub static CHECKS: [Check; 23] = [
             "pkexec (polkit)",
             "install missing system packages from the GUI",
             Probe::HostCommand("pkexec"),
-            Packages([&["polkit"], &["policykit-1"], &["polkit"]]),
+            Packages([&["polkit"], &["policykit-1"], &["polkit"], &["pkexec"]]),
         )
     },
     Check {
@@ -280,14 +288,14 @@ pub static CHECKS: [Check; 23] = [
         "HRIR downloader (curl or wget)",
         "re-downloading the HRIR file via asm-setup",
         Probe::AnyCommand(&["curl", "wget"]),
-        Packages([&["curl"]; 3]),
+        Packages([&["curl"]; 4]),
     ),
     check(
         Degraded,
         "pgrep (procps)",
         "detecting running asm-daemon processes in asm-setup",
         Probe::Commands(&["pgrep"]),
-        Packages([&["procps-ng"], &["procps"], &["procps-ng"]]),
+        Packages([&["procps-ng"], &["procps"], &["procps-ng"], &["procps"]]),
     ),
     Check {
         user_action: "After install, run `gh auth login` once.",
@@ -296,7 +304,7 @@ pub static CHECKS: [Check; 23] = [
             "gh CLI (authenticated)",
             "one-click bug-report auto-submit",
             Probe::GhLogin,
-            Packages([&["gh"], &["gh"], &["github-cli"]]),
+            Packages([&["gh"], &["gh"], &["github-cli"], &["gh"]]),
         )
     },
 ];
@@ -308,7 +316,7 @@ pub static CLIP_CHECKS: [Check; 9] = [
         "GStreamer: screen capture (pipewiresrc)",
         "clip capture",
         Probe::GstElements(&["pipewiresrc"]),
-        Packages([&["pipewire-gstreamer"], &["gstreamer1.0-pipewire"], &["gst-plugin-pipewire"]]),
+        Packages([&["pipewire-gstreamer"], &["gstreamer1.0-pipewire"], &["gst-plugin-pipewire"], &["gstreamer-plugin-pipewire"]]),
     ),
     check(
         Blocking,
@@ -330,6 +338,13 @@ pub static CLIP_CHECKS: [Check; 9] = [
                 "gstreamer1.0-plugins-ugly",
             ],
             &["gst-plugins-base", "gst-plugins-good", "gst-plugins-bad-libs", "gst-plugins-ugly"],
+            &[
+                "gstreamer-utils",
+                "gstreamer-plugins-base",
+                "gstreamer-plugins-good",
+                "gstreamer-plugins-bad",
+                "libopenh264-8",
+            ],
         ]),
     ),
     check(
@@ -337,48 +352,48 @@ pub static CLIP_CHECKS: [Check; 9] = [
         "xrandr",
         "clip capture on X11 (picks the monitor to record)",
         Probe::Commands(&["xrandr"]),
-        Packages([&["xrandr"], &["x11-xserver-utils"], &["xorg-xrandr"]]),
+        Packages([&["xrandr"], &["x11-xserver-utils"], &["xorg-xrandr"], &["xrandr"]]),
     ),
     check(
         Optional,
         "xdotool",
         "clip capture on X11 (records the monitor you are looking at)",
         Probe::Commands(&["xdotool"]),
-        Packages([&["xdotool"]; 3]),
+        Packages([&["xdotool"]; 4]),
     ),
     check(
         Optional,
         "gst-inspect-1.0",
         "bug reports (lists the GStreamer elements present)",
         Probe::Commands(&["gst-inspect-1.0"]),
-        Packages([&["gstreamer1"], &["gstreamer1.0-tools"], &["gstreamer"]]),
+        Packages([&["gstreamer1"], &["gstreamer1.0-tools"], &["gstreamer"], &["gstreamer-utils"]]),
     ),
     check(
         Degraded,
         "ffmpeg / ffprobe",
         "clip thumbnails, track levels and export",
         Probe::Commands(&["ffmpeg", "ffprobe"]),
-        Packages([&["ffmpeg-free"], &["ffmpeg"], &["ffmpeg"]]),
+        Packages([&["ffmpeg-free"], &["ffmpeg"], &["ffmpeg"], &["ffmpeg"]]),
     ),
     check(
         Optional,
         "gio (glib2)",
         "deleting clips to the trash rather than permanently",
         Probe::Commands(&["gio"]),
-        Packages([&["glib2"], &["libglib2.0-bin"], &["glib2"]]),
+        Packages([&["glib2"], &["libglib2.0-bin"], &["glib2"], &["glib2-tools"]]),
     ),
     check(
         Optional,
         "xdg-open (xdg-utils)",
         "opening a clip or its folder in another app",
         Probe::Commands(&["xdg-open"]),
-        Packages([&["xdg-utils"]; 3]),
+        Packages([&["xdg-utils"]; 4]),
     ),
     check(
         Optional,
         "canberra-gtk-play",
         "the themed shutter sound when a clip is saved",
         Probe::Commands(&["canberra-gtk-play"]),
-        Packages([&["libcanberra-gtk3"], &["libcanberra-gtk3-module"], &["libcanberra"]]),
+        Packages([&["libcanberra-gtk3"], &["libcanberra-gtk3-module"], &["libcanberra"], &["canberra-gtk-play"]]),
     ),
 ];

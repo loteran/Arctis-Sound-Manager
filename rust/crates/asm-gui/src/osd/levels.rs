@@ -23,6 +23,11 @@ const STREAMS: [(&str, &str); 4] = [
 
 const RECONNECT: Duration = Duration::from_secs(2);
 
+/// Where the lowering while Chat speaks is noted: no part of the mix.
+fn ducking() -> f64 {
+    asm_pw::ducking_factor(&asm_base::assets::config_dir())
+}
+
 /// Reports the levels now and after every change, forever. None stands for a
 /// new connection: what follows is not a move of the mix.
 pub fn follow(mut on_levels: impl FnMut(Option<Levels>)) -> ! {
@@ -89,5 +94,5 @@ fn level(i: &SinkInputInfo) -> Option<(&'static str, i64)> {
     let (channel, _) = STREAMS.iter().find(|(_, n)| *n == name)?;
     let v = &i.volume.get()[..usize::from(i.volume.len())];
     let sum: f64 = v.iter().map(|v| f64::from(v.0) / f64::from(Volume::NORMAL.0)).sum();
-    Some((channel, volume_to_mix(sum / v.len().max(1) as f64)))
+    Some((channel, volume_to_mix(sum / v.len().max(1) as f64 / asm_pw::ducking_of(channel, ducking()))))
 }

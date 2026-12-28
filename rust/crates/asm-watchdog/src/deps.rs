@@ -53,6 +53,8 @@ pub trait Engine: Send + Sync {
     fn pw_dump_or_none(&self) -> Option<Dump>;
     /// In the graph as it is now.
     fn pw_node_exists(&self, name: &str) -> Result<bool>;
+    /// Aims the sinks that feed no EQ at the outputs chosen for them (#483).
+    fn retarget_simple_loopbacks(&self, data: &Dump);
     /// `asm_pw::Tools::ensure_loopback_link`.
     fn ensure_loopback_link(
         &self, playback: &str, target: &str, data: &Dump,

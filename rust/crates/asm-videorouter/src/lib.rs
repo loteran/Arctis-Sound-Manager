@@ -39,6 +39,16 @@ struct Sent {
     tries: u32,
 }
 
+/// One stream. An application can have several, and moving one is no move of
+/// the others. Ids are used again, so the serial and the application count.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct StreamKey {
+    native: bool,
+    id: i64,
+    app: String,
+    serial: String,
+}
+
 type AskPower = Box<dyn Fn() -> Result<HeadsetPower, String>>;
 
 /// What the router remembers between passes. Applications go by
@@ -53,8 +63,8 @@ pub struct Router {
     proc_root: PathBuf,
     reconfig_marker: PathBuf,
 
-    /// The sink index a PulseAudio application was left on.
-    pulse_placed: HashMap<String, Option<i64>>,
+    /// The sink index a PulseAudio stream was left on.
+    pulse_placed: HashMap<StreamKey, Option<i64>>,
     /// By sink-input index.
     sent: HashMap<i64, Sent>,
     /// The sink-inputs that have been seen on a sink. One pass may find a new
@@ -62,15 +72,15 @@ pub struct Router {
     settled: HashSet<i64>,
     /// The channel it was last seen on.
     last_channel: HashMap<String, String>,
-    /// The sink a native application was left on.
-    native_placed: HashMap<String, Option<String>>,
+    /// The sink a native stream was left on.
+    native_placed: HashMap<StreamKey, Option<String>>,
     /// Native stream -> the sink it was sent to.
-    native_targeted: HashMap<i64, String>,
+    native_targeted: HashMap<StreamKey, String>,
     move_times: HashMap<String, Vec<f64>>,
     /// Where it was moved to and since when, until that is learned.
-    pending: HashMap<String, (String, f64)>,
+    pending: HashMap<StreamKey, (String, f64)>,
     /// Where it was taken from the output EQ for passthrough.
-    passthrough_moved: HashMap<String, String>,
+    passthrough_moved: HashMap<StreamKey, String>,
     last_native_check: Option<f64>,
     power: Option<(f64, HeadsetPower)>,
 }
@@ -110,6 +120,16 @@ impl Router {
         self.native_targeted.clear();
         self.move_times.clear();
         self.pending.clear();
+    }
+
+    /// Forgets the streams that are gone.
+    fn forget_closed(&mut self, native: bool, live: &HashSet<StreamKey>) {
+        let keep = |k: &StreamKey| k.native != native || live.contains(k);
+        self.pulse_placed.retain(|k, _| keep(k));
+        self.native_placed.retain(|k, _| keep(k));
+        self.native_targeted.retain(|k, _| keep(k));
+        self.pending.retain(|k, _| keep(k));
+        self.passthrough_moved.retain(|k, _| keep(k));
     }
 
     fn headset_power(&mut self) -> HeadsetPower {
@@ -159,14 +179,15 @@ impl Router {
     /// Somebody moved `app` to `sink`: learns it as a pin once it has stayed
     /// there. True when the matter is settled, learned or not.
     fn confirm_move(
-        &mut self, key: &str, app: &str, sink: &str, overrides: &mut Dict, now: f64,
+        &mut self, stream: &StreamKey, app: &str, sink: &str, overrides: &mut Dict, now: f64,
     ) -> io::Result<bool> {
+        let key = stream.app.as_str();
         if self.tools.reconfig_in_progress(&self.reconfig_marker) {
             log::debug!("Audio reconfiguration in progress: ignoring move of '{app}' -> {sink}");
-            self.pending.remove(key);
+            self.pending.remove(stream);
             return Ok(false);
         }
-        if let Some((_, since)) = self.pending.get(key).filter(|(to, _)| to == sink) {
+        if let Some((_, since)) = self.pending.get(stream).filter(|(to, _)| to == sink) {
             if now - since < STABILITY_DELAY_S {
                 return Ok(false);
             }
@@ -181,7 +202,7 @@ impl Router {
                 log::info!("Manual move detected: '{app}' -> {sink} (saving override)");
                 self.pin(overrides, key, sink)?;
             }
-            self.pending.remove(key);
+            self.pending.remove(stream);
             return Ok(true);
         }
         // WirePlumber puts streams back on the headset, but not from a device
@@ -190,16 +211,16 @@ impl Router {
             .is_some_and(|p| !p.is_empty() && !is_asm_channel(p) && !is_physical_arctis(p));
         if is_physical_arctis(sink) && !pinned_elsewhere {
             log::debug!("Ignoring WirePlumber move of '{app}' -> {sink}");
-            self.pending.remove(key);
+            self.pending.remove(stream);
             return Ok(true);
         }
         if self.is_flapping(key, now) {
             log::info!("Anti-flap: ignoring move of '{app}' -> {sink} (override kept)");
-            self.pending.remove(key);
+            self.pending.remove(stream);
             return Ok(true);
         }
         log::debug!("Manual move candidate: '{app}' -> {sink} (awaiting stability)");
-        self.pending.insert(key.to_string(), (sink.to_string(), now));
+        self.pending.insert(stream.clone(), (sink.to_string(), now));
         Ok(false)
     }
 }

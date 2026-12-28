@@ -22,6 +22,7 @@ asm-svc.workspace = true
 asm-sysdeps.workspace = true
 asm-udevcheck.workspace = true
 asm-videorouter.workspace = true
+asm-watch.workspace = true
 asm-yaml.workspace = true
 libc.workspace = true
 tempfile.workspace = true

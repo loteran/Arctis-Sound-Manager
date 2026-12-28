@@ -42,6 +42,7 @@ impl Router {
                     connected = events.connect();
                     self.last_native_check = None;
                     self.clear_tracking();
+                    self.passthrough_moved.clear();
                 }
                 Wake::Tick => {
                     self.tools.clock.sleep(EVENT_DEBOUNCE_S);

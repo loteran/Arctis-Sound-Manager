@@ -34,8 +34,9 @@ pub trait Daemon: Send + Sync {
     /// Every plugged-in headset, `{id, name}`.
     fn connected(&self) -> Vec<Dict>;
     fn status_json(&self) -> String;
-    /// The headset's own output.
-    fn physical_out(&self) -> String;
+    /// The nodes of the headset, or of what generic mode uses: the output,
+    /// Chat's, the microphone.
+    fn physical_nodes(&self) -> Option<[String; 3]>;
     /// False without a display.
     fn show_splash(&self) -> bool;
     /// The entries of one of the lists of audio devices.
@@ -43,6 +44,8 @@ pub trait Daemon: Send + Sync {
     fn geocode(&self, city: &str) -> Option<GeoResult>;
     /// Puts a general setting that was just saved into effect.
     fn setting_changed(&self, name: &str, value: &Value);
+    /// Keeps the Output channel, which follows no setting, on `device`.
+    fn restore_automatic_output(&self, device: &str);
 
     fn reload_configs(&self);
     fn apply_channel_outputs(&self);
@@ -58,6 +61,8 @@ pub trait Daemon: Send + Sync {
     fn health_seen(&self);
     fn health_json(&self) -> String;
     fn repair_audio(&self) -> String;
+    /// What the behaviour watch knows, as JSON.
+    fn watch_summary(&self) -> String;
 }
 
 /// Lasts as long as the daemon is on the bus.

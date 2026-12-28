@@ -10,8 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 
 fn parity() -> Value {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../go/internal/videorouter/testdata/parity.json.gz");
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/parity.json.gz");
     let mut s = String::new();
     flate2::read::GzDecoder::new(std::fs::File::open(p).unwrap()).read_to_string(&mut s).unwrap();
     Value::loads(&s).unwrap()
@@ -269,36 +268,18 @@ fn malformed(step: &Value) -> bool {
     file("overrides").is_some_and(bad) || file("channels").is_some_and(bad)
 }
 
-/// The recording is older than these decisions, so it says nothing about
-/// what follows one: a new stream is not a move (#458), and a stream moved
-/// back to the headset loses its pin elsewhere (#444).
-fn decided_anew() -> bool {
-    TRACE.with_borrow(|t| {
-        t.iter().map(|e| text(e, "msg")).any(|m| {
-            m.ends_with("opened a new stream, that is no move")
-                || m.starts_with("Manual move candidate") && m.contains("-> alsa_output.usb-SteelSeries_Arctis")
-        })
-    })
-}
-
 #[test]
 fn ticks() {
     let fx = parity();
-    let (mut compared, mut all, mut anew) = (0, 0, 0);
+    let (mut compared, mut all) = (0, 0);
     for sc in list(&fx, "ticks") {
         let world = World::new();
         let mut router = world.router();
         let steps = list(sc, "steps");
-        let mut good = steps.iter().take_while(|s| !malformed(s)).count();
-        for (i, step) in steps[..good].iter().enumerate() {
+        let good = steps.iter().take_while(|s| !malformed(s)).count();
+        for step in &steps[..good] {
             world.step(step);
-            let before = TRACE.with_borrow(Vec::len);
             let failed = router.process_tick().is_err();
-            if decided_anew() {
-                TRACE.with_borrow_mut(|t| t.truncate(before));
-                (good, anew) = (i, anew + 1);
-                break;
-            }
             rec(dict! {"error" => failed, "ev" => "tick_end", "overrides" => world.overrides()});
         }
         let trace = list(sc, "trace");
@@ -308,7 +289,7 @@ fn ticks() {
         compared += good;
         all += steps.len();
     }
-    println!("{compared} of {all} passes compared, {anew} scenarios end early");
+    println!("{compared} of {all} passes compared");
     assert!(compared > 1000);
 }
 
@@ -342,9 +323,6 @@ fn main_loop() {
         let world = World::new();
         world.step(sc.get("init"));
         world.router().run(&mut Script { world: world.clone(), steps: steps.into_iter() });
-        if decided_anew() {
-            continue;
-        }
         rec(dict! {"ev" => "end", "overrides" => world.overrides()});
         compare(text(sc, "name"), list(sc, "trace"));
         compared += 1;

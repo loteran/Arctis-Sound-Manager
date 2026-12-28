@@ -233,6 +233,30 @@ async function buildPage() {
   page.append(h('div', { class: 'chatmix-line' },
     h('span', { class: 'chatmix-title' }, 'ChatMix'), cmChecksRow, cmChannelsLbl, cmBar, cmChatLbl));
 
+  // Automatic ducking: lowers the others while Chat speaks.
+  const DUCKING = [['ducking_light', 6], ['ducking_medium', 12], ['ducking_strong', 20]];
+  const duckBox = h('input', { type: 'checkbox' });
+  const duckAmount = h('select', { title: t('ui', 'ducking_amount_tooltip') },
+    ...DUCKING.map(([key, db]) => h('option', { value: String(db) }, `${t('ui', key)} (−${db} dB)`)));
+  const saveDucking = (name, value) => {
+    gs[name] = value;
+    api('home.set_setting', { name, value, notify: true }).catch(e => console.warn(e));
+  };
+  function refreshDucking() {
+    const amount = Number(gs.ducking_amount_db) || 12;
+    const near = DUCKING.map(d => d[1]).reduce((a, b) => (Math.abs(b - amount) < Math.abs(a - amount) ? b : a));
+    duckBox.checked = !!gs.ducking_enabled;
+    duckAmount.value = String(near);
+    duckAmount.disabled = !duckBox.checked;
+  }
+  duckBox.addEventListener('change', () => {
+    duckAmount.disabled = !duckBox.checked;
+    saveDucking('ducking_enabled', duckBox.checked);
+  });
+  duckAmount.addEventListener('change', () => saveDucking('ducking_amount_db', Number(duckAmount.value)));
+  page.append(h('div', { class: 'ducking-line' },
+    h('label', { title: t('ui', 'ducking_tooltip') }, duckBox, t('ui', 'ducking_toggle')), duckAmount));
+
   // ── other applications ───────────────────────────────────────────────────
   let unExpanded = true, unSig = null;
   const unToggle = h('button', { class: 'unassigned-toggle' });
@@ -850,8 +874,10 @@ async function buildPage() {
   handlers.status = st => { if (visible) updateStatus(st); };
   handlers.settings = d => {
     if (d?.name === 'profile') bar.setActive(d.value);
-    if (d && ['aux_enabled', 'output_channel_visible', 'streamer_mode', 'hidden_channels', 'chatmix_channels'].includes(d.name)) {
+    if (d && ['aux_enabled', 'output_channel_visible', 'streamer_mode', 'hidden_channels', 'chatmix_channels',
+      'ducking_enabled', 'ducking_amount_db'].includes(d.name)) {
       gs[d.name] = d.value;
+      if (d.name.startsWith('ducking_')) refreshDucking();
     }
   };
 
@@ -863,6 +889,7 @@ async function buildPage() {
   await applyStreamer(!!gs.streamer_mode);
   for (const ch of hidden) applyChannel(ch, false);
   refreshChatmixToggles();
+  refreshDucking();
   void hiddenOnce;
 
   let pollTimer = null, daemonTimer = null;

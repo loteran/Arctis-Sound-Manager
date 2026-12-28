@@ -6,7 +6,7 @@ use crate::feedback::clip_saved;
 use crate::paths::name;
 use crate::pipeline::FPS_CHOICES;
 use crate::screencast::forget;
-use crate::shortcut::ClipShortcut;
+use crate::shortcut::Shortcuts;
 use crate::sources::{AudioTrack, sonar_sinks_present};
 use crate::{general_get, general_set, set_enabled};
 use asm_base::{Dict, Value, dict};
@@ -281,7 +281,8 @@ struct Inner {
     /// The game autostart is not tried again for.
     autostart_failed_for: Option<String>,
     user_stopped: Option<UserStopped>,
-    shortcut: Option<Arc<ClipShortcut>>,
+    /// Whether the clip shortcut was asked for.
+    shortcut: bool,
     library_version: i64,
     closing: bool,
     /// Dropped to end the timers.
@@ -310,6 +311,7 @@ impl Inner {
 pub struct Recorder {
     backend: Box<dyn Backend>,
     publish: Box<dyn Fn(State) + Send + Sync>,
+    shortcuts: Arc<Shortcuts>,
     inner: Mutex<Inner>,
     /// One game poll, and one save, at a time; another meanwhile is dropped.
     polling: AtomicBool,
@@ -334,17 +336,20 @@ impl Drop for Busy<'_> {
 impl Recorder {
     /// `publish` is given the state whenever it changes, on any thread.
     pub fn new(
-        tools: Arc<Tools>, game_name: GameName, publish: impl Fn(State) + Send + Sync + 'static,
+        tools: Arc<Tools>, game_name: GameName, shortcuts: Arc<Shortcuts>,
+        publish: impl Fn(State) + Send + Sync + 'static,
     ) -> Arc<Recorder> {
-        Self::with_backend(Desktop { tools, game_name }, publish)
+        Self::with_backend(Desktop { tools, game_name }, shortcuts, publish)
     }
 
     pub fn with_backend(
-        backend: impl Backend + 'static, publish: impl Fn(State) + Send + Sync + 'static,
+        backend: impl Backend + 'static, shortcuts: Arc<Shortcuts>,
+        publish: impl Fn(State) + Send + Sync + 'static,
     ) -> Arc<Recorder> {
         let r = Recorder {
             backend: Box::new(backend),
             publish: Box::new(publish),
+            shortcuts,
             inner: Mutex::new(Inner {
                 capture: None,
                 error: None,
@@ -359,7 +364,7 @@ impl Recorder {
                 game_gone_since: None,
                 autostart_failed_for: None,
                 user_stopped: None,
-                shortcut: None,
+                shortcut: false,
                 library_version: 0,
                 closing: false,
                 timers: None,
@@ -380,35 +385,23 @@ impl Recorder {
     /// Starts the status and game timers, and binds the shortcut.
     pub fn run(self: &Arc<Self>) {
         let (tx, stop) = channel();
-        let shortcut = Arc::new(ClipShortcut::default());
         {
             let mut st = self.lock();
             if st.closing || st.timers.is_some() {
                 return;
             }
             st.timers = Some(tx);
-            st.shortcut = Some(shortcut.clone());
+            st.shortcut = true;
         }
-        let me = Arc::downgrade(self);
-        std::thread::spawn(move || {
-            let (pressed, changed) = (me.clone(), me.clone());
-            // Off the thread of the portal's signals: a save must not hold
-            // those up.
-            let on_press = move || {
-                if let Some(r) = pressed.upgrade() {
-                    std::thread::spawn(move || r.on_shortcut());
-                }
-            };
-            let on_change = move || {
-                if let Some(r) = changed.upgrade() {
-                    r.publish();
-                }
-            };
-            shortcut.bind(on_press, on_change);
-            if let Some(r) = me.upgrade() {
-                r.publish();
-            }
-        });
+        let (pressed, changed) = (Arc::downgrade(self), Arc::downgrade(self));
+        self.shortcuts.set_clip(
+            move || {
+                pressed.upgrade().inspect(|r| r.on_shortcut());
+            },
+            move || {
+                changed.upgrade().inspect(|r| r.publish());
+            },
+        );
         let me = Arc::downgrade(self);
         std::thread::spawn(move || {
             let mut polled: Option<Instant> = None;
@@ -435,11 +428,11 @@ impl Recorder {
                 return;
             }
             st.timers = None;
-            st.shortcut.take()
+            std::mem::take(&mut st.shortcut)
         };
         self.stop_capture();
-        if let Some(s) = shortcut {
-            s.close();
+        if shortcut {
+            self.shortcuts.remove_clip();
         }
     }
 
@@ -459,14 +452,13 @@ impl Recorder {
                 seconds: st.seconds,
                 shortcut: String::new(),
                 shortcut_available: false,
-                shortcut_exists: st.shortcut.is_some(),
+                shortcut_exists: st.shortcut,
                 library_version: st.library_version,
             };
-            (state, st.capture.clone(), st.game.clone(), st.shortcut.clone())
+            (state, st.capture.clone(), st.game.clone(), st.shortcut)
         };
-        if let Some(s) = shortcut {
-            state.shortcut = s.current_trigger();
-            state.shortcut_available = s.available();
+        if shortcut {
+            (state.shortcut, state.shortcut_available) = self.shortcuts.clip();
         }
         if state.status.kind == StatusKind::Live {
             match capture {
@@ -753,8 +745,8 @@ impl Recorder {
 
     /// Opens the desktop's shortcut editor.
     pub fn configure_shortcut(&self) {
-        let shortcut = self.lock().shortcut.clone();
-        if shortcut.is_some_and(|s| !s.configure()) {
+        let shortcut = self.lock().shortcut;
+        if shortcut && !self.shortcuts.configure() {
             self.set_status(Status::key("clips_shortcut_no_editor"));
         }
     }
@@ -975,7 +967,7 @@ mod tests {
 
     fn recorder(autostart: bool) -> (Arc<Recorder>, Arc<World>) {
         let w = Arc::new(World { autostart, ..Default::default() });
-        (Recorder::with_backend(w.clone(), |_| {}), w)
+        (Recorder::with_backend(w.clone(), Shortcuts::new(), |_| {}), w)
     }
 
     /// Polls with `game` running, `after` seconds later: capturing then?

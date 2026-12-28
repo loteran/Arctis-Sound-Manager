@@ -12,6 +12,7 @@ pub const STEELSERIES_VENDOR: i64 = 0x1038;
 pub const STEELSERIES_VENDOR_ID: &str = "0x1038";
 
 static NICK_SUFFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r" #[0-9]+$").unwrap());
+static HDMI_NICK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^HDMI [0-9]+$").unwrap());
 static PROFILE_WORDS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(stereo|mono|surround-?[0-9]*|multichannel)").unwrap());
 
@@ -30,15 +31,24 @@ pub fn app_override_key(name: &str, binary: &str) -> String {
     if generic && !binary.is_empty() { format!("{name}|{binary}") } else { name.to_string() }
 }
 
-/// Nicks several sinks share ("USB Audio", "USB Audio #2"): which sink holds
-/// which may change at any boot.
+fn is_hdmi_node(name: &str) -> bool {
+    name.starts_with("alsa_output.") && name.rsplit('.').next().is_some_and(|s| s.contains("hdmi"))
+}
+
+/// Nicks that do not tell which sink is meant. Those several sinks share
+/// ("USB Audio", "USB Audio #2"): which sink holds which may change at any
+/// boot. And those of HDMI outputs: the same one is "Q95A" when the TV was on
+/// as PipeWire made the node, else "HDMI 0".
 pub fn unstable_nicks(sinks: &[Sink]) -> HashSet<String> {
     let nicks = || sinks.iter().map(|s| s.prop("node.nick")).filter(|n| !n.is_empty());
     let mut groups: HashMap<_, usize> = HashMap::new();
     for n in nicks() {
         *groups.entry(NICK_SUFFIX.replace(n, "")).or_default() += 1;
     }
-    nicks().filter(|n| groups[&NICK_SUFFIX.replace(n, "")] > 1).map(str::to_string).collect()
+    let hdmi = |s: &&Sink| HDMI_NICK.is_match(s.prop("node.nick")) || is_hdmi_node(&s.name);
+    let shared = nicks().filter(|n| groups[&NICK_SUFFIX.replace(n, "")] > 1);
+    let hdmi = sinks.iter().filter(hdmi).map(|s| s.prop("node.nick")).filter(|n| !n.is_empty());
+    shared.chain(hdmi).map(str::to_string).collect()
 }
 
 /// The id a setting stores for a sink: its nick when that is unique.
@@ -49,18 +59,26 @@ pub fn sink_identity<'a>(s: &'a Sink, unstable: &HashSet<String>) -> &'a str {
     if use_name { node_name } else { nick }
 }
 
-/// Settings (name -> saved value) holding a nick that is not unique, with
-/// the node name to store instead. Unresolvable ones are left out.
+/// Settings (name -> saved value) holding an unstable nick, with the node
+/// name to store instead. Unresolvable ones are left out.
+///
+/// `remembered` is nick -> node name as last resolved. It places an HDMI nick
+/// no sink has: the TV is off this time, or not in the graph yet.
 pub fn migrate_unstable_sink_ids(
-    values: &IndexMap<String, String>, sinks: &[Sink],
+    values: &IndexMap<String, String>, sinks: &[Sink], remembered: &HashMap<String, String>,
 ) -> IndexMap<String, String> {
     let unstable = unstable_nicks(sinks);
     values
         .iter()
-        .filter(|(_, v)| unstable.contains(*v))
+        .filter(|(_, v)| !v.is_empty())
         .filter_map(|(k, v)| {
             let mut owners = sinks.iter().filter(|s| s.prop("node.nick") == v);
-            let (Some(s), None) = (owners.next(), owners.next()) else { return None };
+            let (owner, another) = (owners.next(), owners.next());
+            if owner.is_none() {
+                let node = remembered.get(v).filter(|n| *n != v && is_hdmi_node(n))?;
+                return Some((k.clone(), node.clone()));
+            }
+            let (Some(s), None, true) = (owner, another, unstable.contains(v)) else { return None };
             let name = first_non_empty(&[s.prop("node.name"), &s.name]);
             (!name.is_empty()).then(|| (k.clone(), name.to_string()))
         })

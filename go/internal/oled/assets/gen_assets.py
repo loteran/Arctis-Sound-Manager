@@ -256,7 +256,7 @@ def stamps():
                 d, x, y, h, bool(muted))))
     for icon in range(6):
         items.append(stamp(f'weather:{icon}', lambda d, x, y: OledRenderer._draw_weather_icon_id(
-            None, d, x, y, icon)))
+            OledRenderer, d, x, y, icon)))
     out = b'ASMSTMP1' + struct.pack('<H', len(items)) + b''.join(items)
     (OUT / 'stamps.bin.gz').write_bytes(gzip.compress(out, mtime=0))
     print('stamps:', len(items))

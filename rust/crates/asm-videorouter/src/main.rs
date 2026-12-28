@@ -59,6 +59,7 @@ fn main() -> ExitCode {
     if let Err(e) = OutputProfiles::system(Arc::new(tools())).spawn() {
         log::warn!("Automatic profile per output unavailable: {e}");
     }
+    asm_watch::start("router");
     let bus = DBusCaller::default();
     let mut router = Router::new(tools(), move || ask_daemon(&bus), "/proc".into(), reconfig_marker_path());
     router.run(&mut LiveEvents::new(live, stop));

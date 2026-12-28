@@ -41,6 +41,7 @@ pub struct System {
     pub(crate) init: OnceLock<Init>,
     pub(crate) clips_enabled: fn() -> bool,
     pub(crate) udev_rules_valid: fn() -> bool,
+    pub(crate) openh264_encodes: fn() -> bool,
     pub(crate) fetch: Fetch,
     /// Where musl's loader would be.
     pub(crate) lib_dirs: Vec<PathBuf>,
@@ -62,6 +63,7 @@ impl System {
             init: OnceLock::new(),
             clips_enabled: || asm_general::Settings::load(None).get_bool("clips_enabled"),
             udev_rules_valid: || asm_udevcheck::status() == asm_udevcheck::Status::Ok,
+            openh264_encodes,
             fetch: Arc::new(http_get),
             lib_dirs: vec!["/lib".into(), "/usr/lib".into()],
         }
@@ -165,7 +167,9 @@ impl System {
             Probe::GstEncoding => {
                 let needed = ["appsrc", "opusenc", "pulsesrc", "matroskamux", "h264parse"];
                 needed.iter().all(|n| self.has_gst_element(n))
-                    && H264_ENCODERS.iter().any(|n| self.has_gst_element(n))
+                    && H264_ENCODERS
+                        .iter()
+                        .any(|n| self.has_gst_element(n) && (*n != "openh264enc" || (self.openh264_encodes)()))
             }
         }
     }
@@ -174,6 +178,31 @@ impl System {
         let inspect = (self.plugins.which)("gst-inspect-1.0");
         inspect.is_some_and(|i| self.succeeds(&[&i, name], 10.0))
     }
+}
+
+/// False when libopenh264 is the empty stand-in that openSUSE and Fedora ship
+/// for packages to link to: GStreamer lists its encoder, and it fails on the
+/// first frame. A library that cannot be asked may be a good one.
+pub fn openh264_encodes() -> bool {
+    use std::ffi::{c_int, c_void};
+    type Create = unsafe extern "C" fn(*mut *mut c_void) -> c_int;
+    type Destroy = unsafe extern "C" fn(*mut c_void);
+    for name in ["libopenh264.so.8", "libopenh264.so.7"] {
+        // SAFETY: the two functions are declared as in codec_api.h, and the
+        // encoder is only handed back to the library that made it.
+        unsafe {
+            let Ok(lib) = libloading::Library::new(name) else { continue };
+            let Ok(create) = lib.get::<Create>(b"WelsCreateSVCEncoder\0") else { continue };
+            let Ok(destroy) = lib.get::<Destroy>(b"WelsDestroySVCEncoder\0") else { continue };
+            let mut encoder = std::ptr::null_mut();
+            if create(&mut encoder) != 0 || encoder.is_null() {
+                return false;
+            }
+            destroy(encoder);
+            return true;
+        }
+    }
+    true
 }
 
 /// The major version in "Compiled with libpipewire 1.2.7".

@@ -9704,7 +9704,7 @@
     "home/.config/systemd/user/arctis-gui.service": {
      "sha": "9a7d96b59fb1b5dbd9d07c8dfb0af7c841428552d1e6146f52e3d676452cc81c",
      "mode": 420,
-     "text": "[Unit]\nDescription=Arctis Sound Manager — System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
+     "text": "[Unit]\nDescription=Arctis Sound Manager — System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n# Uninstalled (pipx, or a home the package could not clean): do not retry forever.\nConditionPathExists=/usr/bin/asm-gui\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n"
     },
     "home/.config/systemd/user/arctis-manager.service": {
      "sha": "7a36f27ab92d3ce68b75577830be6bf6d14bc2d31c3b505486eee9f6d6170321",

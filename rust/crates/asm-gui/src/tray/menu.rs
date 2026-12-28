@@ -21,6 +21,7 @@ pub enum Action {
     RestartAudioEngine,
     RestartAsm,
     RegenerateConfigs,
+    DeviceShortcuts,
     Exit,
 }
 
@@ -91,6 +92,7 @@ impl Context<'_> {
         m.extend(self.game_presets());
         m.extend([separator(), entry(tr("reclaim_audio"), Action::ReclaimAudio)]);
         m.extend(self.sinks.as_ref().map(|s| self.output_routing(s)).into_iter().flatten());
+        m.push(entry(format!("{}…", tr("device_shortcuts")), Action::DeviceShortcuts));
         m.extend([separator(), self.maintenance()]);
 
         for category in self.status.as_dict().into_iter().flat_map(|d| d.values()) {

@@ -77,8 +77,8 @@
   },
   {
    "osrel": "ID_LIKE=\"suse opensuse\"\nID=opensuse-tumbleweed\n",
-   "distro": "unknown",
-   "pkgmgr": null
+   "distro": "opensuse-tumbleweed",
+   "pkgmgr": "zypper"
   },
   {
    "osrel": "ID=pop\n",
@@ -289,6 +289,20 @@
      "name": "pw-dump (pipewire CLI)",
      "severity": "degraded",
      "feature": "orphan stream detection in router",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "dnf",
+      "install",
+      "-y",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
      "scope": "container",
      "user_action": "",
      "install": [
@@ -906,6 +920,20 @@
      "name": "pw-dump (pipewire CLI)",
      "severity": "degraded",
      "feature": "orphan stream detection in router",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "dnf",
+      "install",
+      "-y",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
      "scope": "container",
      "user_action": "",
      "install": [
@@ -1536,6 +1564,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "dnf",
+      "install",
+      "-y",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -2155,6 +2197,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "dnf",
+      "install",
+      "-y",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -2776,6 +2832,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "apt-get",
+      "install",
+      "-y",
+      "pipewire-bin"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -3039,7 +3109,8 @@
       "apt-get",
       "install",
       "-y",
-      "python3-gi"
+      "python3-gi",
+      "gir1.2-gstreamer-1.0"
      ],
      "remove": [
       "apt-get",
@@ -3409,6 +3480,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "apt-get",
+      "install",
+      "-y",
+      "pipewire-bin"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -3670,7 +3755,8 @@
       "apt-get",
       "install",
       "-y",
-      "python3-gi"
+      "python3-gi",
+      "gir1.2-gstreamer-1.0"
      ],
      "remove": [
       "apt-get",
@@ -4040,6 +4126,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "apt-get",
+      "install",
+      "-y",
+      "pipewire-bin"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -4303,7 +4403,8 @@
       "apt-get",
       "install",
       "-y",
-      "python3-gi"
+      "python3-gi",
+      "gir1.2-gstreamer-1.0"
      ],
      "remove": [
       "apt-get",
@@ -4673,6 +4774,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "apt-get",
+      "install",
+      "-y",
+      "pipewire-bin"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -4934,7 +5049,8 @@
       "apt-get",
       "install",
       "-y",
-      "python3-gi"
+      "python3-gi",
+      "gir1.2-gstreamer-1.0"
      ],
      "remove": [
       "apt-get",
@@ -5304,6 +5420,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "apt-get",
+      "install",
+      "-y",
+      "pipewire-bin"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -5567,7 +5697,8 @@
       "apt-get",
       "install",
       "-y",
-      "python3-gi"
+      "python3-gi",
+      "gir1.2-gstreamer-1.0"
      ],
      "remove": [
       "apt-get",
@@ -5937,6 +6068,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "apt-get",
+      "install",
+      "-y",
+      "pipewire-bin"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -6198,7 +6343,8 @@
       "apt-get",
       "install",
       "-y",
-      "python3-gi"
+      "python3-gi",
+      "gir1.2-gstreamer-1.0"
      ],
      "remove": [
       "apt-get",
@@ -6566,6 +6712,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "apt-get",
+      "install",
+      "-y",
+      "pipewire-bin"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -6827,7 +6987,8 @@
       "apt-get",
       "install",
       "-y",
-      "python3-gi"
+      "python3-gi",
+      "gir1.2-gstreamer-1.0"
      ],
      "remove": [
       "apt-get",
@@ -7176,6 +7337,20 @@
      "name": "pw-dump (pipewire CLI)",
      "severity": "degraded",
      "feature": "orphan stream detection in router",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "pacman",
+      "-S",
+      "--noconfirm",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
      "scope": "container",
      "user_action": "",
      "install": [
@@ -7802,6 +7977,20 @@
      "name": "pw-dump (pipewire CLI)",
      "severity": "degraded",
      "feature": "orphan stream detection in router",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "pacman",
+      "-S",
+      "--noconfirm",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
      "scope": "container",
      "user_action": "",
      "install": [
@@ -8441,6 +8630,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "pacman",
+      "-S",
+      "--noconfirm",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -9058,6 +9261,20 @@
      "name": "pw-dump (pipewire CLI)",
      "severity": "degraded",
      "feature": "orphan stream detection in router",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "pacman",
+      "-S",
+      "--noconfirm",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
      "scope": "container",
      "user_action": "",
      "install": [
@@ -9697,6 +9914,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "pacman",
+      "-S",
+      "--noconfirm",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -10324,6 +10555,20 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "dnf",
+      "install",
+      "-y",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -10899,6 +11144,15 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": null,
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -11347,6 +11601,20 @@
      "name": "pw-dump (pipewire CLI)",
      "severity": "degraded",
      "feature": "orphan stream detection in router",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "dnf",
+      "install",
+      "-y",
+      "pipewire"
+     ],
+     "remove": null
+    },
+    {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
      "scope": "container",
      "user_action": "",
      "install": [
@@ -11933,6 +12201,15 @@
      "remove": null
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": null,
+     "remove": null
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "severity": "optional",
      "feature": "audio glitch (xrun) detection on the surround chain",
@@ -12211,7 +12488,12 @@
      "feature": "Spatial Audio, Smart Volume, mic noise gate",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "ladspa-swh-plugins"
+     ],
      "remove": null
     },
     {
@@ -12220,7 +12502,12 @@
      "feature": "ClearCast mic noise suppression",
      "scope": "container",
      "user_action": "On Debian, Ubuntu and derivatives the plugin is not packaged, so Install builds it from source (downloads git/cmake/build-essential, compiles the LADSPA plugin only — takes a moment). Without it, only ClearCast mic noise suppression is unavailable.",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "ladspa-rnnoise"
+     ],
      "remove": null
     },
     {
@@ -12275,7 +12562,12 @@
      "feature": "audio routing + default-sink save/restore",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "pulseaudio-utils"
+     ],
      "remove": null
     },
     {
@@ -12284,7 +12576,12 @@
      "feature": "loopback link cleanup",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "pipewire-tools"
+     ],
      "remove": null
     },
     {
@@ -12293,7 +12590,12 @@
      "feature": "virtual Game/Chat/Media sinks",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "pipewire-tools"
+     ],
      "remove": null
     },
     {
@@ -12302,7 +12604,12 @@
      "feature": "PipeWire session/policy management + routing",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "wireplumber"
+     ],
      "remove": null
     },
     {
@@ -12326,7 +12633,12 @@
      "feature": "virtual sinks + filter-chain modules",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "pipewire"
+     ],
      "remove": null
     },
     {
@@ -12335,7 +12647,12 @@
      "feature": "volume control + sink switching",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "wireplumber"
+     ],
      "remove": null
     },
     {
@@ -12344,7 +12661,26 @@
      "feature": "orphan stream detection in router",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "pipewire-tools"
+     ],
+     "remove": null
+    },
+    {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "pipewire-tools"
+     ],
      "remove": null
     },
     {
@@ -12353,7 +12689,12 @@
      "feature": "audio glitch (xrun) detection on the surround chain",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "pipewire-tools"
+     ],
      "remove": null
     },
     {
@@ -12362,7 +12703,12 @@
      "feature": "reconnecting a Bluetooth channel output that dropped",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "bluez"
+     ],
      "remove": null
     },
     {
@@ -12371,7 +12717,12 @@
      "feature": "USB device control (HID commands)",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "libusb-1_0-0"
+     ],
      "remove": null
     },
     {
@@ -12380,7 +12731,12 @@
      "feature": "UI translations (i18n)",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "python3-Babel"
+     ],
      "remove": null
     },
     {
@@ -12389,7 +12745,12 @@
      "feature": "USB hotplug (event-driven)",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "python3-pyudev"
+     ],
      "remove": null
     },
     {
@@ -12398,7 +12759,12 @@
      "feature": "audio control (sinks, streams, volumes)",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "python3-pulsectl"
+     ],
      "remove": null
     },
     {
@@ -12407,7 +12773,12 @@
      "feature": "settings D-Bus service + GUI ↔ daemon comms",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "python3-dbus_next"
+     ],
      "remove": null
     },
     {
@@ -12416,7 +12787,12 @@
      "feature": "device YAML configs",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "python3-ruamel.yaml"
+     ],
      "remove": null
     },
     {
@@ -12425,7 +12801,12 @@
      "feature": "entire GUI",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "python3-pyside6"
+     ],
      "remove": null
     },
     {
@@ -12434,7 +12815,12 @@
      "feature": "USB device control (HID commands)",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "python3-pyusb"
+     ],
      "remove": null
     },
     {
@@ -12443,7 +12829,12 @@
      "feature": "EQ profile metadata + default-sink switching",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "pipewire-tools"
+     ],
      "remove": null
     },
     {
@@ -12452,7 +12843,12 @@
      "feature": "bug-report dialog D-Bus diagnostic dump",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "dbus-1-tools"
+     ],
      "remove": null
     },
     {
@@ -12461,7 +12857,12 @@
      "feature": "GameDAC OLED rendering",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "python3-Pillow"
+     ],
      "remove": null
     },
     {
@@ -12470,7 +12871,12 @@
      "feature": "install missing system packages from the GUI",
      "scope": "host",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "pkexec"
+     ],
      "remove": null
     },
     {
@@ -12488,7 +12894,12 @@
      "feature": "re-downloading the HRIR file via asm-setup",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "curl"
+     ],
      "remove": null
     },
     {
@@ -12497,7 +12908,12 @@
      "feature": "detecting running asm-daemon processes in asm-setup",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "procps"
+     ],
      "remove": null
     },
     {
@@ -12506,7 +12922,12 @@
      "feature": "one-click bug-report auto-submit",
      "scope": "container",
      "user_action": "After install, run `gh auth login` once.",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "gh"
+     ],
      "remove": null
     }
    ],
@@ -12517,7 +12938,13 @@
      "feature": "clip capture",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "python3-gobject",
+      "typelib-1_0-Gst-1_0"
+     ],
      "remove": null
     },
     {
@@ -12526,8 +12953,18 @@
      "feature": "clip capture",
      "scope": "container",
      "user_action": "",
-     "install": null,
-     "remove": null
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "gstreamer-plugin-pipewire"
+     ],
+     "remove": [
+      "rpm",
+      "-e",
+      "-v",
+      "gstreamer-plugin-pipewire"
+     ]
     },
     {
      "name": "GStreamer: encoding and muxing",
@@ -12535,7 +12972,16 @@
      "feature": "clip capture",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "gstreamer-utils",
+      "gstreamer-plugins-base",
+      "gstreamer-plugins-good",
+      "gstreamer-plugins-bad",
+      "libopenh264-8"
+     ],
      "remove": null
     },
     {
@@ -12544,7 +12990,12 @@
      "feature": "clip capture on X11 (picks the monitor to record)",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "xrandr"
+     ],
      "remove": null
     },
     {
@@ -12553,7 +13004,12 @@
      "feature": "clip capture on X11 (records the monitor you are looking at)",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "xdotool"
+     ],
      "remove": null
     },
     {
@@ -12562,7 +13018,12 @@
      "feature": "bug reports (lists the GStreamer elements present)",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "gstreamer-utils"
+     ],
      "remove": null
     },
     {
@@ -12571,8 +13032,18 @@
      "feature": "clip thumbnails, track levels and export",
      "scope": "container",
      "user_action": "",
-     "install": null,
-     "remove": null
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "ffmpeg"
+     ],
+     "remove": [
+      "rpm",
+      "-e",
+      "-v",
+      "ffmpeg"
+     ]
     },
     {
      "name": "gio (glib2)",
@@ -12580,7 +13051,12 @@
      "feature": "deleting clips to the trash rather than permanently",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "glib2-tools"
+     ],
      "remove": null
     },
     {
@@ -12589,7 +13065,12 @@
      "feature": "opening a clip or its folder in another app",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "xdg-utils"
+     ],
      "remove": null
     },
     {
@@ -12598,7 +13079,12 @@
      "feature": "the themed shutter sound when a clip is saved",
      "scope": "container",
      "user_action": "",
-     "install": null,
+     "install": [
+      "zypper",
+      "install",
+      "-y",
+      "canberra-gtk-play"
+     ],
      "remove": null
     }
    ],
@@ -12803,6 +13289,20 @@
       "install",
       "-y",
       "pipewire"
+     ],
+     "remove": null
+    },
+    {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
+     "scope": "container",
+     "user_action": "",
+     "install": [
+      "apt-get",
+      "install",
+      "-y",
+      "pipewire-bin"
      ],
      "remove": null
     },
@@ -13068,7 +13568,8 @@
       "apt-get",
       "install",
       "-y",
-      "python3-gi"
+      "python3-gi",
+      "gir1.2-gstreamer-1.0"
      ],
      "remove": [
       "apt-get",
@@ -13377,6 +13878,15 @@
      "name": "pw-dump (pipewire CLI)",
      "severity": "degraded",
      "feature": "orphan stream detection in router",
+     "scope": "container",
+     "user_action": "",
+     "install": null,
+     "remove": null
+    },
+    {
+     "name": "pw-record (pipewire CLI)",
+     "severity": "optional",
+     "feature": "automatic ducking (lower the others when Chat speaks)",
      "scope": "container",
      "user_action": "",
      "install": null,
@@ -13778,6 +14288,10 @@
      "ok": true
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": true
     },
@@ -13908,6 +14422,10 @@
      "ok": true
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": true
     },
@@ -13981,7 +14499,9 @@
     }
    ],
    "failing": [],
-   "failing_optional": [],
+   "failing_optional": [
+    "pw-record (pipewire CLI)"
+   ],
    "failing_blocking": [],
    "finds": {
     "plate_1423.so": "<ROOT>/lad/usr/lib/ladspa/plate_1423.so",
@@ -14241,6 +14761,10 @@
      "ok": false
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": false
     },
@@ -14411,6 +14935,10 @@
      "ok": false
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": false
     },
@@ -14565,6 +15093,7 @@
     "PipeWire >= 1.0",
     "wpctl (wireplumber)",
     "pw-dump (pipewire CLI)",
+    "pw-record (pipewire CLI)",
     "pw-top (pipewire CLI)",
     "bluetoothctl (BlueZ CLI)",
     "libusb-1.0",
@@ -14967,6 +15496,10 @@
      "ok": true
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": true
     },
@@ -15137,6 +15670,10 @@
      "ok": true
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": true
     },
@@ -15257,6 +15794,7 @@
    ],
    "failing_optional": [
     "pipewire-pulse running",
+    "pw-record (pipewire CLI)",
     "gh CLI (authenticated)",
     "GStreamer: screen capture (pipewiresrc)",
     "GStreamer: encoding and muxing",
@@ -15481,6 +16019,10 @@
      "ok": false
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": false
     },
@@ -15611,6 +16153,10 @@
      "ok": false
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": false
     },
@@ -15721,6 +16267,7 @@
     "PipeWire >= 1.0",
     "wpctl (wireplumber)",
     "pw-dump (pipewire CLI)",
+    "pw-record (pipewire CLI)",
     "pw-top (pipewire CLI)",
     "bluetoothctl (BlueZ CLI)",
     "babel (python module)",
@@ -15946,6 +16493,10 @@
      "ok": false
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": true
     },
@@ -16116,6 +16667,10 @@
      "ok": false
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": true
     },
@@ -16273,6 +16828,7 @@
     "PipeWire >= 1.0",
     "wpctl (wireplumber)",
     "pw-dump (pipewire CLI)",
+    "pw-record (pipewire CLI)",
     "bluetoothctl (BlueZ CLI)",
     "babel (python module)",
     "pyudev (python module)",
@@ -16548,6 +17104,10 @@
      "ok": false
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": false
     },
@@ -16678,6 +17238,10 @@
      "ok": false
     },
     {
+     "name": "pw-record (pipewire CLI)",
+     "ok": false
+    },
+    {
      "name": "pw-top (pipewire CLI)",
      "ok": false
     },
@@ -16791,6 +17355,7 @@
     "PipeWire >= 1.0",
     "wpctl (wireplumber)",
     "pw-dump (pipewire CLI)",
+    "pw-record (pipewire CLI)",
     "pw-top (pipewire CLI)",
     "bluetoothctl (BlueZ CLI)",
     "babel (python module)",

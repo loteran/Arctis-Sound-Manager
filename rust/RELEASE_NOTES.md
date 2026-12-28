@@ -23,6 +23,7 @@ sudo pacman -S arctis-sound-manager
 ### Known limits
 
 - There is no `.deb` or `.rpm`; Bazzite and SteamOS are untested.
-- Missing compared with v1.7.25: device shortcuts (`asm-cli cycle`), automatic ducking, and the latest fixes, such as remembering an HDMI output.
+- The headset is only driven through hidraw. There is no libusb mode, and so no *Headset access* setting.
+- Everything else in v1.7.25 is there: device shortcuts (`asm-cli cycle`), automatic ducking, the behaviour watch (`asm-cli watch`), openSUSE packages, HDMI outputs that stay selected. Some of it has only been tested without real hardware: ducking, shortcuts on Hyprland, the Arctis Pro Wireless.
 
 Please say **V.R.0.1** in your bug reports.

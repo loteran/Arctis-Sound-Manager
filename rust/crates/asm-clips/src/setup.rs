@@ -27,15 +27,26 @@ pub enum PackageManager {
     Dnf,
     Apt,
     Pacman,
+    Zypper,
 }
 
 use PackageManager::*;
 
-const DISTROS: [(PackageManager, &[&str]); 3] = [
+const DISTROS: [(PackageManager, &[&str]); 4] = [
     (Dnf, &["fedora", "nobara", "rhel", "centos", "rocky", "almalinux"]),
     (Apt, &["debian", "ubuntu", "linuxmint", "pop", "elementary", "neon"]),
     (Pacman, &["arch", "cachyos", "endeavouros", "manjaro", "garuda", "artix"]),
+    (Zypper, &["opensuse", "opensuse-tumbleweed", "opensuse-slowroll", "opensuse-leap", "suse", "sles"]),
 ];
+
+fn os_release() -> String {
+    std::fs::read_to_string("/etc/os-release").unwrap_or_default()
+}
+
+fn rolling_suse(os_release: &str) -> bool {
+    let id = os_release.lines().find_map(|l| l.trim().strip_prefix("ID=")).unwrap_or("");
+    matches!(id.trim_matches(['"', '\'']), "opensuse-tumbleweed" | "opensuse-slowroll")
+}
 
 impl PackageManager {
     fn of(distro: &str) -> Option<Self> {
@@ -44,7 +55,7 @@ impl PackageManager {
 
     /// This machine's, from `/etc/os-release`.
     pub fn detect() -> Option<Self> {
-        Self::from_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default())
+        Self::from_os_release(&os_release())
     }
 
     fn from_os_release(text: &str) -> Option<Self> {
@@ -67,6 +78,9 @@ impl PackageManager {
             (Apt, true) => &["apt-get", "remove", "-y"],
             (Pacman, false) => &["pacman", "-S", "--noconfirm"],
             (Pacman, true) => &["pacman", "-Rs", "--noconfirm"],
+            (Zypper, false) => &["zypper", "install", "-y"],
+            // zypper would take along whatever depends on the package.
+            (Zypper, true) => &["rpm", "-e", "-v"],
         }
     }
 
@@ -76,6 +90,9 @@ impl PackageManager {
             Pacman => "sudo pacman -Syu",
             Apt => "sudo apt update && sudo apt full-upgrade",
             Dnf => "sudo dnf upgrade",
+            // Tumbleweed and Slowroll are upgraded as a whole; Leap is not.
+            Zypper if rolling_suse(&os_release()) => "sudo zypper dup",
+            Zypper => "sudo zypper update",
         }
     }
 }
@@ -89,8 +106,8 @@ enum Detect {
     Encoding(&'static [&'static str]),
 }
 
-/// Package names for dnf, apt and pacman.
-type Packages = [&'static [&'static str]; 3];
+/// Package names for dnf, apt, pacman and zypper.
+type Packages = [&'static [&'static str]; 4];
 
 /// One Clips dependency.
 #[derive(Clone, Copy, Debug)]
@@ -121,7 +138,9 @@ impl DepCheck {
             Detect::Elements(l) => l.iter().all(|e| gst_element_available(run, e)),
             Detect::Encoding(l) => {
                 l.iter().all(|e| gst_element_available(run, e))
-                    && H264_ENCODERS.iter().any(|e| gst_element_available(run, e))
+                    && H264_ENCODERS.iter().any(|e| {
+                        gst_element_available(run, e) && (*e != "openh264enc" || asm_sysdeps::openh264_encodes())
+                    })
             }
         }
     }
@@ -145,8 +164,14 @@ pub const CLIP_DEP_CHECKS: [DepCheck; 9] = [
         severity: Severity::Blocking,
         feature: "clip capture",
         detect: Detect::Elements(&["pipewiresrc"]),
-        install: [&["pipewire-gstreamer"], &["gstreamer1.0-pipewire"], &["gst-plugin-pipewire"]],
-        remove: Some([&["pipewire-gstreamer"], &["gstreamer1.0-pipewire"], &["gst-plugin-pipewire"]]),
+        install: [
+            &["pipewire-gstreamer"], &["gstreamer1.0-pipewire"], &["gst-plugin-pipewire"],
+            &["gstreamer-plugin-pipewire"],
+        ],
+        remove: Some([
+            &["pipewire-gstreamer"], &["gstreamer1.0-pipewire"], &["gst-plugin-pipewire"],
+            &["gstreamer-plugin-pipewire"],
+        ]),
     },
     DepCheck {
         name: "GStreamer: encoding and muxing",
@@ -163,11 +188,19 @@ pub const CLIP_DEP_CHECKS: [DepCheck; 9] = [
                 "gstreamer1.0-plugins-ugly",
             ],
             &["gst-plugins-base", "gst-plugins-good", "gst-plugins-bad-libs", "gst-plugins-ugly"],
+            &[
+                "gstreamer-utils",
+                "gstreamer-plugins-base",
+                "gstreamer-plugins-good",
+                "gstreamer-plugins-bad",
+                "libopenh264-8",
+            ],
         ],
         remove: Some([
             &["gstreamer1-plugins-ugly-free", "gstreamer1-plugin-openh264"],
             &["gstreamer1.0-plugins-ugly"],
             &["gst-plugins-ugly"],
+            &[], // codecs that come with the system
         ]),
     },
     DepCheck {
@@ -175,7 +208,7 @@ pub const CLIP_DEP_CHECKS: [DepCheck; 9] = [
         severity: Severity::Optional,
         feature: "clip capture on X11 (picks the monitor to record)",
         detect: Detect::Programs(&["xrandr"]),
-        install: [&["xrandr"], &["x11-xserver-utils"], &["xorg-xrandr"]],
+        install: [&["xrandr"], &["x11-xserver-utils"], &["xorg-xrandr"], &["xrandr"]],
         remove: None,
     },
     DepCheck {
@@ -183,7 +216,7 @@ pub const CLIP_DEP_CHECKS: [DepCheck; 9] = [
         severity: Severity::Optional,
         feature: "clip capture on X11 (records the monitor you are looking at)",
         detect: Detect::Programs(&["xdotool"]),
-        install: [&["xdotool"], &["xdotool"], &["xdotool"]],
+        install: [&["xdotool"]; 4],
         remove: None,
     },
     DepCheck {
@@ -191,7 +224,7 @@ pub const CLIP_DEP_CHECKS: [DepCheck; 9] = [
         severity: Severity::Optional,
         feature: "bug reports (lists the GStreamer elements present)",
         detect: Detect::Programs(&["gst-inspect-1.0"]),
-        install: [&["gstreamer1"], &["gstreamer1.0-tools"], &["gstreamer"]],
+        install: [&["gstreamer1"], &["gstreamer1.0-tools"], &["gstreamer"], &["gstreamer-utils"]],
         remove: None,
     },
     DepCheck {
@@ -199,15 +232,15 @@ pub const CLIP_DEP_CHECKS: [DepCheck; 9] = [
         severity: Severity::Degraded,
         feature: "clip thumbnails, track levels and export",
         detect: Detect::Programs(&["ffmpeg", "ffprobe"]),
-        install: [&["ffmpeg-free"], &["ffmpeg"], &["ffmpeg"]],
-        remove: Some([&["ffmpeg-free"], &["ffmpeg"], &["ffmpeg"]]),
+        install: [&["ffmpeg-free"], &["ffmpeg"], &["ffmpeg"], &["ffmpeg"]],
+        remove: Some([&["ffmpeg-free"], &["ffmpeg"], &["ffmpeg"], &["ffmpeg"]]),
     },
     DepCheck {
         name: "gio (glib2)",
         severity: Severity::Optional,
         feature: "deleting clips to the trash rather than permanently",
         detect: Detect::Programs(&["gio"]),
-        install: [&["glib2"], &["libglib2.0-bin"], &["glib2"]],
+        install: [&["glib2"], &["libglib2.0-bin"], &["glib2"], &["glib2-tools"]],
         remove: None,
     },
     DepCheck {
@@ -215,7 +248,7 @@ pub const CLIP_DEP_CHECKS: [DepCheck; 9] = [
         severity: Severity::Optional,
         feature: "opening a clip or its folder in another app",
         detect: Detect::Programs(&["xdg-open"]),
-        install: [&["xdg-utils"], &["xdg-utils"], &["xdg-utils"]],
+        install: [&["xdg-utils"]; 4],
         remove: None,
     },
     DepCheck {
@@ -223,7 +256,7 @@ pub const CLIP_DEP_CHECKS: [DepCheck; 9] = [
         severity: Severity::Optional,
         feature: "the themed shutter sound when a clip is saved",
         detect: Detect::Programs(&["canberra-gtk-play"]),
-        install: [&["libcanberra-gtk3"], &["libcanberra-gtk3-module"], &["libcanberra"]],
+        install: [&["libcanberra-gtk3"], &["libcanberra-gtk3-module"], &["libcanberra"], &["canberra-gtk-play"]],
         remove: None,
     },
 ];
@@ -270,6 +303,7 @@ pub fn remove_argvs() -> (Vec<Vec<String>>, Vec<String>) {
     let argvs: Vec<_> = CLIP_DEP_CHECKS
         .iter()
         .filter_map(|c| c.remove.as_ref())
+        .filter(|p| !p[manager as usize].is_empty())
         .map(|p| command(p, manager, true))
         .collect();
     let packages: BTreeSet<_> = argvs.iter().flat_map(|a| packages_in(a)).collect();
@@ -421,6 +455,7 @@ mod tests {
             ("ID=cachyos\nID_LIKE=arch\n", Some(Pacman)),
             ("NAME=x\nID=\"tuxedo\"\nID_LIKE=\"ubuntu debian\"", Some(Apt)),
             ("# c\nID='Nobara'\n", Some(Dnf)),
+            ("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"", Some(Zypper)),
             ("ID=void", None),
             ("", None),
         ] {
@@ -437,6 +472,9 @@ mod tests {
             "dnf remove -y gstreamer1-plugins-ugly-free gstreamer1-plugin-openh264");
         assert_eq!(command(&CLIP_DEP_CHECKS[2].install, Apt, false).join(" "),
             "apt-get install -y x11-xserver-utils");
+        assert_eq!(command(&CLIP_DEP_CHECKS[0].remove.unwrap(), Zypper, true).join(" "),
+            "rpm -e -v gstreamer-plugin-pipewire");
+        assert!(rolling_suse("ID=\"opensuse-tumbleweed\"") && !rolling_suse("ID=opensuse-leap"));
     }
 
     struct Fake;

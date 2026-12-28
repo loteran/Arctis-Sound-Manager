@@ -5,14 +5,16 @@ pub enum PackageManager {
     Dnf,
     Apt,
     Pacman,
+    Zypper,
 }
 
 use PackageManager::*;
 
-const DISTROS: [(PackageManager, &[&str]); 3] = [
+const DISTROS: [(PackageManager, &[&str]); 4] = [
     (Dnf, &["fedora", "nobara", "rhel", "centos", "rocky", "almalinux"]),
     (Apt, &["debian", "ubuntu", "linuxmint", "pop", "elementary", "neon"]),
     (Pacman, &["arch", "cachyos", "endeavouros", "manjaro", "garuda", "artix"]),
+    (Zypper, &["opensuse", "opensuse-tumbleweed", "opensuse-slowroll", "opensuse-leap", "suse", "sles"]),
 ];
 
 impl PackageManager {
@@ -26,6 +28,7 @@ impl PackageManager {
             Dnf => ["dnf", "install", "-y"],
             Apt => ["apt-get", "install", "-y"],
             Pacman => ["pacman", "-S", "--noconfirm"],
+            Zypper => ["zypper", "install", "-y"],
         }
     }
 }

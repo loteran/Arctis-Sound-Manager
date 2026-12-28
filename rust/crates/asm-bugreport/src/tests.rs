@@ -98,6 +98,7 @@ fn machine(root: &Path, answers: &Value) -> (Machine, Arc<Table>) {
         program: String::new(),
         setting: Box::new(|_| Value::Null),
         screencast_portal: || false,
+        behaviour: |_| vec!["(not asked)".into()],
         udev_rules_valid: Box::new(|| false),
     };
     (machine, table)
@@ -156,10 +157,12 @@ fn expected(text: &str) -> String {
     plain(&text).replace("\"password\": \"x\"", "\"password\": \"<redacted>\"")
 }
 
-/// The recorded reports are older than the section on the saved routing.
-fn without_routing(report: &str) -> String {
-    let Some(start) = report.find("## Saved app routing") else { return report.into() };
-    let end = start + report[start..].find("```\n\n").unwrap() + 5;
+/// Without the section on how the headset is reached: the recordings are of
+/// a version that could also use libusb.
+fn without_access(report: &str) -> String {
+    let start = ["## Headset access (hidraw)", "## USB access (libusb or hidraw)"].iter().find_map(|t| report.find(t));
+    let Some(start) = start else { return report.into() };
+    let end = start + 2 + report[start + 2..].find("\n## ").unwrap() + 1;
     [&report[..start], &report[end..]].concat()
 }
 
@@ -225,11 +228,16 @@ fn reports() {
             ("short_full", info.short_report(&traceback, attachment, Some(&live))),
             ("written", full.clone()),
         ] {
-            same(&format!("{name} {key}"), &without_routing(&got), &expected(text(out, key)));
+            let want = without_access(&expected(text(out, key)));
+            same(&format!("{name} {key}"), &without_access(&got), &want);
         }
         let rules = ["/etc/udev/rules.d/91-steelseries-arctis.rules", "/nope.rules"];
         same(name, &m.usb_access(&rules), text(out, "usb_access_direct"));
-        same(name, &m.usb_transport(), &plain(text(out, "usb_access_info")));
+        // Those with libusb chosen have other lines.
+        if scenario.get("general").get("usb_transport").as_i64() == Some(1) {
+            let interfaces = |t: &str| t.lines().filter(|l| l.starts_with("  interface")).collect::<Vec<_>>().join("\n");
+            same(name, &interfaces(&m.headset_access()), &interfaces(text(out, "usb_access_info")));
+        }
 
         let path = m.write_report(&full).unwrap();
         assert_eq!(path, text(out, "written_path"));

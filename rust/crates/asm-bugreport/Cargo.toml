@@ -10,6 +10,7 @@ asm-general.workspace = true
 asm-hidraw.workspace = true
 asm-svc.workspace = true
 asm-udevcheck.workspace = true
+asm-watch.workspace = true
 asm-yaml.workspace = true
 libc.workspace = true
 log.workspace = true

@@ -27,6 +27,18 @@ impl Backend for Pages {
     fn set_pending_import(&self, url: &str) {
         self.0.set_pending_import(url);
     }
+    fn start_statistics(&self) {
+        self.0.start_statistics();
+    }
+    fn start_shortcuts(&self, notify: Box<dyn Fn(&str) + Send + Sync>) {
+        self.0.start_shortcuts(notify);
+    }
+    fn stop_shortcuts(&self) {
+        self.0.stop_shortcuts();
+    }
+    fn edit_shortcuts(&self) {
+        self.0.edit_shortcuts();
+    }
     fn theme_colors(&self) -> HashMap<String, String> {
         self.0.theme_colors()
     }

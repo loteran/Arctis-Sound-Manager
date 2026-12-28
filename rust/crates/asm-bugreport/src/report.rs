@@ -45,6 +45,8 @@ const PCMS: &str = "<!-- The layer below PipeWire. A PCM still open here while t
 const SETTINGS: &str = r#"<!-- Spatial Audio, HRIR choice, "make the headset the default output",
      forced quantum: each of these has had to be asked for by hand in a
      recent issue. City, tokens and e-mail are stripped. -->"#;
+const BEHAVIOUR: &str = "<!-- What ASM itself spawned or connected to in the last 15 minutes, with
+     anything that happened while idle. Local counters, no personal data. -->";
 const OVERRIDES: &str = "<!-- A stale copy here shadows the packaged profile and can hide a
      product id added by a later release (#146). Usually empty. -->";
 const RESTORED: &str = "<!-- A stored target pointing at alsa_output...analog-stereo here is the
@@ -265,7 +267,7 @@ impl Machine {
         let mut out = Text::default();
         out.block("Device status (what the daemon decodes)", "", "json", &self.device_status());
         out.section("USB HID devices", "", &self.usb_hid());
-        out.section("USB access (libusb or hidraw)", "", &self.usb_transport());
+        out.section("Headset access (hidraw)", "", &self.headset_access());
         out.section("USB resume/reset state (issue #238)", "", &self.usb_resets());
         for (title, what) in [("audio cards", "cards"), ("sinks", "sinks"), ("sources", "sources")] {
             let list = self.output(&["pactl", "list", what, "short"], 5.0);
@@ -285,6 +287,7 @@ impl Machine {
         out.section("Nodes actually processing audio (`pw-top`)", PW_TOP, &top);
         out.section("ALSA PCM state (kernel view)", PCMS, &self.alsa_pcm_state());
         out.block("ASM settings (redacted)", SETTINGS, "json", &self.settings());
+        out.block("Behaviour check", BEHAVIOUR, "", &(self.behaviour)(self.watch_summary().as_ref()).join("\n"));
         out.section("User device YAML overrides", OVERRIDES, &self.device_overrides());
         let status = self.output_if_ok(&["wpctl", "status"], 5.0).unwrap_or_default();
         out.section("WirePlumber (`wpctl status`)", "", tail(&status, 3000));

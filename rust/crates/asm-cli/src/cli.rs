@@ -65,6 +65,7 @@ pub struct Cli {
     /// Runs a command on this terminal.
     pub interactive: Interactive,
     pub bus: Bus,
+    pub change_setting: fn(&str, asm_base::Value) -> Result<(), String>,
     /// What the window's code does.
     pub window: Window,
     pub may: Access,
@@ -172,6 +173,7 @@ impl Cli {
             runner: Arc::new(ExecRunner),
             interactive: Box::new(interactive),
             bus: Box::new(bus::call),
+            change_setting: crate::watch::change_setting,
             window: Box::new(remote::ask_window),
             may: crate::udev::access,
             clock: Arc::new(RealClock),
@@ -292,9 +294,11 @@ impl Cli {
             ["volume"] if m.flag("list") => self.list_volumes().map(|()| 0),
             ["volume"] => self.change_volumes(m.words("args")),
             ["status"] => Ok(self.status(m.flag("json"))),
+            ["cycle"] => self.cycle(m.text("channel").unwrap_or_default()),
             ["preset"] => self.preset(m.text("channel"), m.text("name"), m.flag("json")),
             ["route"] => self.route(m.text("app"), m.text("channel"), m.flag("json")),
             ["profile"] => self.profile(m.text("name"), m.flag("auto"), m.flag("json")),
+            ["watch", action] => Ok(self.watch(action, m.number("duration"))),
             ["repair"] => Ok(self.repair()),
             ["usb", "reset"] => Ok(self.usb_reset(vendor)),
             ["usb", _] => Ok(self.usb_reenumerate(vendor)),

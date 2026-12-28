@@ -37,8 +37,13 @@ pub trait Host: Send + Sync {
 
 const REFRESH_INTERVAL: f64 = 5.0;
 const SPLASH_DURATION: f64 = 3.0;
-/// Between two looks at whether a line has to scroll.
-const IDLE_WAIT: f64 = 0.5;
+/// Between two looks at whether a line has to scroll. A change of its text or
+/// of the settings ends the wait.
+const IDLE_WAIT: f64 = 5.0;
+/// A frame the panel already shows is only sent again after this long, for a
+/// panel that lost it: the Nova Pro ones sleep after a minute without any.
+const RESEND_KEEPALIVE: f64 = 60.0;
+const RESEND: f64 = 300.0;
 /// Less than this is not worth scrolling down for.
 const VERTICAL_DEADZONE: i32 = 3;
 /// Frames in a row that found the interface busy before the screen is left
@@ -124,6 +129,14 @@ pub(crate) struct State {
     pub(crate) suspended_until: f64,
 }
 
+/// What the panel was last sent.
+struct Screen {
+    /// When its preamble was.
+    preamble: f64,
+    /// The frame it shows and when that was sent; None when not known.
+    frame: Option<(Vec<Vec<u8>>, f64)>,
+}
+
 /// Draws the status screen, keeps the panel awake or dark, and scrolls what
 /// does not fit. Drives one attached headset.
 pub struct Manager {
@@ -139,9 +152,9 @@ pub struct Manager {
     pub(crate) signals: Mutex<Signals>,
     signalled: Condvar,
     pub(crate) state: Mutex<State>,
-    /// When the preamble was last sent. Held while the reports of one frame
-    /// go out: another's in between would garble it.
-    screen: Mutex<f64>,
+    /// Held while the reports of one frame go out: another's in between would
+    /// garble it.
+    screen: Mutex<Screen>,
 }
 
 impl Manager {
@@ -185,7 +198,7 @@ impl Manager {
             signals: Mutex::default(),
             signalled: Condvar::new(),
             state: Mutex::new(state),
-            screen: Mutex::new(f64::NEG_INFINITY),
+            screen: Mutex::new(Screen { preamble: f64::NEG_INFINITY, frame: None }),
         }))
     }
 
@@ -238,8 +251,9 @@ impl Manager {
             drop(self.signalled.wait_timeout_while(signals, STOP_TIMEOUT, |s| s.loops > 0));
         }
         if self.reload_on_exit {
-            let _screen = lock(&self.screen);
+            let mut screen = lock(&self.screen);
             let _ = self.write(&self.protocol.return_to_ui(), false);
+            screen.frame = None;
         }
         log::info!("OledManager stopped");
     }
@@ -287,20 +301,29 @@ impl Manager {
     }
 
     /// Takes the screen from the firmware and shows a frame; the last error
-    /// if a part of it did not get through.
-    pub(crate) fn show(&self, packets: &[Vec<u8>]) -> Result<(), HidError> {
-        let mut preamble_sent = lock(&self.screen);
+    /// if a part of it did not get through. Sends nothing when the screen
+    /// shows that frame already.
+    pub(crate) fn show(&self, packets: Vec<Vec<u8>>) -> Result<(), HidError> {
+        let mut screen = lock(&self.screen);
         lock(&self.state).handed_back = false;
         let preamble = self.protocol.preamble();
-        if !preamble.is_empty() && self.clock.monotonic() - *preamble_sent >= PREAMBLE_REFRESH {
+        if !preamble.is_empty() && self.clock.monotonic() - screen.preamble >= PREAMBLE_REFRESH {
             for packet in &preamble {
                 self.control(packet);
                 self.clock.sleep(PREAMBLE_GAP);
             }
-            *preamble_sent = self.clock.monotonic();
+            screen.preamble = self.clock.monotonic();
+            screen.frame = None; // it clears the panel
+        }
+        let resend = if self.keepalive { RESEND_KEEPALIVE } else { RESEND };
+        if let Some((shown, at)) = &screen.frame
+            && *shown == packets
+            && self.clock.monotonic() - at < resend
+        {
+            return Ok(());
         }
         let mut result = Ok(());
-        for packet in packets {
+        for packet in &packets {
             if self.stopped() {
                 break;
             }
@@ -308,7 +331,14 @@ impl Manager {
                 result = Err(e);
             }
         }
+        // After a failure the panel may hold half of it.
+        screen.frame = result.is_ok().then(|| (packets, self.clock.monotonic()));
         result
+    }
+
+    /// The panel does not show the last frame any more.
+    fn forget_frame(&self) {
+        lock(&self.screen).frame = None;
     }
 
     /// Draws the splash and leaves it for a few seconds.
@@ -317,7 +347,8 @@ impl Manager {
             return;
         }
         lock(&self.state).splash_until = self.clock.monotonic() + SPLASH_DURATION;
-        let _ = self.show(&self.protocol.frame(&self.renderer.splash()));
+        let _ = self.show(self.protocol.frame(&self.renderer.splash()));
+        self.forget_frame();
     }
 
     pub fn set_brightness(&self, level: i64) {
@@ -336,14 +367,15 @@ impl Manager {
         if self.protocol.can_go_dark() {
             self.control(&self.protocol.brightness(0));
         } else {
-            let _ = self.show(&self.protocol.blank_frame());
+            let _ = self.show(self.protocol.blank_frame());
         }
+        self.forget_frame();
     }
 
     pub(crate) fn hand_back(&self) {
-        let mut preamble_sent = lock(&self.screen);
+        let mut screen = lock(&self.screen);
         self.control(&self.protocol.return_to_ui());
-        *preamble_sent = f64::NEG_INFINITY;
+        *screen = Screen { preamble: f64::NEG_INFINITY, frame: None };
         lock(&self.state).handed_back = true;
     }
 
@@ -388,9 +420,13 @@ impl Manager {
         let power = pyfmt::strip(string("headset_power_status")).to_lowercase();
         let connected = !matches!(power.as_str(), "off" | "offline");
         let battery_percent = percent("headset_battery_charge");
-        let channel = self.listened_channel();
-        let (eq_label, eq_preset) = self.displayed_eq(&channel);
         let sonar = !self.host.hardware_eq_active();
+        let channel = if sonar && self.flag("oled_show_eq") {
+            self.listened_channel()
+        } else {
+            lock(&self.state).eq_channel.clone()
+        };
+        let (eq_label, eq_preset) = self.displayed_eq(&channel);
         let show_media = self.flag("oled_show_media");
         let now_playing = if show_media { self.host.now_playing() } else { String::new() };
         let mut restart = Vec::new();
@@ -478,11 +514,27 @@ impl Manager {
             self.light_up();
         }
         let status = self.collect(&parsed);
-        lock(&self.state).shown = Some(status);
-        if activity {
-            self.restart(&LINES);
-        }
+        let height = |s: &State| s.image.as_ref().map(|(image, _)| image.h);
+        let mut changed = Vec::new();
+        let old_height = {
+            let mut state = lock(&self.state);
+            if let Some(old) = &state.shown {
+                let lines = [
+                    (Line::Profile, old.active_profile != status.active_profile),
+                    (Line::Eq, old.eq_label != status.eq_label || old.eq_preset != status.eq_preset),
+                    (Line::EqChat, old.eq_chat_preset != status.eq_chat_preset),
+                ];
+                changed.extend(lines.into_iter().filter(|(_, c)| *c).map(|(l, _)| l));
+            }
+            state.shown = Some(status);
+            height(&state)
+        };
+        self.restart(if activity { &LINES } else { &changed });
         self.redraw();
+        let new_height = height(&lock(&self.state));
+        if old_height.is_some() && new_height != old_height {
+            self.restart(&[Line::Page]);
+        }
         self.send_frame();
     }
 
@@ -495,6 +547,7 @@ impl Manager {
             std::mem::take(&mut state.screen_off)
         };
         if was_off {
+            self.forget_frame();
             self.set_brightness(self.int("oled_brightness"));
         }
         was_off
@@ -528,7 +581,7 @@ impl Manager {
             let Some((image, header)) = state.image.clone() else { return };
             (image, header, state.offsets[Line::Page as usize], BURN_IN_POSITIONS[state.burn_in_step])
         };
-        let sent = self.show(&self.protocol.frame(&self.renderer.crop(&image, scroll + dy, header, dx)));
+        let sent = self.show(self.protocol.frame(&self.renderer.crop(&image, scroll + dy, header, dx)));
         let mut state = lock(&self.state);
         match sent {
             Err(HidError::Io(e)) if e.raw_os_error() == Some(libc::EBUSY) => state.busy_frames += 1,

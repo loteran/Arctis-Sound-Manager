@@ -1,6 +1,6 @@
 //! How the usage and the help are laid out.
 
-use crate::args::{Opt, Parser, Rest};
+use crate::args::{Kind, Opt, Parser, Rest};
 use std::collections::VecDeque;
 
 /// Where the text goes.
@@ -105,7 +105,11 @@ fn fill(pieces: &[Piece], start: i64, indent: i64, width: i64) -> Vec<String> {
 
 /// The value of an option, as the help calls it.
 fn metavar(opt: &Opt) -> String {
-    opt.key.to_uppercase()
+    if matches!(opt.kind, Kind::Seconds) { "S".into() } else { opt.key.to_uppercase() }
+}
+
+fn choice_names(choices: &[&str]) -> String {
+    format!("{{{}}}", choices.join(","))
 }
 
 fn command_names(parser: &Parser) -> String {
@@ -146,6 +150,7 @@ impl Screen {
             Rest::Nothing => Vec::new(),
             Rest::Words { metavar, .. } => vec![format!("[{metavar} ...]")],
             Rest::Optional(words) => words.iter().map(|w| format!("[{}]", w.key)).collect(),
+            Rest::Choice { choices, .. } => vec![choice_names(choices)],
             Rest::Commands { .. } => vec![format!("{} ...", command_names(parser))],
         };
         let rest = rest.iter().map(|r| self.piece(&[(action, r), (RESET, "")]));
@@ -205,6 +210,9 @@ impl Screen {
                 words.iter().map(|w| Row { indent: 2, label: word(w.key), help: w.help }).collect()
             }
             Rest::Words { metavar, help, .. } => vec![Row { indent: 2, label: word(metavar), help }],
+            Rest::Choice { choices, .. } => {
+                vec![Row { indent: 2, label: word(&choice_names(choices)), help: "" }]
+            }
             Rest::Commands { commands, .. } => {
                 let all = Row { indent: 2, label: word(&command_names(parser)), help: "" };
                 let each = commands.iter().map(|c| Row { indent: 4, label: word(c.name), help: c.help });

@@ -42,18 +42,21 @@ pub fn all(d: &dyn Daemon) -> String {
     }
     let mut out = dict! {
         "general" => general.to_dict(),
+        "can_restore_device_setting" => true,
         "permission_error" => false,
         "device" => engine.as_ref().map(|e| e.store.ordered()).unwrap_or_default(),
         "dac" => dac,
         "settings_config" => settings,
         "dac_settings_config" => configs(&DAC_SETTINGS_CONFIG),
     };
+    if let Some([out_, chat, mic]) = d.physical_nodes() {
+        out.extend(dict! {"physical_out" => out_, "physical_out_chat" => chat, "physical_in" => mic});
+    }
     if let Some(e) = &engine {
         let p = &e.profile;
         out.extend(dict! {
             "station_settings_config" => station,
             "device_name" => p.name.replace("SteelSeries ", ""),
-            "physical_out" => d.physical_out(),
             "vendor_id" => format!("0x{:04x}", p.vendor_id),
             "product_id" => format!("0x{:04x}", e.product_id),
             "has_dac" => asm_oled::for_profile(p).is_ok_and(|c| c.is_some()),
@@ -161,11 +164,52 @@ pub fn set(d: &Arc<dyn Daemon>, name: &str, json: &str) -> bool {
     }
 }
 
+/// Undoes a switch to another device that failed, unless something else was
+/// chosen since. `request`: `{expected, previous, auto_target}`, the last
+/// where the Output channel was while no device was set.
+pub fn restore_device(d: &dyn Daemon, name: &str, request: &str) -> bool {
+    if !matches!(name, "external_output_device" | "micro_input_source") {
+        return false;
+    }
+    let request = Value::loads(request).unwrap_or_default();
+    let (expected, previous, auto) = (request.get("expected"), request.get("previous"), request.get("auto_target"));
+    let has_previous = request.as_dict().is_some_and(|r| r.contains_key("previous"));
+    let text_or_null = |v: &Value| v.is_null() || v.as_str().is_some();
+    if expected.as_str().is_none_or(str::is_empty)
+        || !has_previous
+        || !text_or_null(previous)
+        || !text_or_null(auto)
+        || !auto.is_null() && (name != "external_output_device" || previous.truthy())
+    {
+        return false;
+    }
+    match d.general().replace(name, expected, previous.clone()) {
+        Ok(true) => {}
+        Ok(false) => return false,
+        Err(e) => {
+            log::error!("could not write general_settings.yaml: {e}");
+            return false;
+        }
+    }
+    if let Some(device) = auto.as_str().filter(|a| !a.is_empty()) {
+        d.restore_automatic_output(device);
+    }
+    true
+}
+
+const DUCKING_DB: std::ops::RangeInclusive<f64> = 3.0..=30.0;
+
 /// None for what is no general setting, Some(None) for a value it cannot
 /// have.
 fn checked(name: &str, v: Value) -> Option<Option<Value>> {
     let ok = match name {
-        "weather_enabled" | "output_balance_enabled" | "aux_enabled" | "streamer_mode" => v.as_bool().is_some(),
+        "weather_enabled" | "output_balance_enabled" | "aux_enabled" | "streamer_mode" | "ducking_enabled" => {
+            v.as_bool().is_some()
+        }
+        "ducking_amount_db" => {
+            let db = v.as_f64().filter(|db| v.as_bool().is_none() && DUCKING_DB.contains(db));
+            return Some(db.map(|db| Value::Int(db as i64)));
+        }
         "weather_location" | "weather_units" | "weather_city_display" => v.as_str().is_some(),
         "weather_lat" | "weather_lon" => matches!(v, Value::Float(_)),
         "oled_display_order" => v.as_list().is_some(),
@@ -236,6 +280,9 @@ mod tests {
             ("aux_enabled", "true", "1"),
             ("weather_lat", "1.0", "1"),
             ("output_volume_left", "100", "101"),
+            ("ducking_enabled", "true", "1"),
+            ("ducking_amount_db", "3", "31"),
+            ("ducking_amount_db", "12.5", "true"),
             ("oled_font_time", "7", "31"),
             ("chatmix_channels", r#"["aux"]"#, r#"["chat"]"#),
             ("hrir_id", "null", r#""../x""#),

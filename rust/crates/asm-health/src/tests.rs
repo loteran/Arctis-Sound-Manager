@@ -120,10 +120,17 @@ fn report() {
         let online = case.get("online").as_bool() == Some(true);
         let snapshot = Snapshot {
             headset_online: (!case.get("absent").truthy()).then_some(online),
-            transport: case.get("transport").as_str().unwrap_or_default(),
             settings_findings: &findings,
         };
-        assert_eq!(Some(rig.health.json(&snapshot).as_str()), case.get("json").as_str());
+        // The recordings vary the transport by itself; here it is hidraw.
+        let brief = |json: &str| {
+            let mut v = Value::loads(json).unwrap();
+            let transport = v.as_dict_mut().unwrap().insert("transport".into(), Value::Null);
+            (v.dumps(), transport.unwrap())
+        };
+        let (got, transport) = brief(&rig.health.json(&snapshot));
+        assert_eq!(got, brief(case.get("json").as_str().unwrap()).0);
+        assert_eq!(transport.as_str(), snapshot.headset_online.map(|_| "hidraw"));
     }
 }
 

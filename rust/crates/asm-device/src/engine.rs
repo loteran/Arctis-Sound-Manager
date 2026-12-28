@@ -80,6 +80,13 @@ struct SaveTimer {
     running: bool,
 }
 
+/// The status polls of the kernel driver, as last looked.
+#[derive(Default)]
+struct KernelPoll {
+    interface: Option<i64>,
+    since: f64,
+}
+
 type OnChange = Arc<dyn Fn(&Dict) + Send + Sync>;
 type OnKey = Arc<dyn Fn(&str, &Value) + Send + Sync>;
 
@@ -107,8 +114,7 @@ pub struct Engine {
     /// When the main status request was last answered, whoever sent it.
     last_main_reply: Mutex<f64>,
     kernel_polls: fn(i64, &str) -> Option<i64>,
-    /// The interface on which the kernel polled the status when last looked.
-    kernel_poll: Mutex<Option<i64>>,
+    kernel_poll: Mutex<KernelPoll>,
     last_push: Mutex<f64>,
     readback: Mutex<ReadbackState>,
     save: Mutex<SaveTimer>,
@@ -235,6 +241,10 @@ impl Engine {
     }
 
     pub(crate) fn send_frame(&self, frame: &[u8]) -> Result<(), HidError> {
+        if self.left_to_kernel(frame) {
+            // Still says when the headset is gone.
+            return self.device().map(drop);
+        }
         self.command(|d| {
             let status = self.profile.status.as_ref();
             let request = status.into_iter().flat_map(|s| s.response_mapping.iter().filter_map(|m| m.reply_to));
@@ -244,6 +254,35 @@ impl Engine {
             }
             d.write(frame)
         })
+    }
+
+    /// The interface on which the kernel driver asks for the status.
+    fn polled_by_kernel(&self) -> Option<i64> {
+        let polled = (self.kernel_polls)(self.product_id, &self.usb_path)
+            .filter(|i| self.profile.listen_interfaces.contains(i));
+        let mut known = lock(&self.kernel_poll);
+        if polled.is_some() && known.interface.is_none() {
+            log::info!("The kernel driver polls this headset's status: reading its replies instead of asking too");
+            known.since = self.clock.monotonic();
+        }
+        known.interface = polled;
+        polled
+    }
+
+    /// Whether `frame` is a status request the kernel driver sends, to a
+    /// device that cannot take both (#482). Its first reply is waited for as
+    /// long as one that got lost.
+    fn left_to_kernel(&self, frame: &[u8]) -> bool {
+        let Some(status) = &self.profile.status else { return false };
+        let mut requests = std::iter::once(&status.request).chain(&status.extra_requests);
+        if !asm_hidraw::kernel_polls_alone(self.product_id)
+            || !requests.any(|r| hex_bytes(*r) == frame)
+            || self.polled_by_kernel().is_none()
+        {
+            return false;
+        }
+        let heard = lock(&self.last_main_reply).max(lock(&self.kernel_poll).since);
+        self.clock.monotonic() - heard < KERNEL_POLL_FALLBACK
     }
 
     pub(crate) fn forget_untagged(&self) {
@@ -290,12 +329,7 @@ impl Engine {
     /// kernel driver sends already. Twice the traffic makes some dongles drop
     /// off the bus (#271).
     pub fn poll_status(&self) -> Result<(), HidError> {
-        let polled = (self.kernel_polls)(self.product_id, &self.usb_path)
-            .filter(|i| self.profile.listen_interfaces.contains(i));
-        let before = std::mem::replace(&mut *lock(&self.kernel_poll), polled);
-        if polled.is_some() && before.is_none() {
-            log::info!("The kernel driver polls this headset's status: reading its replies instead of asking too");
-        }
+        let polled = self.polled_by_kernel();
         let fresh = self.clock.monotonic() - *lock(&self.last_main_reply) < KERNEL_POLL_FALLBACK;
         if polled.is_some() && fresh { self.request_extra_status() } else { self.request_status() }
     }
@@ -304,6 +338,9 @@ impl Engine {
     /// seconds; true for one that has no status.
     pub fn probe_status(&self, timeout: f64) -> bool {
         let Some(status) = &self.profile.status else { return true };
+        // The kernel driver asks in its own time.
+        let timeout =
+            if self.left_to_kernel(&encode(&[status.request])) { timeout.max(KERNEL_POLL_FALLBACK) } else { timeout };
         let sent = self.clock.monotonic();
         self.forget_untagged();
         self.send(&[status.request]).is_ok() && self.wait_until(timeout, || *lock(&self.last_status) >= sent)
@@ -719,8 +756,8 @@ impl Engine {
         let Some(status) = &self.profile.status else { return false };
         let answers = lock(&self.untagged).pop_front().or_else(|| {
             // Not asked for here: the kernel driver did.
-            let kernels = status.is_untagged() && *lock(&self.kernel_poll) == Some(interface);
-            kernels.then_some(status.request)
+            let kernels = status.is_untagged() && lock(&self.kernel_poll).interface == Some(interface);
+            kernels.then(|| asm_hidraw::kernel_request_answered(self.product_id, frame, status.request)).flatten()
         });
         let Some(values) = status.status_values(frame, answers) else { return false };
         let now = self.clock.monotonic();

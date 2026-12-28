@@ -69,8 +69,8 @@ pub(crate) fn view(health: &Value, now: f64) -> Dict {
             _ => "unknown",
         }, ""),
         item("usb", match transport {
-            "libusb" | "hidraw" if failures > 0.0 => "warn",
-            "libusb" | "hidraw" => "ok",
+            "hidraw" if failures > 0.0 => "warn",
+            "hidraw" => "ok",
             _ => "unknown",
         }, transport),
         item("headset", match text("headset") {
@@ -106,7 +106,11 @@ mod tests {
         assert_eq!(utc, 1_796_644_800.0);
         for (i, c) in parity("home").get("health").as_list().unwrap().iter().enumerate() {
             let now = if c.get("aware").truthy() { utc } else { local };
-            assert_eq!(sorted(&view(c.get("health"), now).into()), sorted(c.get("view")), "case {i}");
+            // Only the Python version can also use libusb.
+            let [health, want] = ["health", "view"].map(|k| {
+                Value::loads(&c.get(k).dumps().replace("\"libusb\"", "\"hidraw\"")).unwrap()
+            });
+            assert_eq!(sorted(&view(&health, now).into()), sorted(&want), "case {i}");
         }
     }
 

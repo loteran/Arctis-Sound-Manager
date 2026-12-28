@@ -81,6 +81,17 @@ const TOOLS: &[Command] = &[
     ),
 ];
 
+const WATCH: &[Command] = &[
+    command("on", "Turn the behaviour watch on", &[]),
+    command("off", "Turn the behaviour watch off", &[]),
+    command("status", "Show what the watch has noted", &[]),
+    command(
+        "live",
+        "Follow new findings as they appear",
+        &[option(&["--duration"], "duration", Kind::Seconds, "Stop after S seconds (default: until Ctrl+C)")],
+    ),
+];
+
 const USB: &[Command] = &[
     command(
         "reset",
@@ -121,6 +132,17 @@ const COMMANDS: &[Command] = &[
         "Show the headset state (battery, power, mic, channel levels)",
         &[flag(&[JSON], "json", "Print machine-readable JSON (for scripts and status bars)")],
     ),
+    Command {
+        name: "cycle",
+        help: "Switch to the next connected device chosen in Settings → Device shortcuts",
+        parser: Parser {
+            options: &[],
+            rest: Rest::Choice {
+                key: "channel",
+                choices: &["micro", "game", "chat", "media", "aux", "output"],
+            },
+        },
+    },
     Command {
         name: "preset",
         help: "List the Sonar EQ presets (favorites and active one per channel), or apply one: asm-cli preset \
@@ -176,6 +198,12 @@ const COMMANDS: &[Command] = &[
             "Write the dump to this path instead of stdout.",
         )],
     ),
+    Command {
+        name: "watch",
+        help: "Behaviour watch (off by default): ASM checks its own background activity and notes anything \
+               unexpected in a local file",
+        parser: Parser { options: &[], rest: Rest::Commands { key: "watch_action", commands: WATCH } },
+    },
 ];
 
 pub static ROOT: Parser =

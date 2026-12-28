@@ -18,6 +18,9 @@ struct Fake {
 }
 
 impl Daemon for Fake {
+    fn watch_summary(&self) -> String {
+        "{}".into()
+    }
     fn general(&self) -> &Settings {
         &self.general
     }
@@ -30,8 +33,11 @@ impl Daemon for Fake {
     fn status_json(&self) -> String {
         "{}".into()
     }
-    fn physical_out(&self) -> String {
-        String::new()
+    fn physical_nodes(&self) -> Option<[String; 3]> {
+        Some(["out", "chat", "mic"].map(String::from))
+    }
+    fn restore_automatic_output(&self, device: &str) {
+        self.setting_changed("auto", &device.into());
     }
     fn show_splash(&self) -> bool {
         false
@@ -153,6 +159,7 @@ fn calls_are_answered() {
     assert_eq!(rig.own("Config", "RecreateLoopbackSingle", &"game"), Ok(true.into()));
     let all = rig.own("Settings", "GetSettings", &()).unwrap();
     let all = Value::loads(all.as_str().unwrap()).unwrap();
+    assert_eq!(["physical_out", "physical_out_chat", "physical_in"].map(|k| all.get(k).as_str()), [Some("out"), Some("chat"), Some("mic")]);
     assert!(all.get("device").as_dict().unwrap().is_empty() && !all.get("dac").as_dict().unwrap().is_empty());
 
     let failed = |r: Result<Value, String>| r.unwrap_err();
@@ -194,6 +201,31 @@ fn settings_are_saved_and_put_into_effect() {
     assert_eq!(rig.changed.recv_timeout(Duration::from_secs(5)).unwrap().0, "weather_enabled");
     assert_eq!(rig.daemon.general.get("weather_lat"), 39.0.into());
     assert!(rig.changed.try_recv().is_err());
+}
+
+/// A failed switch is undone unless something else was chosen since.
+#[test]
+fn a_device_setting_is_restored() {
+    let rig = Rig::new();
+    let restore = |name: &str, r: &str| rig.own("Settings", "RestoreDeviceSetting", &(name, r)).unwrap().truthy();
+    let general = &rig.daemon.general;
+    general.set("micro_input_source", "new").unwrap();
+    for refused in [
+        "{", "[]", r#"{"expected": "new"}"#, r#"{"expected": "", "previous": null}"#,
+        r#"{"expected": "other", "previous": "old"}"#, r#"{"expected": "new", "previous": 1}"#,
+        r#"{"expected": "new", "previous": null, "auto_target": "tv"}"#,
+    ] {
+        assert!(!restore("micro_input_source", refused), "{refused}");
+    }
+    assert!(!restore("theme", r#"{"expected": "dark", "previous": "light"}"#));
+    assert_eq!(general.get_str("micro_input_source"), "new");
+    assert!(restore("micro_input_source", r#"{"expected": "new", "previous": "old", "auto_target": null}"#));
+    assert_eq!(general.get_str("micro_input_source"), "old");
+    general.set("external_output_device", "tv").unwrap();
+    assert!(!restore("external_output_device", r#"{"expected": "tv", "previous": "dac", "auto_target": "dac"}"#));
+    assert!(restore("external_output_device", r#"{"expected": "tv", "previous": null, "auto_target": "dac"}"#));
+    assert!(general.get("external_output_device").is_null());
+    assert_eq!(rig.changed.try_recv().unwrap(), ("auto".into(), "dac".into()));
 }
 
 #[test]

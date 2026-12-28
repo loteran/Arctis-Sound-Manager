@@ -81,8 +81,10 @@ impl asm_dbussvc::Daemon for Interface {
     fn status_json(&self) -> String {
         self.daemon.status_json()
     }
-    fn physical_out(&self) -> String {
-        self.core.parts.device.physical_out_game()
+    fn physical_nodes(&self) -> Option<[String; 3]> {
+        let d = &self.core.parts.device;
+        let nodes = [d.physical_out_game(), d.physical_out_chat(), d.physical_in()];
+        (!nodes[0].is_empty()).then_some(nodes)
     }
     fn show_splash(&self) -> bool {
         self.core.show_splash()
@@ -128,12 +130,16 @@ impl asm_dbussvc::Daemon for Interface {
                 log::info!("streamer_mode set to {} — applying", v());
                 self.core.apply_streamer_mode();
             }
-            "usb_transport" | "preferred_device" => {
+            "preferred_device" => {
                 log::info!("{name} set to {} — attaching the headset again", v());
                 self.daemon.reattach();
             }
             _ => {}
         }
+    }
+
+    fn restore_automatic_output(&self, device: &str) {
+        self.core.parts.sonar.restore_automatic_output(device);
     }
 
     fn reload_configs(&self) {
@@ -164,10 +170,13 @@ impl asm_dbussvc::Daemon for Interface {
     fn regenerate_hesuvi(&self) -> bool {
         self.core.regenerate_hesuvi()
     }
+    fn watch_summary(&self) -> String {
+        asm_watch::summary_json()
+    }
     fn chat_mix_json(&self) -> String {
         let parts = &self.core.parts;
         let mix = parts.tools.pulse_sink_inputs().map(|inputs| {
-            asm_pw::summarize_mix(&asm_pw::mix_stream_levels(&inputs), &parts.general.chatmix_channels())
+            asm_pw::summarize_mix(&asm_pw::mix_stream_levels(&inputs, parts.tools.ducking()), &parts.general.chatmix_channels())
         });
         // Without a sound server there is nothing to report.
         Value::from(mix.unwrap_or_default()).dumps()

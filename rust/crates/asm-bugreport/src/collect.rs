@@ -27,6 +27,12 @@ pub(crate) fn routing_lines(log: &str) -> String {
     last_mentions(log, &ROUTING_WORDS, 50)
 }
 
+/// The JSON text in busctl's answer.
+fn text_of(reply: &str) -> Option<Value> {
+    let reply = Value::loads(reply).ok()?;
+    Value::loads(reply.get("data").as_list()?.first()?.as_str()?).ok()
+}
+
 fn sort_keys(value: Value) -> Value {
     match value {
         Value::Dict(d) => {
@@ -37,6 +43,12 @@ fn sort_keys(value: Value) -> Value {
         Value::List(l) => Value::List(l.into_iter().map(sort_keys).collect()),
         other => other,
     }
+}
+
+/// The version in `pipewire --version`, whose first line is only a name.
+fn version_line(text: &str) -> String {
+    let named = |word| text.lines().find(|l| l.starts_with(word))?.split_whitespace().last();
+    named("Linked").or_else(|| named("Compiled")).map_or_else(|| first_line(text), String::from)
 }
 
 fn first_line(text: &str) -> String {
@@ -122,6 +134,18 @@ impl Machine {
 
     /// What the daemon knows about the headset.
     pub(crate) fn device_status(&self) -> String {
+        let reply = self.ask_daemon("GetStatus");
+        if reply.is_empty() {
+            return "(no reply — is the arctis-manager daemon running?)".into();
+        }
+        text_of(&reply).map_or(reply, |status| sort_keys(status).dumps_indent2())
+    }
+
+    pub(crate) fn watch_summary(&self) -> Option<Value> {
+        text_of(&self.ask_daemon("GetWatchSummary")).filter(|v| v.as_dict().is_some())
+    }
+
+    fn ask_daemon(&self, method: &str) -> String {
         let argv = [
             "busctl",
             "--user",
@@ -130,18 +154,9 @@ impl Machine {
             "name.giacomofurlan.ArctisManager.Next",
             "/name/giacomofurlan/ArctisManager/Next/Status",
             "name.giacomofurlan.ArctisManager.Next.Status",
-            "GetStatus",
+            method,
         ];
-        let reply = self.output(&argv, 5.0);
-        if reply.is_empty() {
-            return "(no reply — is the arctis-manager daemon running?)".into();
-        }
-        let status = || {
-            let reply = Value::loads(&reply).ok()?;
-            let status = Value::loads(reply.get("data").as_list()?.first()?.as_str()?).ok()?;
-            Some(sort_keys(status).dumps_indent2())
-        };
-        status().unwrap_or(reply)
+        self.output(&argv, 5.0)
     }
 
     pub(crate) fn distribution(&self) -> String {
@@ -156,10 +171,20 @@ impl Machine {
     }
 
     pub(crate) fn pipewire_version(&self) -> String {
-        match self.run(&["pipewire", "--version"], 2.0) {
-            Ok(o) if !o.ok() => "not found".into(),
-            Ok(o) => or(first_line(&o.out()), "unknown"),
-            Err(_) => "unknown".into(),
+        let ask = |prefix: &[String]| {
+            let argv = prefix.iter().map(String::as_str).chain(["pipewire", "--version"]).collect::<Vec<_>>();
+            match self.run(&argv, 5.0) {
+                Ok(o) if !o.ok() => "not found".into(),
+                Ok(o) => or(version_line(&o.out()), "unknown"),
+                Err(_) => "unknown".into(),
+            }
+        };
+        let here = ask(&[]);
+        let contained = asm_svc::container_env(&self.lookup, &self.path("/.dockerenv")).is_some();
+        match asm_svc::host_exec(contained, &self.which).filter(|e| !e.is_empty()) {
+            // The host's is the one that runs the filters.
+            Some(host) => format!("{} (host), {here} (container)", ask(&host)),
+            None => here,
         }
     }
 

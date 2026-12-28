@@ -54,7 +54,7 @@ pub(crate) fn sync(ctx: &Arc<Ctx>) -> bool {
     if active && recorder.is_none() && allowed {
         let hub = ctx.hub.clone();
         let publish = move |s: asm_clips::State| hub.publish("clips", s.to_dict());
-        let new = Recorder::new(ctx.tools.clone(), ctx.game_name.clone(), publish);
+        let new = Recorder::new(ctx.tools.clone(), ctx.game_name.clone(), ctx.shortcuts.desktop.clone(), publish);
         *recorder = Some(new.clone());
         drop(recorder);
         new.run();

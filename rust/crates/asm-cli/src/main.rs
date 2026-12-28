@@ -18,6 +18,7 @@ mod tests;
 mod udev;
 mod usb;
 mod volume;
+mod watch;
 
 fn main() {
     std::process::exit(cli::Cli::real().run());

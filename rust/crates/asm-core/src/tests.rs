@@ -45,6 +45,9 @@ struct Server {
     log: Vec<String>,
     /// Sonar's configuration is out of date.
     stale: bool,
+    /// Channel -> the output chosen for it.
+    chosen: BTreeMap<String, String>,
+    output_made_for: (String, String),
 }
 
 #[derive(Clone, Default)]
@@ -267,6 +270,7 @@ impl asm_watchdog::Sonar for World {
 }
 
 impl Sonar for World {
+    fn restore_automatic_output(&self, _: &str) {}
     fn safe_mode_armed(&self) -> bool {
         false
     }
@@ -274,6 +278,15 @@ impl Sonar for World {
     fn reset_filter_chain_safe_mode(&self) {}
     fn resolve_micro_input_source(&self) -> Option<String> {
         None
+    }
+    fn channel_destination(&self, channel: &str, _: Option<&Dump>) -> String {
+        lock(&self.0).chosen.get(channel).cloned().unwrap_or_default()
+    }
+    fn remembered_output(&self) -> (String, String) {
+        lock(&self.0).output_made_for.clone()
+    }
+    fn output_renamed(&self) {
+        self.log("output renamed");
     }
     fn ensure_max_channels_pass(&self, _: &Dump) {}
     fn check_and_fix_stale_configs(&self) -> StaleConfigs {
@@ -627,4 +640,54 @@ fn an_enabled_aux_channel_is_started() {
     assert_eq!(rig.world.count("start Arctis_Game"), 1, "the others play on");
     rig.core.teardown();
     assert!(!rig.core.start_missing_channels());
+}
+
+/// The same TV is "Q95A" or "HDMI 0": the node name is kept instead.
+#[test]
+fn an_hdmi_output_is_saved_by_its_node() {
+    let rig = Rig::new();
+    let output = || rig.core.parts.general.get_str("external_output_device");
+    let tv = "alsa_output.pci-0000_01_00.1.hdmi-stereo";
+    rig.set("external_output_device", "Q95A");
+    rig.world.add_sink(5, "alsa_output.pci-0000_00_1f.3.analog-stereo", dict! {"node.nick" => "ALC892"});
+    rig.core.no_device();
+    assert_eq!(output(), "Q95A", "nothing tells which one it was");
+
+    // The TV is off; the Output chain was made for it.
+    lock(&rig.world.0).output_made_for = ("Q95A".into(), tv.into());
+    rig.core.no_device();
+    assert_eq!(output(), tv);
+    assert_eq!(rig.world.count("output renamed"), 1);
+
+    rig.set("generic_output_device", "HDMI 0");
+    rig.world.add_sink(6, tv, dict! {"node.nick" => "HDMI 0"});
+    lock(&rig.core.state).sink_ids_migrated = false;
+    rig.core.no_device();
+    assert_eq!(rig.core.parts.general.get_str("generic_output_device"), tv);
+}
+
+/// Without the EQs the channels themselves go to the chosen outputs (#483).
+#[test]
+fn simple_mode_follows_the_chosen_outputs() {
+    let rig = Rig::new();
+    let p = profile("nova_7_perc_battery");
+    rig.world.plug_headset(&p);
+    let choose = |channel: &str, output: &str| {
+        lock(&rig.world.0).chosen.insert(channel.into(), output.into());
+    };
+    let target = |channel: &str| {
+        rig.core.parts.loopbacks.specs().into_iter().find(|s| s.channel == channel).unwrap().target
+    };
+    choose("media", "alsa_output.speakers");
+    rig.core.configure(&engine(&rig, p, None));
+    assert_eq!(target("media"), "alsa_output.speakers");
+    assert!(target("game").contains("SteelSeries"));
+
+    choose("game", "alsa_output.hdmi");
+    choose("media", "alsa_output.usb-SteelSeries.pro-output-1");
+    rig.core.apply_channel_outputs();
+    assert_eq!(target("game"), "alsa_output.hdmi");
+    assert!(target("media").contains("SteelSeries"));
+    assert!(rig.core.retarget_simple_loopbacks(None).is_empty(), "nothing changed since");
+    assert_eq!(rig.world.count("start Arctis_Game"), 1, "moved, not started again");
 }

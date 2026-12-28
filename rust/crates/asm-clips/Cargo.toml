@@ -10,6 +10,7 @@ gstreamer.workspace = true
 gstreamer-app.workspace = true
 asm-general.workspace = true
 asm-pw.workspace = true
+asm-sysdeps.workspace = true
 libc.workspace = true
 log.workspace = true
 regex.workspace = true

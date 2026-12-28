@@ -8,6 +8,7 @@ mod system;
 
 pub use system::{Headphones, Interface, Sound};
 
+use asm_base::activity::{self, Kind};
 use asm_base::{Clock, RealClock, Value};
 use asm_core::task::{guarded, spawn};
 use asm_core::timed_out;
@@ -241,7 +242,10 @@ impl Daemon {
             let attached = self.headsets.attach(&self.general.get_str("preferred_device"));
             self.note_attach(attached.as_ref().err());
             match attached {
-                Ok(e) => self.serve(&e),
+                Ok(e) => {
+                    activity::note(Kind::Event, "device-connected");
+                    self.serve(&e);
+                }
                 Err(_) => {
                     self.audio.no_device();
                     self.publish();
@@ -401,6 +405,7 @@ impl Daemon {
             (st.engine.take(), std::mem::take(&mut st.keep_audio))
         };
         if let Some(e) = engine {
+            activity::note(Kind::Event, "device-disconnected");
             if shutdown {
                 self.audio.stop_screen();
                 e.send_shutdown_commands();

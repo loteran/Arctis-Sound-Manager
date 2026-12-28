@@ -1,10 +1,11 @@
 //! Linking nodes, cutting links, and node parameters.
 
-use crate::dump::{id_of, info_id, node_name, of_kind, prop, prop_str, resolve_logged};
+use crate::dump::{id_of, info_id, node_name, of_kind, prop, prop_str, resolve_logged, resolve_unique_node_id};
 use crate::{Ports, Result, Tools, node_ports};
 use asm_base::{Output, Value, pyfmt};
 use asm_pwlive::Dump;
 use regex::Regex;
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
@@ -149,6 +150,101 @@ pub(crate) fn parse_xrun_counts(stdout: &str, fragments: &[&str]) -> HashMap<Str
 /// A link's (output port, input port).
 fn link_ports(o: &Value) -> Option<(i64, i64)> {
     Some((id_of(prop(o, "link.output.port"))?, id_of(prop(o, "link.input.port"))?))
+}
+
+fn by_position(out: &Ports, input: &Ports) -> bool {
+    !out.keys().any(|ch| input.contains_key(ch))
+}
+
+fn is_output(data: &Dump, node: i64) -> bool {
+    of_kind(data, "Node")
+        .any(|o| id_of(o.get("id")) == Some(node) && prop_str(o, "media.class") == "Audio/Sink")
+}
+
+fn name_of(data: &Dump, node: i64) -> Option<&str> {
+    of_kind(data, "Node").find(|o| id_of(o.get("id")) == Some(node)).map(node_name)
+}
+
+/// The names of the nodes that links from (`forward`) or to a node lead to.
+fn neighbours<'a>(data: &'a Dump, node: &str, forward: bool) -> impl Iterator<Item = &'a str> {
+    let (own, other) = ("link.output.node", "link.input.node");
+    let (own, other) = if forward { (own, other) } else { (other, own) };
+    let id = resolve_unique_node_id(data, node);
+    let links = of_kind(data, "Link").filter(move |o| id.is_some() && id_of(prop(o, own)) == id);
+    links.filter_map(move |o| name_of(data, id_of(prop(o, other))?))
+}
+
+/// A node that `node` plays into.
+pub fn link_target<'a>(data: &'a Dump, node: &str) -> Option<&'a str> {
+    neighbours(data, node, true).next()
+}
+
+/// A node that feeds `node`.
+pub fn link_source<'a>(data: &'a Dump, node: &str) -> Option<&'a str> {
+    neighbours(data, node, false).next()
+}
+
+/// The one node that `node` plays into, if every channel is linked there as
+/// [`Tools::ensure_loopback_link`] does it.
+pub fn sole_target<'a>(data: &'a Dump, node: &str) -> Option<&'a str> {
+    let from = resolve_unique_node_id(data, node)?;
+    let mut to = None;
+    let mut made = HashSet::new();
+    for o in of_kind(data, "Link").filter(|o| id_of(prop(o, "link.output.node")) == Some(from)) {
+        let next = id_of(prop(o, "link.input.node"))?;
+        if is_broken(o) || to.is_some_and(|to| to != next) {
+            return None;
+        }
+        to = Some(next);
+        made.insert(link_ports(o)?);
+    }
+    let name = name_of(data, to?)?;
+    resolve_unique_node_id(data, name)?;
+    let pairs = resolve_channel_pairs(&node_ports(data, from, "out"), &node_ports(data, to?, "in"));
+    (pairs.into_iter().collect::<HashSet<_>>() == made).then_some(name)
+}
+
+fn is_broken(link: &Value) -> bool {
+    matches!(link.get("info").get("state").as_str(), Some("error" | "unlinked"))
+}
+
+/// A link into a capture.
+struct CaptureLink {
+    from: Option<i64>,
+    ports: (i64, i64),
+    broken: bool,
+}
+
+fn capture_links(data: &Dump, capture: i64) -> Vec<CaptureLink> {
+    of_kind(data, "Link")
+        .filter(|o| id_of(prop(o, "link.input.node")) == Some(capture))
+        .filter_map(|o| {
+            Some(CaptureLink {
+                from: id_of(prop(o, "link.output.node")),
+                ports: link_ports(o)?,
+                broken: is_broken(o),
+            })
+        })
+        .collect()
+}
+
+/// What feeds a capture: (node, its channel, the capture's channel). By
+/// names, as ids are used again.
+pub type CaptureRoute = BTreeSet<(String, String, String)>;
+
+/// None when a part of it has no name of its own.
+pub fn capture_route(data: &Dump, capture: &str) -> Option<CaptureRoute> {
+    let to = resolve_unique_node_id(data, capture)?;
+    let channel = |ports: &Ports, id| ports.iter().find(|(_, p)| **p == id).map(|(c, _)| c.clone());
+    let inputs = node_ports(data, to, "in");
+    let links = capture_links(data, to);
+    let links = links.iter().filter(|l| !l.broken).map(|l| {
+        let from = l.from?;
+        let name = name_of(data, from)?;
+        resolve_unique_node_id(data, name)?;
+        Some((name.into(), channel(&node_ports(data, from, "out"), l.ports.0)?, channel(&inputs, l.ports.1)?))
+    });
+    links.collect()
 }
 
 impl Tools {
@@ -436,8 +532,6 @@ impl Tools {
         let (Some(from), Some(to)) = (from, to) else { return (false, None) };
         let hop = Hop {
             what: WHAT, from, to, from_name: playback, to_name: target,
-            // Everything else this output is linked to.
-            ours: |o, h| id_of(prop(o, "link.output.node")) == Some(h.from),
             repair: true,
         };
         if hop.ports(&data).is_none() {
@@ -454,38 +548,118 @@ impl Tools {
     }
 
     /// Feeds `capture` from the microphone `source` and nothing else
-    /// (#127). Other uses of the microphone are left alone.
+    /// (#127). Other uses of the microphone are left alone. Without `data`
+    /// the graph is read, and read again to see that it worked.
     pub fn ensure_capture_link(&self, source: &str, capture: &str, data: Option<&Dump>) -> bool {
         const WHAT: &str = "ensure_capture_link";
-        let data = self.dump_or(data);
+        let verify = data.is_none();
+        let data = data.map_or_else(|| Cow::Owned(self.fresh_dump()), Cow::Borrowed);
         let from = resolve_logged(&data, source, WHAT);
         let to = resolve_logged(&data, capture, WHAT);
         let Some(from) = from else { return false };
-        let is_sink = of_kind(&data, "Node")
-            .any(|o| id_of(o.get("id")) == Some(from) && prop_str(o, "media.class") == "Audio/Sink");
-        if is_sink {
+        if is_output(&data, from) {
             log::error!("{WHAT}: refusing to feed {capture} from the monitor of the output {source}");
             return false;
         }
         let Some(to) = to else { return false };
         let hop = Hop {
             what: WHAT, from, to, from_name: source, to_name: capture,
-            ours: |o, h| id_of(prop(o, "link.input.node")) == Some(h.to),
             repair: false,
         };
-        self.link_hop(&data, &hop).is_some_and(|(ok, _)| ok)
+        let Some((out, input)) = hop.ports(&data) else { return false };
+        let pairs = resolve_channel_pairs(&out, &input);
+        let mut existing = HashSet::new();
+        let mut stray = Vec::new();
+        for l in capture_links(&data, to) {
+            if l.from == Some(from) && !l.broken {
+                existing.insert(l.ports);
+            } else {
+                stray.push(l.ports);
+            }
+        }
+        // Never a second microphone on top of one that could not be cut. The
+        // link may have gone by itself, so the graph has the last word.
+        for (o, i) in &stray {
+            match self.pw_link(*o, *i, true) {
+                Ok(r) if r.ok() => {}
+                Ok(_) if verify => break,
+                _ => return false,
+            }
+        }
+        if !stray.is_empty() && !self.is_fed(&hop, &pairs, false) {
+            return false;
+        }
+        let Some((ok, outcome)) = self.make_links(&hop, &pairs, &existing, by_position(&out, &input)) else { return false };
+        if verify && (outcome.created > 0 || !stray.is_empty()) {
+            return self.is_fed(&hop, &pairs, true);
+        }
+        ok
     }
 
-    /// Makes the links of a hop, after cutting the others at its owned end.
+    /// Whether nothing but the source of `hop` feeds its capture now, and if
+    /// `complete` all of `pairs` do.
+    fn is_fed(&self, hop: &Hop, pairs: &[(i64, i64)], complete: bool) -> bool {
+        let data = self.fresh_dump();
+        let still = |name, id| resolve_unique_node_id(&data, name) == Some(id);
+        if !still(hop.from_name, hop.from) || !still(hop.to_name, hop.to) || is_output(&data, hop.from) {
+            return false;
+        }
+        // Port ids are used again.
+        let Some((out, input)) = hop.ports(&data) else { return false };
+        let set = |p: &[(i64, i64)]| p.iter().copied().collect::<HashSet<_>>();
+        if set(&resolve_channel_pairs(&out, &input)) != set(pairs) {
+            return false;
+        }
+        let links = capture_links(&data, hop.to);
+        if links.iter().any(|l| l.broken || l.from != Some(hop.from)) {
+            return false;
+        }
+        !complete || pairs.iter().all(|p| links.iter().any(|l| l.ports == *p))
+    }
+
+    /// Undoes a failed switch of the microphone from `route` to `attempted`,
+    /// port by port: the user may have patched it by hand.
+    pub fn restore_capture_route(&self, capture: &str, attempted: &str, route: &CaptureRoute) -> bool {
+        self.try_restore_capture(capture, attempted, route).unwrap_or_else(|| {
+            log::warn!("Could not restore the microphone's former links");
+            false
+        })
+    }
+
+    fn try_restore_capture(&self, capture: &str, attempted: &str, route: &CaptureRoute) -> Option<bool> {
+        let data = self.fresh_dump();
+        let to = resolve_unique_node_id(&data, capture)?;
+        let new = resolve_unique_node_id(&data, attempted);
+        for l in capture_links(&data, to).iter().filter(|l| new.is_some() && l.from == new) {
+            if !self.pw_link(l.ports.0, l.ports.1, true).ok()?.ok() {
+                return None;
+            }
+        }
+        let data = self.fresh_dump();
+        let current = capture_route(&data, capture)?;
+        if !current.is_subset(route) {
+            return None;
+        }
+        let inputs = node_ports(&data, to, "in");
+        for (name, out, input) in route.difference(&current) {
+            let from = resolve_unique_node_id(&data, name).filter(|id| !is_output(&data, *id))?;
+            let out = *node_ports(&data, from, "out").get(out)?;
+            if !self.pw_link(out, *inputs.get(input)?, false).ok()?.ok() {
+                return None;
+            }
+        }
+        (capture_route(&self.fresh_dump(), capture)? == *route).then_some(true)
+    }
+
+    /// Makes the links of a hop, after cutting the others of its output.
     /// None when it could not be tried.
     fn link_hop(&self, data: &Dump, hop: &Hop) -> Option<(bool, LinkOutcome)> {
         let (out, input) = hop.ports(data)?;
         let mut existing = HashSet::new();
         let mut stray = Vec::new();
-        for o in of_kind(data, "Link").filter(|o| (hop.ours)(o, hop)) {
+        for o in of_kind(data, "Link").filter(|o| id_of(prop(o, "link.output.node")) == Some(hop.from)) {
             let Some(ports) = link_ports(o) else { continue };
-            let ends = (id_of(prop(o, "link.output.node")), id_of(prop(o, "link.input.node")));
-            if ends == (Some(hop.from), Some(hop.to)) {
+            if id_of(prop(o, "link.input.node")) == Some(hop.to) {
                 existing.insert(ports);
             } else {
                 stray.push(ports);
@@ -494,8 +668,14 @@ impl Tools {
         for (o, i) in stray {
             self.pw_link(o, i, true).ok()?;
         }
-        let pairs = resolve_channel_pairs(&out, &input);
-        if !out.keys().any(|ch| input.contains_key(ch)) {
+        self.make_links(hop, &resolve_channel_pairs(&out, &input), &existing, by_position(&out, &input))
+    }
+
+    /// Makes those of `pairs` that do not exist.
+    fn make_links(
+        &self, hop: &Hop, pairs: &[(i64, i64)], existing: &HashSet<(i64, i64)>, by_position: bool,
+    ) -> Option<(bool, LinkOutcome)> {
+        if by_position {
             let key = (hop.from_name.to_string(), hop.to_name.to_string());
             if self.state().positional_logged.insert(key) {
                 log::info!(
@@ -506,7 +686,7 @@ impl Tools {
         }
         let mut outcome = LinkOutcome { total: pairs.len(), ..Default::default() };
         let mut ok = true;
-        for (o, i) in pairs.into_iter().filter(|p| !existing.contains(p)) {
+        for &(o, i) in pairs.iter().filter(|p| !existing.contains(p)) {
             let mut r = self.pw_link(o, i, false).ok()?;
             if hop.repair && !r.ok() && is_link_denied(&r) && self.grant_link_permissions(o, i) {
                 r = self.pw_link(o, i, false).ok()?;
@@ -530,8 +710,6 @@ struct Hop<'a> {
     to: i64,
     from_name: &'a str,
     to_name: &'a str,
-    /// Whether a link is at the end ASM owns: only its strays are cut.
-    ours: fn(&Value, &Hop) -> bool,
     /// Whether to repair refused permissions.
     repair: bool,
 }

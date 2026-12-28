@@ -270,9 +270,19 @@ pub(crate) struct NodeStamp {
 impl Tools {
     /// The graph; None when it could not be read.
     pub fn pw_dump_or_none(&self) -> Option<Dump> {
-        if let Some(d) = self.live.as_ref().and_then(|l| l.dump()) {
-            return Some(d);
+        match self.live.as_ref().and_then(|l| l.dump()) {
+            Some(d) => Some(d),
+            None => self.run_pw_dump(),
         }
+    }
+
+    /// The graph as it is right after a change of our own, which the live
+    /// one may not have heard of yet; empty when it could not be read.
+    pub fn fresh_dump(&self) -> Dump {
+        self.run_pw_dump().unwrap_or_default()
+    }
+
+    fn run_pw_dump(&self) -> Option<Dump> {
         match self.run(3.0, &["pw-dump"]) {
             Ok(r) => {
                 let d = parse_dump(&r.out());

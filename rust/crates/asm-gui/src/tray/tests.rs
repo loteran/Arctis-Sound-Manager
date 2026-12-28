@@ -111,6 +111,9 @@ impl Host for FakeHost {
     fn open_window(&self, token: Option<String>) {
         self.0.say(format!("opened {token:?}"));
     }
+    fn edit_shortcuts(&self) {
+        self.0.say("shortcuts");
+    }
     fn exit(&self) {
         self.0.say("exit");
     }
@@ -305,7 +308,7 @@ fn the_panel_reads_the_menu() {
     assert_eq!(
         labels.join("|"),
         "Open Arctis Sound Manager|--|— No profiles saved —|--|EQ Presets (Custom EQ)|--|\
-         Bring audio to headset|--|Output Routing|--|Maintenance|--|Headset Status: On|--|Exit"
+         Bring audio to headset|--|Output Routing|Device shortcuts…|--|Maintenance|--|Headset Status: On|--|Exit"
     );
     let (maintenance, p, entries) =
         children.iter().find(|c| text(&c.1, "label") == "Maintenance").unwrap();
@@ -345,6 +348,8 @@ fn clicks_act() {
     rig.expect("preset chat/bad");
     wait("the failure", || rig.tray.shown().tooltip == "Failed to apply preset: bad");
 
+    rig.click("Device shortcuts…");
+    rig.expect("shortcuts");
     rig.click("Restart ASM");
     rig.expect("notified Restarting ASM…");
     rig.expect("ran systemctl --user restart arctis-manager filter-chain");

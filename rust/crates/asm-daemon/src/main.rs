@@ -4,9 +4,10 @@
 mod verify;
 
 use asm_autostart::Autostart;
+use asm_base::activity::{self, Kind};
 use asm_base::{Clock, ExecRunner, RealClock, Runner, VERSION, assets, logging, run};
 use asm_core::task::{spawn, supervise};
-use asm_core::{Core, Hush, Parts, SonarRuntime, hush_state_file};
+use asm_core::{Ducking, Core, Hush, Parts, SonarRuntime, hush_state_file};
 use asm_daemon::{Daemon, Headphones, Interface, Pace, Sound};
 use asm_devstate::State as DeviceState;
 use asm_general::Settings;
@@ -262,13 +263,18 @@ fn serve(options: Options, signals: run::Signals, config_name: Option<PathBuf>) 
     let headsets = Arc::new(Headphones(core.clone()));
     let daemon = Daemon::new(sound, headsets, general.clone(), Pace::default(), config_dir);
 
+    asm_watch::start("daemon");
+    let ducking = Ducking::start(tools.clone(), general.clone());
     std::thread::spawn({
         let (core, daemon) = (core.clone(), daemon.clone());
         move || {
             let name = if signals.wait() == libc::SIGINT { "SIGINT" } else { "SIGTERM" };
             log::info!("Received {name} — shutting down.");
             // Even when this fails the daemon has to end.
-            asm_core::task::guarded("stopping the audio", || core.stop());
+            asm_core::task::guarded("stopping the audio", || {
+                ducking.stop();
+                core.stop();
+            });
             daemon.stop();
         }
     });
@@ -285,11 +291,25 @@ fn serve(options: Options, signals: run::Signals, config_name: Option<PathBuf>) 
     supervise("graph watch", {
         let daemon = daemon.clone();
         move || {
-            let mut seen = live.snapshot().0;
+            // Not every change: ASM's own links would explain themselves.
+            let devices = |graph: &asm_pw::Dump| -> Vec<i64> {
+                let of_a_device = |o: &&Arc<asm_base::Value>| {
+                    o.get("type").as_str().is_some_and(|t| t.ends_with(":Node"))
+                        && !o.get("info").get("props").get("device.id").is_null()
+                };
+                graph.iter().filter(of_a_device).filter_map(|o| o.get("id").as_i64()).collect()
+            };
+            let (mut seen, graph) = live.snapshot();
+            let mut nodes = devices(&graph);
             loop {
                 let now = live.wait_change(seen, Duration::from_secs(3600));
                 if now != seen {
                     seen = now;
+                    let now = devices(&live.snapshot().1);
+                    if now != nodes {
+                        activity::note(Kind::Event, "graph:device-node");
+                        nodes = now;
+                    }
                     daemon.graph_changed();
                 }
             }
@@ -308,6 +328,7 @@ fn serve(options: Options, signals: run::Signals, config_name: Option<PathBuf>) 
                 } else if !graph().is_some_and(|g| asm_pw::application_plays(&g)) {
                     XrunSample::Idle
                 } else {
+                    activity::note(Kind::Event, "app-stream-running");
                     XrunSample::Counts(tools.get_xrun_counts(&asm_health::XRUN_NODE_FRAGMENTS))
                 }
             },

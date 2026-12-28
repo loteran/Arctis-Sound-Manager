@@ -257,7 +257,7 @@ impl Env {
     }
 
     /// Remembers which external output setting the Output file was made for.
-    pub(crate) fn sync_output_setting_snapshot(&self) {
+    pub fn sync_output_setting_snapshot(&self) {
         let path = self.cfg(".sonar_output_setting_snapshot");
         if let Err(e) = files::write_conf(&path, &self.external_output) {
             log::warn!("Could not record external-output setting snapshot: {e}");

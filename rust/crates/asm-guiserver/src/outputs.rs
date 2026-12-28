@@ -4,7 +4,7 @@
 
 use crate::{Ctx, lock, store};
 use asm_base::{Dict, Value, dict};
-use asm_pw::{Sink, is_external_output_sink, sink_identity, sink_label, unstable_nicks};
+use asm_pw::{Sink, is_external_output_sink, pick_external_sink, sink_identity, sink_label, unstable_nicks};
 use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
@@ -93,7 +93,7 @@ fn split(sinks: &[Sink]) -> (Vec<&Sink>, Vec<&Sink>) {
         .partition(|s| !is_external_output_sink(s, false))
 }
 
-fn channel_devices(sinks: &[Sink], physical_out: &str) -> Vec<Device> {
+pub(crate) fn channel_devices(sinks: &[Sink], physical_out: &str) -> Vec<Device> {
     let unstable = unstable_nicks(sinks);
     let (headsets, others) = split(sinks);
     let headset = headsets.iter().find(|s| s.name == physical_out).or(headsets.first());
@@ -102,16 +102,16 @@ fn channel_devices(sinks: &[Sink], physical_out: &str) -> Vec<Device> {
     std::iter::once(default).chain(others).collect()
 }
 
-fn output_devices(sinks: &[Sink]) -> Vec<Device> {
+pub(crate) fn output_devices(sinks: &[Sink]) -> Vec<Device> {
     let unstable = unstable_nicks(sinks);
     let real = sinks.iter().filter(|s| is_external_output_sink(s, true));
     real.map(|s| Device { id: s.name.clone(), label: label(s, &unstable) }).collect()
 }
 
-/// The sink a setting names, by its nick or its name.
+/// The sink a setting names, by its nick or its name, also under another
+/// profile of its card.
 pub(crate) fn named<'a>(sinks: &'a [Sink], setting: &str) -> Option<&'a Sink> {
-    let mut sinks = sinks.iter().filter(|_| !setting.is_empty());
-    sinks.find(|s| setting == s.name || setting == s.prop("node.nick"))
+    if setting.is_empty() { None } else { pick_external_sink(sinks, setting) }
 }
 
 fn short(label: &str) -> String {
@@ -237,6 +237,15 @@ impl Ctx {
             log::info!("the Output channel moves to {id} by itself");
         }
         live
+    }
+
+    pub fn physical_out(&self) -> String {
+        lock(&self.outputs.0).physical_out.clone()
+    }
+
+    /// Something else than a page changed them: the last look is out of date.
+    pub fn outputs_changed(&self) {
+        lock(&self.outputs.0).refreshed = None;
     }
 
     /// Whether the last look is some seconds old.

@@ -82,6 +82,7 @@ dependencies = [
  "asm-hidraw",
  "asm-svc",
  "asm-udevcheck",
+ "asm-watch",
  "asm-yaml",
  "libc",
  "log",
@@ -107,6 +108,7 @@ dependencies = [
  "asm-sysdeps",
  "asm-udevcheck",
  "asm-videorouter",
+ "asm-watch",
  "asm-yaml",
  "libc",
  "tempfile",
@@ -120,6 +122,7 @@ dependencies = [
  "asm-base",
  "asm-general",
  "asm-pw",
+ "asm-sysdeps",
  "flate2",
  "gstreamer",
  "gstreamer-app",
@@ -188,6 +191,7 @@ dependencies = [
  "asm-svc",
  "asm-sysdeps",
  "asm-udevcheck",
+ "asm-watch",
  "asm-watchdog",
  "libc",
  "log",
@@ -336,14 +340,19 @@ dependencies = [
  "asm-sysdeps",
  "asm-udevcheck",
  "asm-updatecheck",
+ "asm-videorouter",
+ "asm-watch",
  "asm-yaml",
  "async-io",
  "futures-lite",
  "indexmap",
  "libc",
+ "libloading",
  "log",
  "regex",
+ "sha2",
  "tempfile",
+ "ureq",
  "zbus",
 ]
 
@@ -540,6 +549,7 @@ version = "0.1.0"
 dependencies = [
  "asm-base",
  "asm-pwlive",
+ "asm-watch",
  "flate2",
  "libc",
  "log",
@@ -568,6 +578,7 @@ dependencies = [
  "asm-udevcheck",
  "asm-updatecheck",
  "libc",
+ "libloading",
  "log",
  "tempfile",
 ]
@@ -609,8 +620,20 @@ dependencies = [
  "asm-pulselive",
  "asm-pw",
  "asm-session",
+ "asm-watch",
  "asm-yaml",
  "flate2",
+ "libc",
+ "log",
+ "tempfile",
+]
+
+[[package]]
+name = "asm-watch"
+version = "0.1.0"
+dependencies = [
+ "asm-base",
+ "asm-general",
  "libc",
  "log",
  "tempfile",

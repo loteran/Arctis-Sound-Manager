@@ -178,35 +178,9 @@ impl Machine {
         })
     }
 
-    /// How the daemon talks to the headset, and whether it could.
-    pub(crate) fn usb_transport(&self) -> String {
-        let hidraw = (self.setting)("usb_transport").as_i64() == Some(1);
-        let mut out = vec![format!("chosen in Settings: {}", if hidraw { "hidraw" } else { "libusb" })];
-        match self.state("usb_transport_state.json") {
-            None => out.push(
-                "active (daemon): (no state file: the daemon has not acquired a headset since this was added)"
-                    .into(),
-            ),
-            Some(Err(e)) => out.push(format!("active (daemon): (unreadable: {e})")),
-            Some(Ok(state)) => {
-                let text = |k| pyfmt::str(state.get(k));
-                let time = pyfmt::float_of(state.get("time")).unwrap_or(0.0);
-                out.push(format!(
-                    "active (daemon): {} for {}, recorded {}",
-                    text("active"),
-                    text("device"),
-                    self.date_text(time)
-                ));
-                if state.get("fallback_reason").truthy() {
-                    out.push(format!("fell back to libusb: {}", text("fallback_reason")));
-                }
-                for (interface, node) in state.get("nodes").as_dict().into_iter().flatten() {
-                    let numbered = state.get("numbered_reports").get(interface).truthy();
-                    let kind = if numbered { "numbered" } else { "unnumbered" };
-                    out.push(format!("  opened interface {interface} -> {} ({kind} reports)", pyfmt::str(node)));
-                }
-            }
-        }
+    /// The headset's hidraw nodes, and whether this user may use them.
+    pub(crate) fn headset_access(&self) -> String {
+        let mut out = Vec::new();
         let headsets = self.headsets().unwrap_or_else(|e| {
             out.push(format!("sysfs: (unreadable: {})", os_error(&e)));
             Vec::new()
@@ -214,11 +188,8 @@ impl Machine {
         for device in &headsets {
             let product = self.read_line(&format!("{device}/idProduct")).unwrap_or_default();
             out.push(format!("{}: {VENDOR}:{product}", file_name(device)));
-            if !hidraw {
-                out.push(self.usbfs_line(device));
-            }
             for interface in self.interfaces(device) {
-                self.describe_interface(&interface, hidraw, &mut out);
+                self.describe_interface(&interface, &mut out);
             }
         }
         if headsets.is_empty() {
@@ -227,18 +198,13 @@ impl Machine {
         out.join("\n")
     }
 
-    fn describe_interface(&self, interface: &str, hidraw: bool, out: &mut Vec<String>) {
+    fn describe_interface(&self, interface: &str, out: &mut Vec<String>) {
         let read = |name| self.read_line(&format!("{interface}/{name}")).unwrap_or_default();
         let Ok(number) = i64::from_str_radix(&read("bInterfaceNumber"), 16) else { return };
         if read("bInterfaceClass") != "03" {
             return;
         }
         let driver = self.driver(interface).unwrap_or("none".into());
-        if !hidraw {
-            let detached = driver == "none" || driver == "usbfs";
-            let note = if detached { " (ASM detached it — expected)" } else { "" };
-            return out.push(format!("  interface {number}: driver={driver}{note}"));
-        }
         let children = self.list(interface).unwrap_or_default();
         let nodes = self.find(children.iter().map(|c| format!("{c}/hidraw")).collect(), |n| n.starts_with("hidraw"));
         if nodes.is_empty() {
@@ -264,21 +230,6 @@ impl Machine {
                 Ok(_) => "unnumbered",
             };
             out.push(format!("  interface {number}: driver={driver}, {node} {access}, {reports} reports"));
-        }
-    }
-
-    fn usbfs_line(&self, device: &str) -> String {
-        let Some(node) = self.node(device) else {
-            return "  usbfs node: (unreadable: no bus/dev number)".into();
-        };
-        match self.stat(&node) {
-            Err(e) => format!("  usbfs {node}: (unreadable: {})", os_error(&e)),
-            Ok(meta) => format!(
-                "  usbfs {node}: mode {} {}, writable by this process: {}",
-                mode_text(&meta),
-                owner(&meta),
-                if self.may(&node, libc::W_OK) { "yes" } else { "NO" }
-            ),
         }
     }
 

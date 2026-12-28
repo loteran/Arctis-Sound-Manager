@@ -135,22 +135,46 @@ impl Runtime {
 
     // ── the last hop ────────────────────────────────────────────────────────
 
+    /// The external output setting the Output channel's file was made for,
+    /// and the node it plays to.
+    pub fn remembered_output(&self) -> (String, String) {
+        static TARGET: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r#"node\.target\s*=\s*"([^"]*)""#).expect("a valid regex"));
+        let conf = std::fs::read(self.env.eq_conf_path("output")).unwrap_or_default();
+        let conf = String::from_utf8_lossy(&conf);
+        let target = TARGET.captures(&conf).map_or(String::new(), |c| c[1].into());
+        (self.env.read_output_setting_snapshot(), target)
+    }
+
     /// The device of the Output channel, "" without one. Its file is written
     /// again when the setting has changed since.
     pub fn get_configured_external_output(&self) -> String {
-        static TARGET: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r#"node\.target\s*=\s*"([^"]*)""#).expect("a valid regex"));
-        let made_for = self.env.read_output_setting_snapshot();
+        let (made_for, target) = self.remembered_output();
         if self.env.external_output == made_for {
-            let conf = std::fs::read(self.env.eq_conf_path("output")).unwrap_or_default();
-            let conf = String::from_utf8_lossy(&conf);
-            return TARGET.captures(&conf).map_or(String::new(), |c| c[1].into());
+            return target;
         }
         log::warn!(
             "The Output file was made for {made_for:?}, but the external output is {:?} now",
             self.env.external_output
         );
-        self.env.regenerate_output_conf("the external output has changed").unwrap_or_default()
+        self.env.regenerate_output_conf(None, "the external output has changed").unwrap_or_default()
+    }
+
+    /// Keeps the Output channel on `device` while no device is set for it.
+    /// Looking for one could find another by now, such as a new monitor.
+    pub fn restore_automatic_output(&self, device: &str) {
+        if !self.env.external_output.is_empty() || self.tools.load_output_passthrough() {
+            return;
+        }
+        let (Some(target), ..) = self.env.resolve_external_output(Some(device)) else { return };
+        if self.remembered_output().1 == target {
+            self.env.sync_output_setting_snapshot();
+        } else {
+            self.env.regenerate_output_conf(Some(device), "back to the device before a failed switch");
+        }
+        if !self.tools.ensure_loopback_link(OUTPUT_EQ_OUTPUT, &target, None).0 {
+            log::warn!("Could not put the Output channel back on {target}");
+        }
     }
 
     /// Logs, once each time, that the Output channel plays to the headset

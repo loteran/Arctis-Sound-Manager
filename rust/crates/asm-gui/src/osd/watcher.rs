@@ -107,6 +107,9 @@ impl Watcher {
             }
             (new, st.channels.clone())
         };
+        if asm_pw::ducking_moves(&asm_base::assets::config_dir()) {
+            return; // rounding, not the dial
+        }
         self.i18n.refresh();
         let style = Style::chatmix(&channels, &(self.palette)(), |k| self.i18n.ui(k));
         (self.show)(style, position);

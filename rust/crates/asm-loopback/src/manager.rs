@@ -79,6 +79,15 @@ impl Manager {
         specs.into_iter().try_for_each(|s| self.start(s))
     }
 
+    /// Notes where a running sink is linked to from now on; the caller links
+    /// it. Whether that is a change.
+    pub fn retarget(&self, channel: &str, target: &str) -> bool {
+        let mut st = self.state();
+        let Some(spec) = st.specs.get_mut(channel).filter(|s| s.target != target) else { return false };
+        spec.target = target.into();
+        true
+    }
+
     /// The sinks there should be.
     pub fn specs(&self) -> Vec<Spec> {
         self.state().specs.values().cloned().collect()

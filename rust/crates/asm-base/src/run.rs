@@ -94,6 +94,7 @@ pub struct ExecRunner;
 impl Runner for ExecRunner {
     fn run(&self, cmd: &Cmd) -> Result<Output, RunError> {
         let prog = cmd.argv.first().ok_or_else(|| RunError::Other("empty argv".into()))?;
+        crate::activity::spawned(&cmd.argv);
         let mut child = unblock_signals_in(&mut Command::new(prog))
             .args(&cmd.argv[1..])
             .stdin(if cmd.stdin.is_some() { Stdio::piped() } else { Stdio::null() })

@@ -3,6 +3,7 @@
 
 mod app;
 mod clips;
+mod cycle;
 mod daemon;
 mod eq;
 mod events;
@@ -14,8 +15,10 @@ mod links;
 mod outputs;
 mod report;
 mod settings;
+mod shortcuts;
 mod store;
 mod sysdeps;
+mod telemetry;
 mod themes;
 
 include!(concat!(env!("OUT_DIR"), "/web.rs"));
@@ -74,6 +77,7 @@ const CALLS: &[&[Call]] = &[
     eq::apply::CALLS,
     eq::share::CALLS,
     report::CALLS,
+    shortcuts::CALLS,
     sysdeps::CALLS,
 ];
 
@@ -121,6 +125,7 @@ struct Ctx {
     icons: home::icons::Icons,
     eq: eq::apply::State,
     taken: report::Taken,
+    shortcuts: shortcuts::State,
     sysdeps: sysdeps::State,
 }
 
@@ -150,6 +155,7 @@ impl Ctx {
             icons: home::icons::Icons::default(),
             eq: eq::apply::State::default(),
             taken: report::Taken::default(),
+            shortcuts: shortcuts::State::default(),
             sysdeps: sysdeps::State::default(),
         }
     }
@@ -255,6 +261,32 @@ impl Server {
         let applied = self.ctx.apply_profile_fully(name, auto);
         self.finish();
         applied
+    }
+
+    /// Switches a channel to the next device of its list; the device's name.
+    pub fn cycle(&self, channel: &str) -> Result<String, String> {
+        self.ctx.cycle_configured(channel)
+    }
+
+    /// Sends the anonymous statistics once a day, if the user agreed to that.
+    pub fn start_statistics(&self) {
+        self.ctx.start_statistics();
+    }
+
+    /// Takes the shortcuts that switch devices. `notify` shows a text to the
+    /// user.
+    pub fn start_shortcuts(&self, notify: impl Fn(&str) + Send + Sync + 'static) {
+        self.ctx.start_shortcuts(Box::new(notify));
+    }
+
+    /// Gives the shortcuts back; Hyprland would keep them.
+    pub fn stop_shortcuts(&self) {
+        self.ctx.stop_shortcuts();
+    }
+
+    /// Opens the dialog of these shortcuts, in the page there is or the next.
+    pub fn edit_shortcuts(&self) {
+        self.ctx.ask_for_shortcuts();
     }
 
     /// Waits for what calls left running in the background; for a program

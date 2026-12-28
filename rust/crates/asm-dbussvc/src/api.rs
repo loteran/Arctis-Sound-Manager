@@ -2,6 +2,7 @@
 //! does what.
 
 use crate::{Daemon, settings};
+use asm_base::activity::{self, Kind};
 use std::fmt::Write;
 use std::sync::Arc;
 use zbus::message::Message;
@@ -26,7 +27,7 @@ pub struct Object {
 pub const STATUS: Object = Object {
     path: "/name/giacomofurlan/ArctisManager/Next/Status",
     interface: "name.giacomofurlan.ArctisManager.Next.Status",
-    methods: &[("GetChatMix", "", "s"), ("GetHealth", "", "s"), ("GetStatus", "", "s"), ("RepairAudio", "", "s")],
+    methods: &[("GetChatMix", "", "s"), ("GetHealth", "", "s"), ("GetStatus", "", "s"), ("GetWatchSummary", "", "s"), ("RepairAudio", "", "s")],
     signals: &[SIGNAL_STATUS, SIGNAL_HEALTH],
 };
 
@@ -39,6 +40,7 @@ const SETTINGS: Object = Object {
         ("GetSettings", "", "s"),
         ("ProbeDevice", "", "s"),
         ("ReadHardwareEq", "", "s"),
+        ("RestoreDeviceSetting", "ss", "b"),
         ("SendEqCommand", "s", "b"),
         ("SetSetting", "ss", "b"),
         ("SetWeatherSettings", "bss", "s"),
@@ -175,7 +177,12 @@ pub fn call(d: &Arc<dyn Daemon>, objects: &[Object], m: &Message) -> Result<Repl
 }
 
 fn run(d: &Arc<dyn Daemon>, member: &str, m: &Message) -> Result<Reply, Failure> {
+    // Asking explains nothing.
+    if !member.starts_with("Get") {
+        activity::note(Kind::User, format!("dbus:{member}"));
+    }
     match member {
+        "GetWatchSummary" => Ok(Reply::Text(d.watch_summary())),
         "GetStatus" => Ok(Reply::Text(d.status_json())),
         "GetChatMix" => Ok(Reply::Text(d.chat_mix_json())),
         "GetHealth" => {
@@ -194,6 +201,10 @@ fn run(d: &Arc<dyn Daemon>, member: &str, m: &Message) -> Result<Reply, Failure>
         "SetSetting" => {
             let (name, value) = args::<(String, String)>(m)?;
             Ok(Reply::Flag(settings::set(d, &name, &value)))
+        }
+        "RestoreDeviceSetting" => {
+            let (name, request) = args::<(String, String)>(m)?;
+            Ok(Reply::Flag(settings::restore_device(d.as_ref(), &name, &request)))
         }
         "SetWeatherSettings" => {
             let (enabled, location, units) = args::<(bool, String, String)>(m)?;

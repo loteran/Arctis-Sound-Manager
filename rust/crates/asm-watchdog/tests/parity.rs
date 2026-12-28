@@ -230,6 +230,8 @@ impl Engine for World {
     fn pw_node_exists(&self, name: &str) -> Result<bool> {
         self.ask("pw_node_exists", vec![name.into()])
     }
+    /// Not in the recordings.
+    fn retarget_simple_loopbacks(&self, _: &Dump) {}
     fn ensure_loopback_link(
         &self, playback: &str, target: &str, data: &Dump,
     ) -> Result<(bool, Option<LinkOutcome>)> {

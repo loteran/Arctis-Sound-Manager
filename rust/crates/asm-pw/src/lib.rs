@@ -5,6 +5,7 @@
 //! graph or remembers something between calls is a method of [`Tools`].
 
 mod devices;
+mod ducking;
 mod dump;
 mod external;
 mod links;
@@ -20,6 +21,7 @@ mod swdsp;
 mod tests;
 
 pub use devices::*;
+pub use ducking::*;
 pub use dump::*;
 pub use external::*;
 pub use links::*;
