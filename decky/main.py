@@ -56,10 +56,14 @@ def _asm_cli(env: dict) -> str | None:
 # deleted and recreated by every waiter: the three calls get_state() makes at
 # once stole each other's fifo and failed or hung until the timeout, so the
 # panel came up empty the first time it was opened (#467, distrobox #2271,
-# still open). Until one call has gone through, calls run one at a time.
+# fixed in distrobox 2.0). Until one call has gone through, calls run one at a time.
 _cli_ready = False
 _start_lock: tuple[asyncio.AbstractEventLoop, asyncio.Lock] | None = None
-_START_FAILED = ("Container Setup Failure", "could not start entrypoint", "mkfifo:")
+_START_FAILED = ("Container Setup Failure", "could not start entrypoint", "mkfifo:",
+                 "failed to start container")
+# distrobox 2.0 turns every exit code into 1 and adds this as the last line of
+# stderr, where the panel looks for asm-cli's own message.
+_DISTROBOX_NOISE = "failed to execute enter command:"
 
 
 def _lock() -> asyncio.Lock:
@@ -95,7 +99,10 @@ async def _run_once(*args: str, timeout: float = _TIMEOUT) -> tuple[int, str, st
     except asyncio.TimeoutError:
         proc.kill()
         return _logged(args, 124, "", f"asm-cli {args[0]} timed out")
-    return _logged(args, proc.returncode, out.decode(errors="replace"), err.decode(errors="replace"))
+    code, text = proc.returncode, err.decode(errors="replace")
+    result = _logged(args, code, out.decode(errors="replace"), text)
+    own = "\n".join(l for l in text.splitlines() if _DISTROBOX_NOISE not in l)
+    return result[0], result[1], own if own.strip() else text
 
 
 def _logged(args: tuple, code: int, out: str, err: str) -> tuple[int, str, str]:
@@ -120,7 +127,11 @@ def _result(code: int, err: str) -> dict:
 async def _json(*args: str):
     code, out, err = await _run(*args)
     try:
-        return json.loads(out) if out.strip() else None, ("" if code in (0, 1) else err.strip())
+        if not out.strip():
+            # No answer at all: say why, whatever the code (distrobox 2.0
+            # reports every failure as 1).
+            return None, err.strip() if code else ""
+        return json.loads(out), ("" if code in (0, 1) else err.strip())
     except ValueError:
         return None, err.strip() or "unreadable answer from asm-cli"
 

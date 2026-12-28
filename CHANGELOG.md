@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **SteamOS, Bazzite and Silverblue: a container that hangs at login no longer blocks ASM for ever.** The unit that starts it, new in 1.7.24, had no time limit and the services waited for it. After 90 seconds they now start anyway. Run the install script again to get it (spotted by @Canni22, #467).
+- **Steam Deck plugin with distrobox 2.0: errors are shown again.** That version reports every failure as exit code 1 and adds a line of its own, which hid the message from `asm-cli` (#486).
+- **Uninstalling the distrobox version with `--keep-container` removes the ASM menu entry too.**
 
 ## [1.7.24] - 28 December 2026
 

@@ -360,7 +360,7 @@ asm_export_binaries() {
 
     log_info "Exporting desktop entry..."
     distrobox enter "$ASM_CONTAINER_NAME" -- distrobox-export \
-        --app arctis-sound-manager \
+        --app /usr/share/applications/ArctisManager.desktop \
         2>>"$ASM_LOG_FILE" || \
     log_warn "Could not export desktop entry (may already be exported or not found)"
 

@@ -73,7 +73,7 @@ do_uninstall() {
                 2>>"$ASM_LOG_FILE" || true
         done
         distrobox enter "$ASM_CONTAINER_NAME" -- distrobox-export \
-            --app arctis-sound-manager \
+            --app /usr/share/applications/ArctisManager.desktop \
             --delete \
             2>>"$ASM_LOG_FILE" || true
     fi
