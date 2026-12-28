@@ -6,6 +6,8 @@ profiles, settings files and translations (`../src/arctis_sound_manager/…`) an
 offers the same D-Bus API, so an existing configuration carries over unchanged.
 The web UI is embedded from `../go/internal/gui/web` at build time.
 
+This port is the work of [Denkiyaa](https://github.com/Denkiyaa) ([#485](https://github.com/loteran/Arctis-Sound-Manager/pull/485)). Thank you!
+
 The headset is driven through hidraw only; unlike the Python version there is no
 libusb mode. Its nodes need the udev rules (`asm-cli udev write-rules`).
 
@@ -53,30 +55,20 @@ pipx uninstall arctis-sound-manager
 
 ## Install
 
-No package is published yet: until the first `V.R.*` release, build it from this branch.
-
-```bash
-git clone --branch rust --depth 1 https://github.com/loteran/Arctis-Sound-Manager.git
-cd Arctis-Sound-Manager
-```
+The packages are on the [V.R.0.1 release page](https://github.com/loteran/Arctis-Sound-Manager/releases/tag/V.R.0.1).
 
 ### Arch Linux, CachyOS, Manjaro, EndeavourOS
 
 ```bash
-cd rust/packaging/arch
-makepkg -si
+curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.1/arctis-sound-manager-rs-0.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./arctis-sound-manager-rs-0.1-1-x86_64.pkg.tar.zst
 ```
 
 ### Ubuntu 24.04+, Linux Mint 22+, Debian 13+
 
-Rust 1.90 or later is needed, from [rustup.rs](https://rustup.rs).
-
 ```bash
-sudo apt install build-essential clang lld pkg-config dpkg-dev libgtk-3-dev \
-  libwebkit2gtk-4.1-dev librsvg2-dev libgstreamer-plugins-base1.0-dev \
-  libpipewire-0.3-dev libpulse-dev libwayland-dev
-rust/packaging/deb/build.sh
-sudo apt install ./rust/packaging/deb/arctis-sound-manager-rs_*.deb
+curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.1/arctis-sound-manager-rs_0.1-1_amd64.deb
+sudo apt install ./arctis-sound-manager-rs_0.1-1_amd64.deb
 ```
 
 Ubuntu 22.04 and Debian 12 are too old: their system libraries do not have the versions it needs.
@@ -84,30 +76,57 @@ Ubuntu 22.04 and Debian 12 are too old: their system libraries do not have the v
 ### Fedora 43+
 
 ```bash
-sudo dnf install rpm-build dnf5-plugins
-sudo dnf builddep rust/packaging/rpm/arctis-sound-manager-rs.spec
-rust/packaging/rpm/build.sh
-sudo dnf install --allowerasing ./rust/packaging/rpm/arctis-sound-manager-rs-*.rpm
+curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.1/arctis-sound-manager-rs-0.1-1.fc43.x86_64.rpm
+sudo dnf install --allowerasing ./arctis-sound-manager-rs-0.1-1.fc43.x86_64.rpm
+```
+
+### openSUSE Tumbleweed
+
+The Fedora package works there too. It is not signed, hence the option:
+
+```bash
+curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.1/arctis-sound-manager-rs-0.1-1.fc43.x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./arctis-sound-manager-rs-0.1-1.fc43.x86_64.rpm
 ```
 
 ### SteamOS, Bazzite, Silverblue
 
-ASM runs in a container there. The script downloads the newest `V.R.*` release, so it only
-works once one is published:
+ASM runs in a container there. The script downloads the newest `V.R.*` release:
 
 ```bash
+git clone --branch rust --depth 1 https://github.com/loteran/Arctis-Sound-Manager.git
+cd Arctis-Sound-Manager
 bash scripts/distrobox-install.sh --rust
 ```
 
-Before that, copy a package built elsewhere to the home directory (the Arch one for SteamOS and
-Bazzite, the Fedora one for Silverblue) and name it:
+On a Steam Deck with Decky Loader, it also installs the Game Mode plugin.
+
+### Build the package yourself
 
 ```bash
-ASM_RUST_PACKAGE="$HOME/arctis-sound-manager-rs-0.1-1-x86_64.pkg.tar.zst" \
-  bash scripts/distrobox-install.sh --rust
+git clone --branch rust --depth 1 https://github.com/loteran/Arctis-Sound-Manager.git
+cd Arctis-Sound-Manager
 ```
 
-On a Steam Deck with Decky Loader, it also installs the Game Mode plugin.
+- **Arch**: `cd rust/packaging/arch && makepkg -si`
+- **Debian, Ubuntu, Mint** (Rust 1.90 or later, from [rustup.rs](https://rustup.rs)):
+
+  ```bash
+  sudo apt install build-essential clang lld pkg-config dpkg-dev libgtk-3-dev \
+    libwebkit2gtk-4.1-dev librsvg2-dev libgstreamer-plugins-base1.0-dev \
+    libpipewire-0.3-dev libpulse-dev libwayland-dev
+  rust/packaging/deb/build.sh
+  ```
+- **Fedora**:
+
+  ```bash
+  sudo dnf install rpm-build dnf5-plugins
+  sudo dnf builddep rust/packaging/rpm/arctis-sound-manager-rs.spec
+  rust/packaging/rpm/build.sh
+  ```
+
+To try a package you built in the container of SteamOS, Bazzite or Silverblue, copy it to your home
+directory and name it: `ASM_RUST_PACKAGE="$HOME/<package>" bash scripts/distrobox-install.sh --rust`.
 
 ## After installing
 
