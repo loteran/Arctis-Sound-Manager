@@ -88,13 +88,18 @@ class ArctisManagerDbusConfigService(ServiceInterface):
         """
         note_user_action('dbus:ApplyChannelOutputs')
         def _apply() -> None:
+            from arctis_sound_manager.pw_utils import pw_dump_or_none
             from arctis_sound_manager.sonar_to_pipewire import (
                 ensure_physical_output_links, ensure_spatial_eq_links)
-            ensure_spatial_eq_links()
-            ensure_physical_output_links()
+            # One read for the whole pass, like the watchdog's: the hops do
+            # not depend on each other. Without it every step reads the graph
+            # again, and a switch took up to 4 s.
+            graph = pw_dump_or_none()
+            ensure_spatial_eq_links(data=graph)
+            ensure_physical_output_links(data=graph)
             # Simple mode has no EQ hop: the loopbacks themselves move (#483).
             self.core_engine._link_loopbacks(
-                self.core_engine.retarget_simple_loopbacks())
+                self.core_engine.retarget_simple_loopbacks(graph))
 
         await asyncio.get_running_loop().run_in_executor(None, _apply)
         return True
