@@ -327,6 +327,7 @@ Description=Arctis Sound Manager — container start
 Type=oneshot
 RemainAfterExit=yes
 KillMode=process
+TimeoutStartSec=90
 ExecStart=/usr/bin/distrobox enter ${_CONTAINER} -- true
 EOF
 
