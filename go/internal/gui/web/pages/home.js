@@ -7,6 +7,7 @@ import { fader } from './home/fader.js';
 import { pick, popupMenu } from './home/pick.js';
 import { healthStrip } from './home/health.js';
 import { profileBar } from './home/profiles.js';
+import { gamepadCard } from './home/gamepad.js';
 
 const STREAM_MIME = 'application/x-asm-stream';
 const STATUS_ONLINE = '#04C5A8', STATUS_CHARGING = '#2791CE', STATUS_UNKNOWN = '#8D96AA';
@@ -198,6 +199,7 @@ async function buildPage() {
     toggleOutput: on => setOutputVisible(on),
     toggleStreamer: on => setStreamerMode(on),
     toggleChannel: (ch, on) => setChannelVisible(ch, on),
+    gamepad: () => padPresent,
   });
   page.append(bar.el);
 
@@ -214,6 +216,10 @@ async function buildPage() {
     cardsRow.append(cards[def.key].el);
   }
   cards.mic.outBtn.title = t('ui', 'mic_input_device');
+  // The DualSense, only while there is one.
+  let padPresent = false;
+  const pad = gamepadCard(asm, { send, appIcon, changed: () => poll() });
+  cardsRow.append(pad.el);
 
   // ── ChatMix bar (#269) ───────────────────────────────────────────────────
   const cmChannelsLbl = h('span', { class: 'chatmix-lbl' }, t('ui', 'game'));
@@ -593,7 +599,8 @@ async function buildPage() {
   // CARD_TIGHT) and only then does the page scroll.
   const CARD_FLOOR = 84, CARD_TIGHT = 150;
   function fitCards() {
-    const shown = Object.values(cards).filter(c => !c.el.hidden).length;
+    const all = [...Object.values(cards), pad];
+    const shown = all.filter(c => !c.el.hidden).length;
     const outer = cardsRow.parentElement;
     const avail = outer ? outer.clientWidth : 0;
     let w = cardMinWidth(shown), gap = CARD_GAP;
@@ -606,7 +613,7 @@ async function buildPage() {
     // the spacers give way first: the row never gets less than its cards' minimum
     cardsRow.style.setProperty('--row-min', (w * shown + gap * Math.max(0, shown - 1)) + 'px');
     cardsRow.classList.toggle('tight', w < CARD_TIGHT);
-    for (const c of Object.values(cards)) c.el.style.minWidth = w + 'px';
+    for (const c of all) c.el.style.minWidth = w + 'px';
   }
   new ResizeObserver(() => fitCards()).observe(cardsRow.parentElement);
   function applyAux(on) {
@@ -617,10 +624,16 @@ async function buildPage() {
   }
   function applyOutput(on) { cards.ext.el.hidden = !on; fitCards(); for (const c of Object.values(cards)) if (c.def.key !== 'mic') c.sig = null; }
   function applyChannel(ch, on) {
+    if (ch === 'gamepad') { if (!on) showPad(null); else poll(); return; }
     const card = { mic: cards.mic, master: cards.master, game: cards.game, chat: cards.chat, media: cards.media }[ch];
     if (!card) return;
     card.el.hidden = !on;
     fitCards();
+  }
+  function showPad(view, changes) {
+    const was = pad.el.hidden;
+    pad.update(view, changes);
+    if (pad.el.hidden !== was) fitCards();
   }
   async function applyStreamer(on) {
     bar.setStreamer(on);
@@ -806,7 +819,7 @@ async function buildPage() {
   async function poll() {
     if (polling) return;
     polling = true;
-    const mutesSeen = muteChanges;
+    const mutesSeen = muteChanges, padSeen = pad.changes();
     let r;
     try {
       r = await api('home.poll', { general: settings.general || null, physical_out: settings.physical_out || '' });
@@ -827,6 +840,8 @@ async function buildPage() {
       if (!c.def.out) continue;
       c.setOutputLabel(c.def.out === 'mic' ? tr(r.mic_label) : tr(r.outputs[c.def.out]));
     }
+    padPresent = !!r.gamepad_present;
+    showPad(r.gamepad, padSeen);
     if (!r.pulse || !r.connected) { setDisconnected(); return; }
     setConnected();
     for (const k of ['game', 'chat', 'media', 'aux', 'master']) {

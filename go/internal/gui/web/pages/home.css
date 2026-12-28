@@ -291,6 +291,15 @@ button.app-tag:hover { background: var(--tag); border-color: var(--tag); }
 .card-apps { height: 42px; margin: auto 6px 6px; padding: 4px; border-radius: 8px; gap: 4px; }
 .app-tag { width: 28px; height: 28px; }
 .app-icon { width: 18px; height: 18px; }
+/* the controller: two sliders side by side */
+.pad-card .card-top { padding-bottom: 0; }
+/* As far down as the other cards' slider and buttons together. */
+.pad-cols { align-self: stretch; gap: 4px; flex-basis: calc((100vh - 345px) * 2 / 3 + 52px); }
+.pad-col { flex: 1 1 0; min-width: 0; max-width: 90px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pad-col .fader.v { flex: 1; height: auto; min-height: 50px; }
+.pad-label { max-width: 100%; font-size: 8pt; color: var(--TEXT_SECONDARY); }
+.pad-pct { font-size: 10.5pt; font-weight: bold; line-height: 1; color: var(--TEXT_PRIMARY); }
+.pad-pct.muted { color: var(--TEXT_SECONDARY); text-decoration: line-through; }
 /* narrow cards drop the extras first */
 .cards.tight .card-output { display: none; }
 .cards.tight .card-icon { display: none; }
@@ -302,6 +311,9 @@ button.app-tag:hover { background: var(--tag); border-color: var(--tag); }
 .cards.tight .card-stream { padding: 0 4px 4px; }
 .cards.tight .stream-row { gap: 2px; }
 .cards.tight .stream-row .fader { min-width: 0; }
+.cards.tight .pad-cols { gap: 2px; }
+.cards.tight .pad-label { height: 2.3em; font-size: 6.5pt; line-height: 1.15; text-align: center; white-space: normal; overflow: visible; }
+.cards.tight .pad-pct { font-size: 9pt; }
 
 /* ChatMix: one thin line */
 .chatmix-line {

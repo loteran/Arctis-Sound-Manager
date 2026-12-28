@@ -2,6 +2,7 @@
 //! asks twice a second while it is shown; nothing runs here in between.
 
 mod apps;
+mod gamepad;
 mod health;
 pub(crate) mod icons;
 pub(crate) mod mix;
@@ -10,7 +11,7 @@ pub(crate) mod profiles;
 use crate::{Answer, Call, Ctx, lock, outputs, store};
 use asm_base::{Clock, Dict, RealClock, Value, dict, pyfmt};
 use asm_pw::{
-    NativeStream, OUTPUT_EQ_SINK, Sink, is_external_output_sink, micro_source_options, mix_stream_levels,
+    NativeStream, OUTPUT_EQ_SINK, Sink, gamepad_sink, is_external_output_sink, micro_source_options, mix_stream_levels,
     native_streams, parse_sinks, volume_flat,
 };
 use asm_pwconf::{Env, STREAM_MIX_INPUT_NODE, stream_mix_controls};
@@ -26,7 +27,7 @@ const MIC_MANUAL: &str = "__manual__";
 const MAX_RAW_VOLUME: f64 = 99957.0;
 
 #[derive(Default)]
-pub(crate) struct State(Mutex<Inner>);
+pub(crate) struct State(Mutex<Inner>, Mutex<()>);
 
 #[derive(Default)]
 struct Inner {
@@ -214,7 +215,7 @@ fn poll(ctx: &Arc<Ctx>, a: &Value) -> Answer {
         "pulse" => false, "connected" => false, "volumes" => Dict::new(), "muted" => Dict::new(), "ext_name" => "",
         "ext_present" => false, "mic_present" => false, "chatmix" => Value::Null, "apps" => Dict::new(),
         "mic_apps" => Value::List(vec![]), "unassigned" => Value::List(vec![]), "hidden_count" => 0,
-        "presets" => ctx.preset_choices(), "mic_label" => "",
+        "presets" => ctx.preset_choices(), "mic_label" => "", "gamepad" => Value::Null,
     };
     let json = ctx.pactl(&["--format=json", "list", "sinks"]);
     let sinks = json.as_deref().map_err(|e| e.to_string());
@@ -253,11 +254,23 @@ fn poll_cards(
         found.into_iter().find(|s| flags.running.contains(&s.index)).or(Some(first))
     };
     let cards = apps::CARDS.map(|(card, name)| (card, pick(&|s: &Sink| s.name == name)));
-    if cards.iter().all(|(card, sink)| *card == "aux" || sink.is_none()) {
+    let no_channels = cards.iter().all(|(card, sink)| *card == "aux" || sink.is_none());
+    let pad = gamepad_sink(sinks);
+    out.insert("gamepad_present".into(), pad.is_some().into());
+    let pad = pad.filter(|_| gamepad::is_shown(ctx));
+    if no_channels && pad.is_none() {
         out.insert("pulse".into(), true.into());
         return Ok(());
     }
     let inputs = ctx.tools.pulse_sink_inputs().map_err(|e| e.to_string())?;
+    let native = ctx.native_streams();
+    if let Some(pad) = pad {
+        out.insert("gamepad".into(), gamepad::view(ctx, pad, &flags, &inputs, &native).into());
+    }
+    if no_channels {
+        out.insert("pulse".into(), true.into());
+        return Ok(());
+    }
     out.insert("pulse".into(), true.into());
     out.insert("connected".into(), true.into());
 
@@ -305,8 +318,7 @@ fn poll_cards(
         rows.insert("ext", apps::on_sinks(&inputs, &ext));
     }
     let shown: HashSet<&str> = inputs.iter().map(|si| si.prop("application.name")).collect();
-    let native = ctx.native_streams();
-    for (card, row) in apps::native(&native, &shown, &external_name) {
+    for (card, row) in apps::native(&native, &shown, &external_name, None) {
         rows.entry(card).or_default().push(row);
     }
     let cards = apps::CARDS.iter().map(|(card, _)| *card).chain(["ext"]);
@@ -315,7 +327,8 @@ fn poll_cards(
     out.insert("apps".into(), rows.into());
 
     let hidden = ctx.hidden_apps(|_| {});
-    out.insert("unassigned".into(), apps::unassigned(&inputs, sinks, ext, &hidden).into());
+    let others: Vec<&Sink> = ext.into_iter().chain(pad).collect();
+    out.insert("unassigned".into(), apps::unassigned(&inputs, sinks, &others, &hidden).into());
     out.insert("hidden_count".into(), hidden.len().into());
     if let Err(e) = ctx.poll_microphone(out) {
         log::debug!("could not look at the microphone: {e}");
@@ -714,6 +727,7 @@ pub(crate) const CALLS: &[Call] = &[
     Call::plain("home.poll", poll),
     Call::plain("home.set_volume", set_volume),
     Call::plain("home.set_mute", set_mute),
+    Call::plain("home.gamepad_set", gamepad::set),
     Call::plain("home.move_stream", move_stream),
     Call::plain("home.dismiss_app", dismiss_app),
     Call::plain("home.unhide_all", unhide_all),

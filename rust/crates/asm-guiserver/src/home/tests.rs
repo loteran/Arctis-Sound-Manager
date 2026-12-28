@@ -214,3 +214,63 @@ fn daemon_views() {
     lock(&t.daemon.answers).insert("Status.GetHealth".into(), Ok(r#"{"ok": true}"#.into()));
     assert_eq!(t.call("home.health", Value::Null).unwrap().get("raw").get("ok"), &true.into());
 }
+
+const PAD: &str = r#",
+ {"index":6,"name":"ds5_dongle_sink","description":"DualSense","volume":{"aux0":{"value":65536},"aux1":{"value":65536},
+  "aux2":{"value":45875},"aux3":{"value":45875}},"properties":{"device.vendor.id":"0x054c","device.product.id":"0x0ce6"}}]"#;
+
+#[test]
+fn the_controller() {
+    let t = testing::ctx();
+    sound(&t);
+    assert_eq!((poll(&t).get("gamepad"), poll(&t).get("gamepad_present")), (&Value::Null, &false.into()));
+    let sinks = |pad: &str| format!("{}{pad}", SINKS.strip_suffix(']').unwrap());
+    let plug = |json: &str| t.runner.on("pactl --format=json list sinks", 0, json);
+    plug(&sinks(PAD));
+    let playing = INPUTS.replace("\"sink\":4", "\"sink\":6");
+    t.runner.on("pactl --format=json list sink-inputs", 0, &playing);
+    let r = poll(&t);
+    let part = |name: &str, volume: i64, muted: bool| dict! {"part" => name, "volume" => volume, "muted" => muted};
+    let parts = |r: &Value| r.get("gamepad").get("parts").clone();
+    assert_eq!(parts(&r), vec![part("speaker", 100, false), part("haptics", 70, false)].into());
+    assert!(r.get("gamepad").get("apps").dumps().contains("Firefox"));
+    assert_eq!(r.get("unassigned"), &Value::List(vec![]));
+    changes(&t);
+
+    // One slider leaves the other pair.
+    let set = |args: Dict| t.call("home.gamepad_set", args);
+    set(dict! {"part" => "speaker", "volume" => 50}).unwrap();
+    set(dict! {"part" => "speaker", "volume" => 50, "muted" => true}).unwrap();
+    assert!(set(dict! {"part" => "all", "volume" => 50}).is_err());
+    assert_eq!(changes(&t), [
+        "pactl set-sink-volume 6 32768 32768 45875 45875", "pactl set-sink-volume 6 0 0 45875 45875"
+    ]);
+    assert_eq!(t.config("gamepad_volumes.json"), r#"{"speaker": {"volume": 50, "muted": true}}"#);
+    let silent = sinks(PAD).replace(r#""aux0":{"value":65536},"aux1":{"value":65536}"#, r#""aux0":{"value":0},"aux1":{"value":0}"#);
+    plug(&silent);
+    assert_eq!(parts(&poll(&t)), vec![part("speaker", 50, true), part("haptics", 70, false)].into());
+
+    // The desktop muted the whole controller; only the speaker is wanted.
+    plug(&silent.replace(r#""index":6,"#, r#""index":6,"mute":true,"#));
+    assert_eq!(parts(&poll(&t)), vec![part("speaker", 50, true), part("haptics", 70, true)].into());
+    changes(&t);
+    set(dict! {"part" => "speaker", "muted" => false}).unwrap();
+    assert_eq!(changes(&t), ["pactl set-sink-volume 6 32768 32768 0 0", "pactl set-sink-mute 6 0"]);
+
+    // Two channels, one slider.
+    plug(&sinks(PAD).replace(r#","aux1":{"value":65536},
+  "aux2":{"value":45875},"aux3":{"value":45875}"#, ""));
+    assert_eq!(parts(&poll(&t)), vec![part("all", 100, false)].into());
+
+    // Hidden, its applications are listed again.
+    t.call("home.set_channel_visible", dict! {"channel" => "gamepad", "visible" => false}).unwrap();
+    let r = poll(&t);
+    assert_eq!((r.get("gamepad"), r.get("gamepad_present")), (&Value::Null, &true.into()));
+    assert!(r.get("unassigned").dumps().contains("Firefox"));
+
+    // It does not need a headset.
+    t.call("home.set_channel_visible", dict! {"channel" => "gamepad", "visible" => true}).unwrap();
+    plug(&PAD.replacen(',', "[", 1));
+    let r = poll(&t);
+    assert_eq!((r.get("connected"), parts(&r).as_list().unwrap().len()), (&false.into(), 2));
+}

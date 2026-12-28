@@ -20,6 +20,9 @@ libusb mode. Its nodes need the udev rules (`asm-cli udev write-rules`).
   ([how](#when-the-window-stays-empty)).
 - **hidraw only**: there is no libusb mode, and no *Headset access* setting.
 - **Settings page**: one separated line per setting, with more room.
+- **DualSense card** on the Channels page while the controller is plugged in as a sound card: one level
+  and mute for its speaker (or jack), one for its vibrations. Sounds that a game sends to the controller
+  stay there, and the levels come back after unplugging.
 - **Channels page**: Master comes first, Aux before Chat, shorter faders, everything centred.
 - **Its own numbers**: `V.R.0.1`, `V.R.0.2`… Updates are announced in the app and installed by hand.
 

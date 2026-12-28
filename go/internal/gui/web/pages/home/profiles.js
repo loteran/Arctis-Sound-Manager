@@ -2,7 +2,8 @@
 // Channels visibility menu and the Streamer mode switch.
 //
 // cb: {apply(name), toggleAux(on), toggleOutput(on), toggleStreamer(on),
-//      toggleChannel(channel, on), settings() → general dict}
+//      toggleChannel(channel, on), gamepad() → is one plugged in,
+//      settings() → general dict}
 
 import { popupMenu } from './pick.js';
 
@@ -98,7 +99,9 @@ export function profileBar(asm, cb) {
   async function channelsMenu(x, y) {
     const gs = await cb.settings();
     const hidden = new Set(gs.hidden_channels || []);
-    const items = CHANNEL_ROWS.map(([channel, key]) => {
+    const rows = [...CHANNEL_ROWS];
+    if (cb.gamepad() || hidden.has('gamepad')) rows.push(['gamepad', 'gamepad']);
+    const items = rows.map(([channel, key]) => {
       const box = h('input', { type: 'checkbox' });
       if (channel === 'aux') {
         box.checked = !!gs.aux_enabled;

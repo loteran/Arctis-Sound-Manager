@@ -71,12 +71,13 @@ pub(crate) fn on_sinks(inputs: &[SinkInput], sinks: &[&Sink]) -> Vec<Dict> {
 }
 
 /// The cards of the streams that do not go through PulseAudio. `external` is
-/// the sink of the Output card.
+/// the sink of the Output card, `gamepad` that of the controller's.
 pub(crate) fn native<'a>(
-    streams: &'a [NativeStream], shown: &'a HashSet<&str>, external: &'a str,
+    streams: &'a [NativeStream], shown: &'a HashSet<&str>, external: &'a str, gamepad: Option<&'a str>,
 ) -> impl Iterator<Item = (&'static str, Dict)> + 'a {
     let card = move |sink: &str| match CARDS.iter().find(|(_, s)| *s == sink) {
         Some((card, _)) => Some(*card),
+        None if gamepad == Some(sink) => Some("gamepad"),
         None => (sink == OUTPUT_EQ_SINK || (!external.is_empty() && sink == external)).then_some("ext"),
     };
     streams.iter().filter(|s| !shown.contains(s.app_name.as_str())).filter_map(move |s| {
@@ -95,15 +96,16 @@ fn is_internal(app: &str, binary: &str, media: &str) -> bool {
         || ["Arctis_", "effect_output", "effect_input"].iter().any(|k| app.contains(k))
 }
 
-/// The applications on none of the cards, except the dismissed ones.
+/// The applications on none of the cards, except the dismissed ones. `others`:
+/// the sinks of the Output and the controller's card.
 pub(crate) fn unassigned(
-    inputs: &[SinkInput], sinks: &[Sink], external: Option<&Sink>, hidden: &BTreeSet<String>,
+    inputs: &[SinkInput], sinks: &[Sink], others: &[&Sink], hidden: &BTreeSet<String>,
 ) -> Vec<Dict> {
     let on_card = |s: &Sink| {
         CARDS.iter().any(|(_, name)| *name == s.name)
             || s.name.starts_with("effect_input.sonar-")
             || s.name.starts_with("effect_input.virtual-surround")
-            || external.is_some_and(|e| e.index == s.index)
+            || others.iter().any(|o| o.index == s.index)
     };
     let mut seen = HashSet::new();
     let entry = |si: &SinkInput| {
@@ -176,13 +178,13 @@ mod tests {
             assert_eq!(&Value::List(got), parity.get("update_apps").get(key), "{key}");
         }
         let hidden = list("hidden").iter().map(|h| h.as_str().unwrap().to_string()).collect();
-        for (key, external) in [("noext", None), ("ext4", Some(sink(4)))] {
+        for (key, others) in [("noext", vec![]), ("ext4", vec![sink(4)])] {
             let mut want = parity.get("unassigned").get(key).as_list().unwrap().to_vec();
             for d in want.iter_mut().filter_map(Value::as_dict_mut) {
                 let si = d.shift_remove("si_index").unwrap();
                 d.insert("si".into(), si);
             }
-            assert_eq!(Value::from(unassigned(&inputs, &sinks, external, &hidden)), Value::List(want), "{key}");
+            assert_eq!(Value::from(unassigned(&inputs, &sinks, &others, &hidden)), Value::List(want), "{key}");
         }
     }
 
@@ -194,11 +196,11 @@ mod tests {
         };
         let all = [
             stream("mpv", "Arctis_Media"), stream("shown", "Arctis_Media"), stream("tv", "alsa_output.tv"),
-            stream("else", "alsa_output.x"), stream("eq", OUTPUT_EQ_SINK),
+            stream("else", "alsa_output.x"), stream("eq", OUTPUT_EQ_SINK), stream("game", "pad"),
         ];
-        let got: Vec<_> = native(&all, &HashSet::from(["shown"]), "alsa_output.tv").collect();
+        let got: Vec<_> = native(&all, &HashSet::from(["shown"]), "alsa_output.tv", Some("pad")).collect();
         assert_eq!(got.iter().map(|(card, r)| (*card, r["name"].as_str().unwrap())).collect::<Vec<_>>(), [
-            ("media", "mpv"), ("ext", "tv"), ("ext", "eq")
+            ("media", "mpv"), ("ext", "tv"), ("ext", "eq"), ("gamepad", "game")
         ]);
         assert_eq!(got[0].1, dict! {"name" => "mpv", "si" => 900, "pid" => 42, "hint" => vec!["", "mpv", ""]});
     }
