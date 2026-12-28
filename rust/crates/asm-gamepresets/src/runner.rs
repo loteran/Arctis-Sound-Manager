@@ -5,7 +5,7 @@
 //! is not there. A lock makes exactly one of them act, the other takes over
 //! when that process ends. The tray shows what the state file says.
 
-use crate::{Action, Association, Config, Controller, Game, Games, config_file};
+use crate::{Action, Association, Config, Controller, Game, config_file};
 use asm_base::{Cmd, Dict, Runner as Commands, Value, assets, dict, pyfmt};
 use asm_pw::Tools;
 use std::fs::File;
@@ -150,8 +150,16 @@ impl Runner {
     /// process takes the memory that needs along.
     pub fn system(tools: Arc<Tools>) -> Runner {
         let commands = tools.runner.clone();
-        let games = Games::new(tools);
-        let detect = move || games.current();
+        #[cfg(target_os = "macos")]
+        let detect = {
+            let mut games = crate::macos::Finder::default();
+            move || games.current()
+        };
+        #[cfg(not(target_os = "macos"))]
+        let detect = {
+            let games = crate::Games::new(tools);
+            move || games.current()
+        };
         Runner::new(assets::config_dir(), config_file(), detect, move |preset| {
             apply_with_cli(&*commands, &asm_cli(), preset)
         })

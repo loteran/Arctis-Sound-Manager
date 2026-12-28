@@ -1,5 +1,6 @@
 //! What the tests share: the Python GUI as a reference, and pixels.
 
+#[cfg(target_os = "linux")]
 use gtk::cairo::{Format, ImageSurface};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -50,12 +51,14 @@ impl Python {
 }
 
 /// An image's premultiplied `[a, r, g, b]` pixels.
+#[cfg(target_os = "linux")]
 pub struct Pixels {
     pub w: usize,
     pub h: usize,
     px: Vec<[u8; 4]>,
 }
 
+#[cfg(target_os = "linux")]
 impl Pixels {
     pub fn of(mut img: ImageSurface) -> Pixels {
         assert!(matches!(img.format(), Format::ARgb32 | Format::Rgb24));

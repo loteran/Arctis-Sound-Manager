@@ -5,6 +5,7 @@ use asm_base::Value;
 use std::path::Path;
 
 /// The settings as written; Null when missing or unreadable.
+#[cfg(target_os = "linux")]
 pub fn read_general() -> Value {
     read(&asm_general::path())
 }

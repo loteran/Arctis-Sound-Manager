@@ -256,6 +256,8 @@ impl Case {
             kernel: "6.0-test".into(),
             hostname: "host-x".into(),
             machine: Machine::new().below(root.path()),
+            #[cfg(target_os = "macos")]
+            on_mac: false,
         };
         Case { cli, out, err, fake, root }
     }

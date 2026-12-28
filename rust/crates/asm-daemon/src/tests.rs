@@ -428,7 +428,8 @@ fn an_attach_error_is_logged_once() {
         rig.daemon.note_attach(Some(&AttachError::Failed("busy".into())));
     });
     assert_eq!(log.len(), 2, "{log:?}");
-    assert!(log[0].1.contains("udev") && log[1].1.contains("busy"));
+    assert_eq!(log[0].1.contains("udev"), cfg!(target_os = "linux"));
+    assert!(log[1].1.contains("busy"));
 }
 
 /// Answers the status request, and notes every command.

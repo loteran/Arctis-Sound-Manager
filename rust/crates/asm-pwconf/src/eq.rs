@@ -36,6 +36,9 @@ pub struct EqParams {
     pub output_path: Option<PathBuf>,
 }
 
+/// The basses, voix and aigus sliders: peaking filters of this frequency and Q.
+pub const MACROS: [(&str, f64, f64); 3] = [("basses", 80.0, 0.5), ("voix", 2000.0, 0.6), ("aigus", 9000.0, 0.8)];
+
 /// Follows a bandPassPeakQ, whose peak gain is its Q.
 const GAIN_STAGE: &str = "gainStage";
 
@@ -123,9 +126,7 @@ impl Filters {
         let slots = rack.len();
         let mut list: Vec<_> =
             rack.into_iter().enumerate().map(|(i, b)| (format!("bq{i}"), b)).collect();
-        for ((name, freq, q), gain) in
-            [("basses", 80.0, 0.5), ("voix", 2000.0, 0.6), ("aigus", 9000.0, 0.8)].into_iter().zip(macros)
-        {
+        for ((name, freq, q), gain) in MACROS.into_iter().zip(macros) {
             let band = EqBand { freq, gain, q, kind: "peakingEQ".into(), enabled: true };
             list.push((format!("macro_{name}"), band));
         }
@@ -158,7 +159,8 @@ impl Filters {
     }
 }
 
-fn active(bands: &[EqBand]) -> Vec<EqBand> {
+/// The bands that do something.
+pub fn active(bands: &[EqBand]) -> Vec<EqBand> {
     bands.iter().filter(|b| b.enabled && b.kind != "byPass").cloned().collect()
 }
 
@@ -181,30 +183,47 @@ fn filter_node(graph: &mut Graph, name: &str, band: &EqBand) {
 }
 
 /// The largest positive gain, taken off the boost so that nothing clips.
-fn headroom_db(active: &[EqBand], macros: [f64; 3]) -> f64 {
+pub fn headroom_db(active: &[EqBand], macros: [f64; 3]) -> f64 {
     let gains = active.iter().map(|b| b.gain).chain(macros);
     round(gains.filter(|g| g.is_finite()).fold(0.0, |m, g| if g > m { g } else { m }), 2)
 }
 
-/// The Smart Volume compressor's controls, None when it is off.
-fn smart_volume_controls(settings: &Value) -> Option<String> {
+/// What a compressor does, in dB and milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CompressorParams {
+    pub threshold: f64,
+    pub ratio: f64,
+    pub makeup: f64,
+    pub attack: f64,
+    pub release: f64,
+    pub knee: f64,
+}
+
+/// The Smart Volume compressor, None when it is off.
+pub fn smart_volume(settings: &Value) -> Option<CompressorParams> {
     if !smart_volume_on(settings) {
         return None;
     }
-    // Threshold, ratio, make-up, attack, release, knee.
     let (threshold, ratio, makeup, attack, release, knee) = match settings.get("loudness").as_str() {
-        Some("quiet") => ("-27.0", 6.0, 4.0, "5.0", "200.0", "8.0"),
-        Some("loud") => ("-9.0", 3.0, 12.0, "15.0", "300.0", "4.0"),
-        _ => ("-18.0", 4.0, 8.0, "10.0", "200.0", "6.0"),
+        Some("quiet") => (-27.0, 6.0, 4.0, 5.0, 200.0, 8.0),
+        Some("loud") => (-9.0, 3.0, 12.0, 15.0, 300.0, 4.0),
+        _ => (-18.0, 4.0, 8.0, 10.0, 200.0, 6.0),
     };
     let level = pyfmt::float_of(settings.get("level")).unwrap_or(50.0);
     let t = clamp(level, 0.0, 100.0) / 100.0;
+    Some(CompressorParams { threshold, ratio: 1.0 + (ratio - 1.0) * t, makeup: makeup * t, attack, release, knee })
+}
+
+/// Its controls.
+fn smart_volume_controls(settings: &Value) -> Option<String> {
+    let CompressorParams { threshold, ratio, makeup, attack, release, knee } = smart_volume(settings)?;
+    let [threshold, attack, release, knee] = [threshold, attack, release, knee].map(pyfmt::float);
     Some(format!(
         "\"RMS/peak\" = 0  \"Attack time (ms)\" = {attack}  \"Release time (ms)\" = {release}  \
          \"Threshold level (dB)\" = {threshold}  \"Ratio (1:n)\" = {}  \"Knee radius (dB)\" = {knee}  \
          \"Makeup gain (dB)\" = {}",
-        fixed(1.0 + (ratio - 1.0) * t, 1),
-        fixed(makeup * t, 1)
+        fixed(ratio, 1),
+        fixed(makeup, 1)
     ))
 }
 

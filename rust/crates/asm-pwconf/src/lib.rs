@@ -20,7 +20,7 @@ mod state;
 mod stream_mix;
 mod text;
 
-pub use eq::{EqBand, EqParams};
+pub use eq::{CompressorParams, EqBand, EqParams, MACROS, active, headroom_db, smart_volume};
 pub use files::{replace_file, write_conf};
 pub use hesuvi::{
     DEFAULT_HRIR_ID, Gains, HESUVI_CHANNELS, downmix_input_node, downmix_output_node,

@@ -11,6 +11,9 @@ This port is the work of [Denkiyaa](https://github.com/Denkiyaa) ([#485](https:/
 The headset is driven through hidraw only; unlike the Python version there is no
 libusb mode. Its nodes need the udev rules (`asm-cli udev write-rules`).
 
+On a Mac it drives the headset and runs the equaliser, without PipeWire's channels:
+see [ASM on macOS](../docs/macos.md).
+
 ## What changes from the usual version
 
 **Different**

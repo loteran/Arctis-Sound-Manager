@@ -33,6 +33,7 @@ asm-hidraw = { path = "crates/asm-hidraw" }
 asm-hrir = { path = "crates/asm-hrir" }
 asm-hweq = { path = "crates/asm-hweq" }
 asm-i18n = { path = "crates/asm-i18n" }
+asm-macos = { path = "crates/asm-macos" }
 asm-loopback = { path = "crates/asm-loopback" }
 asm-oled = { path = "crates/asm-oled" }
 asm-outputprofiles = { path = "crates/asm-outputprofiles" }
@@ -82,6 +83,20 @@ tempfile = "3"
 # 3.6 brings aws-lc, which needs cmake to build; 3.5 uses ring.
 ureq = { version = "~3.5", default-features = false, features = ["rustls"] }
 yaml-rust2 = { version = "0.13", default-features = false }
+# macOS only.
+block2 = "0.6"
+dispatch2 = "0.3"
+hidapi = { version = "2.6", default-features = false, features = ["macos-shared-device"] }
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-core-audio = "0.3"
+objc2-core-audio-types = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-foundation = "0.3"
+objc2-io-kit = "0.3"
+objc2-web-kit = "0.3"
+realfft = "3"
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [profile.release]

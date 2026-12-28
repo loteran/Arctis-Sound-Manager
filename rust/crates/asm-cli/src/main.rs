@@ -6,6 +6,8 @@ mod bus;
 mod cli;
 mod desktop;
 mod diagnose;
+#[cfg(target_os = "macos")]
+mod diagnose_macos;
 mod eq;
 mod help;
 mod probe;
@@ -21,5 +23,10 @@ mod volume;
 mod watch;
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no other thread runs yet.
+    unsafe {
+        asm_macos::bus::join()
+    };
     std::process::exit(cli::Cli::real().run());
 }

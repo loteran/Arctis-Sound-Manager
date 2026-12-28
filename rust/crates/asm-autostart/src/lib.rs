@@ -1,13 +1,16 @@
 //! "Start at login", whichever way the system does it: systemd user units,
-//! dinit, XDG autostart entries, or a line in the Hyprland / Sway config.
+//! dinit, XDG autostart entries, or a line in the Hyprland / Sway config; on
+//! macOS LaunchAgents.
 
 mod desktop;
 mod files;
+mod launchd;
 
 pub use desktop::{Desktop, Lookup};
 
 use asm_base::{Cmd, ExecRunner, Runner};
 use asm_svc::{Controller, Init, Which};
+use launchd::Agents;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -90,11 +93,12 @@ enum Backend {
     Xdg,
     Hyprland,
     Sway,
+    Launchd,
 }
 
 impl Backend {
-    const ALL: [Backend; 5] =
-        [Backend::Systemd, Backend::Dinit, Backend::Xdg, Backend::Hyprland, Backend::Sway];
+    const ALL: [Backend; 6] =
+        [Backend::Systemd, Backend::Dinit, Backend::Xdg, Backend::Hyprland, Backend::Sway, Backend::Launchd];
 
     fn name(self) -> &'static str {
         match self {
@@ -103,6 +107,7 @@ impl Backend {
             Backend::Xdg => "xdg",
             Backend::Hyprland => "hyprland",
             Backend::Sway => "sway",
+            Backend::Launchd => "launchd",
         }
     }
 }
@@ -111,6 +116,8 @@ pub struct Autostart {
     desktop: Desktop,
     services: Box<dyn Services>,
     packaged_units: PathBuf,
+    /// On macOS, where nothing else starts anything.
+    launchd: Option<Agents>,
 }
 
 impl Default for Autostart {
@@ -125,7 +132,8 @@ impl Autostart {
         let config = (desktop.lookup)("XDG_CONFIG_HOME").filter(|c| !c.is_empty());
         let config = config.map_or_else(|| desktop.home.join(".config"), PathBuf::from);
         let dirs = asm_svc::dinit_dirs(&config);
-        Self::with(desktop, Arc::new(Controller::new()), Arc::new(ExecRunner), dirs)
+        let launchd = cfg!(target_os = "macos").then(|| Agents::new(&desktop.home));
+        Autostart { launchd, ..Self::with(desktop, Arc::new(Controller::new()), Arc::new(ExecRunner), dirs) }
     }
 
     /// Over the given system; `dinit_dirs` is where dinit's services are.
@@ -134,7 +142,7 @@ impl Autostart {
     ) -> Self {
         let which = desktop.which.clone();
         let services = Box::new(System { controller, runner, which, dinit_dirs });
-        Autostart { desktop, services, packaged_units: "/usr/lib/systemd/user".into() }
+        Autostart { desktop, services, packaged_units: "/usr/lib/systemd/user".into(), launchd: None }
     }
 
     fn user_units(&self) -> PathBuf {
@@ -174,6 +182,9 @@ impl Autostart {
     }
 
     fn pick(&self) -> Backend {
+        if self.launchd.is_some() {
+            return Backend::Launchd;
+        }
         let environment = self.environment();
         match environment.as_str() {
             "hyprland" if self.available(Backend::Hyprland) => return Backend::Hyprland,
@@ -192,7 +203,11 @@ impl Autostart {
     }
 
     fn available(&self, backend: Backend) -> bool {
+        if self.launchd.is_some() {
+            return backend == Backend::Launchd;
+        }
         match backend {
+            Backend::Launchd => false,
             Backend::Systemd => self.services.systemd_user_available(),
             Backend::Dinit => (self.desktop.which)("dinitctl").is_some(),
             Backend::Xdg => true,
@@ -210,6 +225,7 @@ impl Autostart {
                 !text.contains("Hidden=true") && !text.contains("X-GNOME-Autostart-enabled=false")
             }),
             Backend::Hyprland | Backend::Sway => file().is_some_and(|b| files::has_marker(&b)),
+            Backend::Launchd => self.launchd.as_ref().is_some_and(Agents::enabled),
         }
     }
 
@@ -241,6 +257,7 @@ impl Autostart {
                 let line = format!("{directive} = {} --systray", self.asm_gui());
                 files::add_marked_line(&self.file(backend), "", &line)?;
             }
+            Backend::Launchd => self.launchd.as_ref().map_or(Ok(()), Agents::enable)?,
         }
         Ok(())
     }
@@ -265,6 +282,7 @@ impl Autostart {
                 removed?;
             }
             Backend::Hyprland | Backend::Sway => files::remove_marked_lines(&self.file(backend))?,
+            Backend::Launchd => self.launchd.as_ref().map_or(Ok(()), Agents::disable)?,
         }
         Ok(())
     }

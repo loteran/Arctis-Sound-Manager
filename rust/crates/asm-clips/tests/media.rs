@@ -1,6 +1,8 @@
 //! The library's functions with the real ffmpeg on a generated clip, in a
 //! home of their own.
 
+#![cfg(target_os = "linux")]
+
 use asm_base::{Cmd, ExecRunner, Output, RunError, Runner};
 use asm_clips::*;
 use std::path::{Path, PathBuf};

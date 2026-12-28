@@ -138,6 +138,11 @@ export const PAGES = [
   { id: 'theme_editor', hidden: true, activeAs: 'settings' },
 ];
 
+// On a Mac there are no channels to mix, and nothing to record clips with.
+const LINUX_PAGES = ['home', 'clips'];
+const exists = id => !(ASM.mac && LINUX_PAGES.includes(id));
+const firstPage = () => (ASM.mac ? 'headset' : 'home');
+
 const built = {};
 let current = null;
 
@@ -158,6 +163,7 @@ async function page(id) {
 }
 
 export async function navigate(id, arg) {
+  if (!exists(id)) id = firstPage();
   const p = await page(id);
   if (current && current !== id) built[current]?.mod?.hide?.();
   for (const [k, v] of Object.entries(built)) v.el.classList.toggle('active', k === id);
@@ -172,7 +178,7 @@ function buildSidebar() {
   const box = document.getElementById('nav-buttons');
   box.replaceChildren();
   for (const p of PAGES) {
-    if (p.hidden) continue;
+    if (p.hidden || !exists(p.id)) continue;
     const icon = h('div', { class: 'icon', style: {
       width: p.size + 'px', height: p.size + 'px',
       webkitMaskImage: `url(img/${p.icon})`, maskImage: `url(img/${p.icon})` } });
@@ -186,10 +192,11 @@ function buildSidebar() {
 export function setPageVisible(id, visible) {
   const b = document.querySelector(`.navbtn[data-id="${id}"]`);
   if (b) b.hidden = !visible;
-  if (!visible && current === id) navigate('home');
+  if (!visible && current === id) navigate(firstPage());
 }
 
 export const ASM = {
+  mac: false,
   api, dbus, dbusJSON, on, emit, t, tn, h, toggle, toast, dialog, confirmDialog,
   navigate, setPageVisible, applyTheme, applyColors, themeColors, themeList, loadThemes,
   currentTheme, c, syncRange, language, languageName, loadLanguage,
@@ -200,6 +207,8 @@ async function start() {
   await loadLanguage();
   await loadThemes();
   const info = await api('app.info');
+  ASM.mac = info.platform === 'macos';
+  if (ASM.mac) import('./mac.js').then(m => m.init(ASM)).catch(console.error);
   document.getElementById('version').textContent = info.version;
   applyTheme(info.theme || 'steelseries');
   buildSidebar();
@@ -208,7 +217,7 @@ async function start() {
   openEvents();
   on('language', async code => { await loadLanguage(code); buildSidebar(); emit('language-applied', code); });
   on('navigate', id => navigate(id));
-  await navigate(info.start_page || 'home');
+  await navigate(info.start_page || firstPage());
   // main_app: background update check feeding the home banner; gui.py's
   // start-up dialogs and the USB permission watch.
   on('update', async o => {

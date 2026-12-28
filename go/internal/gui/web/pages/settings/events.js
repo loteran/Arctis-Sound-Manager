@@ -183,7 +183,7 @@ export class EventsSection {
     const row = (name, file, panels) => new EventRow(asm, file, panels, () => this.select(name));
     this.rows = {
       connect: row('connect', ICON.headphone, [
-        panel('general', ['redirect_audio_on_connect', 'redirect_audio_on_connect_channel'],
+        panel('general', ['redirect_audio_on_connect', ...(asm.mac ? [] : ['redirect_audio_on_connect_channel'])],
           { redirect_audio_on_connect: move, redirect_audio_on_connect_channel: toChannel }),
         ...micRows(MIC_CONNECTION_BIT)]),
       disconnect: row('disconnect', ICON.power, [
@@ -307,7 +307,10 @@ export class EventsSection {
 
     // Connects
     let sound, channel;
-    if (pyTruthy(general.redirect_audio_on_connect ?? true)) {
+    if (this.asm.mac && pyTruthy(general.redirect_audio_on_connect ?? true)) {
+      channel = pyTruthy(settings.device_name) ? pyStr(settings.device_name) : 'Arctis';
+      sound = [_t('event_sound_to', { device: channel }), true];
+    } else if (pyTruthy(general.redirect_audio_on_connect ?? true)) {
       channel = t('settings_values', REDIRECT_CHANNELS[intOrZero(general.redirect_audio_on_connect_channel)] || 'redirect_channel_media');
       sound = [_t('event_sound_to_channel', { device: pyTruthy(settings.device_name) ? pyStr(settings.device_name) : 'Arctis', channel }), true];
     } else {

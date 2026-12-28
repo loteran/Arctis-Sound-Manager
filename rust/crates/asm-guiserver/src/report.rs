@@ -124,6 +124,10 @@ fn open_folder(ctx: &Arc<Ctx>, a: &Value) -> Answer {
     if !ours {
         return Err(format!("not a report: {}", Value::from(shown).dumps_js()));
     }
+    if ctx.mac {
+        let show = (ctx.spawn)(&["open", "-R", shown], "");
+        return show.map(|()| true.into()).map_err(|e| e.to_string());
+    }
     let show = [
         "dbus-send",
         "--session",
@@ -134,7 +138,7 @@ fn open_folder(ctx: &Arc<Ctx>, a: &Value) -> Answer {
         &format!("array:string:file://{shown}"),
         "string:",
     ];
-    let shown = (ctx.spawn)(&show, "").or_else(|_| (ctx.spawn)(&["xdg-open", &folder], ""));
+    let shown = (ctx.spawn)(&show, "").or_else(|_| ctx.open(&folder));
     shown.map(|()| true.into()).map_err(|e| e.to_string())
 }
 

@@ -7,7 +7,11 @@ use std::sync::Arc;
 fn info(ctx: &Arc<Ctx>, _: &Value) -> Answer {
     let start = lock(&ctx.start_page).clone();
     let theme = ctx.general().get_str("theme");
-    Ok(dict! {"version" => asm_base::VERSION, "theme" => theme, "start_page" => start}.into())
+    let mut info = dict! {"version" => asm_base::VERSION, "theme" => theme, "start_page" => start};
+    if ctx.mac {
+        info.insert("platform".into(), "macos".into());
+    }
+    Ok(info.into())
 }
 
 /// The `arctis-asm://` link waiting to be imported, given out once.

@@ -7,6 +7,7 @@ import { EqCurve, band, bandsEqual } from './curve.js';
 import { SpatialAudio, BoostVolume, SmartVolume, MicroCards, slider } from './widgets.js';
 import { COMMUNITY_COLOR, popupMenu, searchPreset, savePresetDialog, importDialog, exportDialog } from './dialogs.js';
 import { SettingsWidget } from '../headset/settings_widget.js';
+import { SoftEqBar } from './soft_eq.js';
 
 const APPLY_DELAY = 600;        // _APPLY_DELAY
 const BAND_APPLY_DELAY = 120;   // _BAND_APPLY_DELAY
@@ -14,6 +15,7 @@ const SPATIAL_APPLY_DELAY = 300;
 const FAV_ROW_SIZE = 9;
 const MACRO_PARAMS = { basses: [80.0, 0.5], voix: [2000.0, 0.6], aigus: [9000.0, 0.8] };
 const CHANNELS = ['game', 'media', 'aux', 'chat', 'micro', 'output'];
+const MAC_CHANNELS = ['game', 'micro']; // the Mac's sound and its microphone
 
 const fmtMacro = db => (db !== 0 ? `${db >= 0 ? '+' : ''}${db.toFixed(1)} dB` : '0 dB');
 
@@ -140,7 +142,7 @@ class ChannelTab {
       this.el.append(card);
     }
     if (this.channel === 'micro') {
-      this.micro = new MicroCards(A, { state: st.processing, plugins: ctx.plugins, onChange: ch => this.onMicroChanged(ch) });
+      this.micro = new MicroCards(A, { noiseCanceling: !A.mac, state: st.processing, plugins: ctx.plugins, onChange: ch => this.onMicroChanged(ch) });
       this.el.append(this.micro.el);
     }
 
@@ -337,9 +339,10 @@ export class SonarPage {
 
     // automatic game preset
     const autoToggle = A.toggle(init.auto_game_preset, on => A.api('equalizer.autogame.set', { enabled: on }));
-    const autoBar = h('div', { class: 'eq-bar', title: t('auto_game_preset_hint') }, autoToggle,
+    const autoHint = t(A.mac ? 'auto_game_preset_hint_macos' : 'auto_game_preset_hint');
+    const autoBar = h('div', { class: 'eq-bar', title: autoHint }, autoToggle,
       h('span', { class: 'eq-bar-title' }, t('auto_game_preset')), h('span', { class: 'eq-stretch' }),
-      h('span', { class: 'eq-bar-hint eq-bar-hint-wrap' }, t('auto_game_preset_hint')));
+      h('span', { class: 'eq-bar-hint eq-bar-hint-wrap' }, autoHint));
 
     // channel tabs
     const ctx = { hasSpatial: init.has_spatial, plugins: init.plugins, microConfExists: init.micro_conf_exists };
@@ -347,11 +350,12 @@ export class SonarPage {
     this.outputRows = {};
     const bar = h('div', { class: 'eq-tabbar' });
     const pane = h('div', { class: 'eq-tabpane' });
-    for (const ch of CHANNELS) {
+    this.softEq = A.mac ? new SoftEqBar(A) : null;
+    for (const ch of A.mac ? MAC_CHANNELS : CHANNELS) {
       const tab = new ChannelTab(this, init.channels[ch], ctx);
       this.tabs[ch] = tab;
-      let top;
-      if (ch === 'micro') {
+      let top = null;
+      if (A.mac) { /* the bar above has the devices */ } else if (ch === 'micro') {
         this.microSource = new SettingsWidget(A, { section: 'general', keys: ['micro_input_source'], compact: true });
         top = h('div', { class: 'eq-micro-source' }, this.microSource.el);
       } else {
@@ -359,16 +363,18 @@ export class SonarPage {
         this.outputRows[ch] = row;
         top = row.el;
       }
-      tab.el.prepend(top);
+      if (top) tab.el.prepend(top);
       tab.el.hidden = true;
       pane.append(tab.el);
       const b = h('button', { class: 'eq-tabbtn', onclick: () => this.select(ch) }, t(ch));
       tab.btn = b;
       bar.append(b);
     }
-    this.el.append(this.banner, guardBar, autoBar, h('div', { class: 'eq-tabs' }, bar, pane));
+    if (A.mac) this.el.append(this.softEq.el, autoBar);
+    else this.el.append(this.banner, guardBar, autoBar);
+    this.el.append( h('div', { class: 'eq-tabs' }, bar, pane));
     this.select('game');
-    this.refreshOutputs();
+    if (!A.mac) this.refreshOutputs();
   }
 
   async importLink(url) {
@@ -389,22 +395,25 @@ export class SonarPage {
   show() {
     this.ready.then(() => {
       clearInterval(this.safeTimer); clearInterval(this.outTimer);
-      this.safeTimer = setInterval(() => { if (!document.hidden) this.refreshSafeMode(); }, 3000);
-      this.outTimer = setInterval(() => { if (!document.hidden) this.refreshOutputs(); }, 5000);
-      this.refreshSafeMode();
-      this.refreshOutputs();
+      if (this.softEq) this.softEq.show();
+      else {
+        this.safeTimer = setInterval(() => { if (!document.hidden) this.refreshSafeMode(); }, 3000);
+        this.outTimer = setInterval(() => { if (!document.hidden) this.refreshOutputs(); }, 5000);
+        this.refreshSafeMode();
+        this.refreshOutputs();
+      }
       for (const tab of Object.values(this.tabs)) tab.spatial?.hrir.shown();
       this.microSource?.shown();
       this.tabs[this.current]?.curve.paint();
     });
   }
-  hide() { clearInterval(this.safeTimer); clearInterval(this.outTimer); }
+  hide() { clearInterval(this.safeTimer); clearInterval(this.outTimer); this.softEq?.hide(); }
 
   updateSettings(s) {
     if (!this.tabs) return;
     this.physicalOut = s.physical_out || '';
-    this.microSource.updateSettings(s);
-    for (const ch of ['game', 'media', 'aux']) this.tabs[ch].spatial?.hrir.updateSettings(s);
+    this.microSource?.updateSettings(s);
+    for (const ch of ['game', 'media', 'aux']) this.tabs[ch]?.spatial?.hrir.updateSettings(s);
   }
 
   // ── safe mode ────────────────────────────────────────────────────────────

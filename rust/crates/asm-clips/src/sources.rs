@@ -48,6 +48,7 @@ impl AudioTrack {
 
 /// The pulsesrc stream-properties for a track: an identity of its own, so
 /// that no saved routing or volume applies to it.
+#[cfg(target_os = "linux")]
 pub fn capture_stream_properties(track: &str) -> gstreamer::Structure {
     gstreamer::Structure::builder("props")
         .field("application.id", format!("{APP_ID}.{track}"))

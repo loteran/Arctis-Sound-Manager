@@ -151,6 +151,8 @@ fn build(home: &Path) -> Test {
     let daemon = Arc::new(FakeDaemon::default());
     let spawned = Arc::new(Mutex::new(Vec::new()));
     let mut ctx = Ctx::new(tools, Arc::new(services), Arc::new(|_| None));
+    // What the tests expect is Linux; those of the Mac's say so.
+    ctx.mac = false;
     ctx.home = home.into();
     ctx.xdg_config = home.join(".config");
     ctx.config = config;
@@ -164,6 +166,13 @@ fn build(home: &Path) -> Test {
         })
     };
     Test { dir, ctx: Arc::new(ctx), runner, daemon, installed, spawned }
+}
+
+/// The same on a Mac.
+pub(crate) fn mac() -> Test {
+    let mut test = ctx();
+    Arc::get_mut(&mut test.ctx).expect("not shared yet").mac = true;
+    test
 }
 
 /// With a HOME of its own.

@@ -62,6 +62,15 @@ pub struct Sample {
 }
 
 /// The process `pid` ("self" for this one); None when it is not ours or gone.
+#[cfg(target_os = "macos")]
+pub fn sample(pid: &str, at: f64) -> Option<Sample> {
+    let pid = if pid == "self" { std::process::id().to_string() } else { pid.into() };
+    let u = asm_macos::processes::usage(pid.parse().ok()?)?;
+    Some(Sample { at, memory_kb: u.memory_kb, threads: u.threads, files: u.files })
+}
+
+/// The process `pid` ("self" for this one); None when it is not ours or gone.
+#[cfg(not(target_os = "macos"))]
 pub fn sample(pid: &str, at: f64) -> Option<Sample> {
     let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
     let field = |name: &str| {

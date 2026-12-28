@@ -86,6 +86,9 @@ pub struct Cli {
     pub kernel: String,
     pub hostname: String,
     pub machine: Machine,
+    /// `diagnose` looks at the Mac; not in the tests, shared with Linux.
+    #[cfg(target_os = "macos")]
+    pub on_mac: bool,
 }
 
 fn terminal_columns() -> i64 {
@@ -191,6 +194,8 @@ impl Cli {
             kernel: proc_kernel("osrelease"),
             hostname: proc_kernel("hostname"),
             machine: Machine::new(),
+            #[cfg(target_os = "macos")]
+            on_mac: true,
         }
     }
 

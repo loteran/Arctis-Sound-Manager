@@ -17,5 +17,8 @@ log.workspace = true
 regex.workspace = true
 zbus.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+asm-macos.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true

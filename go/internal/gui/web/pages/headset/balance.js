@@ -38,7 +38,7 @@ export class OutputBalance {
     this.el = h('div', { class: 'hs-balance' },
       h('div', { class: 'hs-divider' }),
       h('div', { class: 'hs-row' }, label, this.toggle, h('span', { class: 'hs-stretch' })),
-      h('div', { class: 'hs-balance-hint' }, t('ui', 'output_balance_hint')),
+      h('div', { class: 'hs-balance-hint' }, t('ui', asm.mac ? 'output_balance_hint_macos' : 'output_balance_hint')),
       this.slidersBox);
     this.el.hidden = true;
   }

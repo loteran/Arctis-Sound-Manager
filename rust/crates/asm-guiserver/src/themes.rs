@@ -101,6 +101,42 @@ fn to_value(colors: &Colors) -> Value {
     Value::Dict(colors.iter().map(|(k, v)| (k.clone(), v.into())).collect())
 }
 
+/// macOS's own palette, for its light or dark appearance and the accent
+/// colour chosen there.
+#[cfg(target_os = "macos")]
+fn mac_colors(dark: bool, accent: Rgb) -> Colors {
+    let mut colors = builtin("steelseries").unwrap_or_default();
+    let shades = if dark {
+        ["#1e1e1e", "#181818", "#2a2a2a", "#3a3a3c", "#48484a", "#ffffff", "#a1a1a6", "#3f3f42"]
+    } else {
+        ["#f5f5f7", "#e8e8ed", "#ffffff", "#e5e5ea", "#d1d1d6", "#1d1d1f", "#6e6e73", "#d2d2d7"]
+    };
+    let keys = [
+        "BG_MAIN", "BG_SIDEBAR", "BG_CARD", "BG_BUTTON", "BG_BUTTON_HOVER", "TEXT_PRIMARY", "TEXT_SECONDARY",
+        "BORDER",
+    ];
+    for (key, shade) in keys.into_iter().zip(shades) {
+        colors.insert(key.into(), shade.into());
+    }
+    let window = parse_rgb(shades[0]).unwrap_or_default();
+    colors.insert("BG_SIDEBAR_ACTIVE".into(), mix(window, accent, 0.25));
+    colors.insert("TOGGLE_OFF".into(), shades[4].into());
+    for key in ["ACCENT", "ACCENT2", "TOGGLE_ON"] {
+        colors.insert(key.into(), hex(accent));
+    }
+    colors
+}
+
+/// The colours of "Follow the system".
+fn desktop_colors(ctx: &Ctx) -> Colors {
+    #[cfg(target_os = "macos")]
+    if ctx.mac {
+        let (dark, accent) = asm_macos::appearance::current();
+        return mac_colors(dark, accent);
+    }
+    system_colors(&ctx.xdg_config)
+}
+
 /// The colours a page sent.
 fn from_value(v: &Value) -> Result<Colors, String> {
     let entries = v.as_dict().into_iter().flatten();
@@ -390,7 +426,7 @@ fn label_of(ctx: &Ctx, id: &str) -> String {
 /// theme.
 pub(crate) fn colors_of(ctx: &Ctx, id: &str) -> IndexMap<String, String> {
     if id == SYSTEM {
-        return system_colors(&ctx.xdg_config);
+        return desktop_colors(ctx);
     }
     let user = || user_themes(&user_dir(&ctx.xdg_config)).into_iter().find(|t| t.id == id).map(|t| t.colors);
     builtin(id).or_else(user).or_else(|| builtin("steelseries")).unwrap_or_default()
@@ -404,7 +440,7 @@ fn list(ctx: &Arc<Ctx>, _: &Value) -> Answer {
         .map(|t| dict! {"id" => &t.id, "label" => &t.label, "colors" => to_value(&t.colors)})
         .collect();
     let ids = BUILTIN.map(|t| t.0);
-    let mut themes = dict! {SYSTEM => to_value(&system_colors(&ctx.xdg_config))};
+    let mut themes = dict! {SYSTEM => to_value(&desktop_colors(ctx))};
     themes.extend(ids.iter().filter_map(|id| Some((id.to_string(), to_value(&builtin(id)?)))));
     let labels: Dict = BUILTIN.iter().map(|t| (t.0.to_string(), t.1.into())).collect();
     let order: Vec<_> = std::iter::once(SYSTEM).chain(ids).collect();

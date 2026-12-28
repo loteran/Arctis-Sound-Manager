@@ -98,7 +98,7 @@ impl Core {
     }
 
     /// Starts the display of a headset that has one.
-    pub(crate) fn start_screen(self: &Arc<Self>, engine: &Arc<Engine>) {
+    pub fn start_screen(self: &Arc<Self>, engine: &Arc<Engine>) {
         let config = match for_profile(&engine.profile) {
             Ok(None) => return,
             Ok(Some(config)) => config,
@@ -129,7 +129,7 @@ impl Core {
         }
     }
 
-    pub(crate) fn screen_status_changed(&self, key: &str) {
+    pub fn screen_status_changed(&self, key: &str) {
         if let Some(s) = self.screen() {
             s.on_status_changed(key);
         }

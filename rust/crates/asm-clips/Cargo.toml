@@ -6,8 +6,6 @@ license.workspace = true
 
 [dependencies]
 asm-base.workspace = true
-gstreamer.workspace = true
-gstreamer-app.workspace = true
 asm-general.workspace = true
 asm-pw.workspace = true
 asm-sysdeps.workspace = true
@@ -17,6 +15,10 @@ regex.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 zbus.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gstreamer.workspace = true
+gstreamer-app.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true

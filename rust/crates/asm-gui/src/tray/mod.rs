@@ -305,6 +305,7 @@ impl Tray {
         let status = self.state().status.clone();
         let sinks = self.tools.pulse_sinks();
         Context {
+            mac: false,
             cfg: &self.cfg,
             i18n: &self.i18n,
             status: &status,
@@ -359,7 +360,11 @@ impl Tray {
             Action::SonarPreset { channel, name } => {
                 let _ = self.apply_sonar_preset(channel, &name);
             }
-            Action::GamePreset { game, choice } => self.games.choose(self, &game, choice),
+            Action::GamePreset { game, choice } => {
+                if self.games.choose(&game, choice) {
+                    self.refresh_menu();
+                }
+            }
             Action::ReclaimAudio => {
                 let moved = self.tools.reclaim_misrouted_streams().len();
                 let text = match moved {

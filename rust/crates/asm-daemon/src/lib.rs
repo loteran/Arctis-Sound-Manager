@@ -2,6 +2,8 @@
 //! status, gives it its settings back when it comes on again, and starts over
 //! when it leaves the bus, hangs, or the computer sleeps.
 
+#[cfg(target_os = "macos")]
+pub mod macos;
 mod power;
 mod status;
 mod system;
@@ -263,7 +265,7 @@ impl Daemon {
         };
         let news = std::mem::replace(&mut self.state().attach_error, why.clone()) != why;
         if news && !why.is_empty() {
-            let hint = if why.contains("os error 13") {
+            let hint = if cfg!(target_os = "linux") && why.contains("os error 13") {
                 " — the udev rules do not give access to it. Run: sudo asm-cli udev write-rules --force --reload"
             } else {
                 ""

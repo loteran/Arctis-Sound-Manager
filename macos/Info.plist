@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- build-app.sh fills in __VERSION__ and __MIN_MACOS__. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.github.arctis-sound-manager</string>
+	<key>CFBundleName</key>
+	<string>Arctis Sound Manager</string>
+	<key>CFBundleDisplayName</key>
+	<string>Arctis Sound Manager</string>
+	<key>CFBundleExecutable</key>
+	<string>asm-gui</string>
+	<key>CFBundleIconFile</key>
+	<string>ASM</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>__VERSION__</string>
+	<key>CFBundleVersion</key>
+	<string>__VERSION__</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>__MIN_MACOS__</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<!-- A menu bar app: no Dock icon, the window opens from the icon. -->
+	<key>LSUIElement</key>
+	<true/>
+	<!-- BlackHole is an input device: without this, macOS denies it without
+	     asking, and the equaliser plays silence. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Arctis Sound Manager reads the Mac's sound from BlackHole, and your microphone when you ask it to process it, to run the equaliser on them.</string>
+	<!-- The window's pages come from this program, on 127.0.0.1. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<!-- Links to shared presets. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.github.arctis-sound-manager.preset</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>arctis-asm</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

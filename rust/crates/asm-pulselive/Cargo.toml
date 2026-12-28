@@ -6,5 +6,7 @@ license.workspace = true
 
 [dependencies]
 asm-base.workspace = true
-libpulse-binding.workspace = true
 log.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libpulse-binding.workspace = true

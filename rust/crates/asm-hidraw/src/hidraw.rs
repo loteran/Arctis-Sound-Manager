@@ -1,4 +1,4 @@
-use crate::{Hid, descriptor_uses_report_ids};
+use crate::{Hid, HidError, Locate, Options, descriptor_uses_report_ids};
 use asm_base::Clock;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -6,46 +6,6 @@ use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-
-#[derive(Debug)]
-pub enum HidError {
-    /// Unplugged, re-enumerated or closed.
-    Gone,
-    Io(io::Error),
-}
-
-impl std::fmt::Display for HidError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            HidError::Gone => f.write_str("hidraw device gone"),
-            HidError::Io(e) => e.fmt(f),
-        }
-    }
-}
-impl std::error::Error for HidError {}
-
-impl From<io::Error> for HidError {
-    fn from(e: io::Error) -> Self {
-        match e.raw_os_error() {
-            Some(libc::ENODEV | libc::EIO) => HidError::Gone,
-            _ => HidError::Io(e),
-        }
-    }
-}
-
-/// Finds the interface's current node, after another program re-bound its
-/// driver.
-pub type Locate = Box<dyn Fn() -> Option<PathBuf> + Send + Sync>;
-
-/// How commands are written.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options {
-    /// Commands are filled up to this length with `filler`.
-    pub pad_length: usize,
-    pub filler: u8,
-    /// Commands go out as feature reports.
-    pub feature: bool,
-}
 
 /// How long a replaced node is looked for, and how often.
 const REOPEN_WAIT: f64 = 2.0;

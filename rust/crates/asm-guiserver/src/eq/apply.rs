@@ -256,8 +256,19 @@ impl Ctx {
         self.apply(channel, self.saved_tone(channel), target)
     }
 
+    /// Has the Mac's daemon read the equalizers again. Without one, or with
+    /// its equalizer off, what is saved waits for it.
+    fn reload_soft_eq(&self) {
+        self.ask_daemon("Settings", "ReloadSoftEq", 10.0, &[]);
+    }
+
     fn try_apply(&self, channel: &str, tone: Tone, target: Option<&str>) -> Result<(), String> {
         let env = self.env();
+        if self.mac {
+            self.generate(&env, channel, tone, target)?;
+            self.reload_soft_eq();
+            return Ok(());
+        }
         let before = std::fs::read_to_string(env.eq_conf_path(channel)).ok();
         let after = self.generate(&env, channel, tone, target)?;
         if before.as_ref() == Some(&after) {
@@ -323,6 +334,13 @@ impl Ctx {
 
     fn try_apply_all(self: &Arc<Self>) -> Result<(), String> {
         let env = self.env();
+        if self.mac {
+            for ch in ["game", "micro"] {
+                self.generate(&env, ch, self.saved_tone(ch), None)?;
+            }
+            self.reload_soft_eq();
+            return Ok(());
+        }
         let read = |path: &PathBuf| std::fs::read_to_string(path).ok();
         let before: Vec<_> =
             self.chains(&env).into_iter().map(|(node, path)| (node, read(&path), path)).collect();
@@ -420,6 +438,12 @@ impl Ctx {
             self.env().ensure_sonar_eq_configs();
         }
         self.save(".eq_mode", new);
+        if self.mac {
+            // The daemon sends the headset its new commands.
+            self.ask_daemon("Config", "ReloadConfigs", 30.0, &[]);
+            self.reload_soft_eq();
+            return true;
+        }
         let recorders = if sonar { self.recorders() } else { Vec::new() };
         // Afterwards every application is back on its own channel.
         let window = 2.0 * DEFAULT_RECONFIG_WINDOW_S;

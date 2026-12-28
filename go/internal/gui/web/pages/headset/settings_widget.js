@@ -46,6 +46,10 @@ export function dualState(asm, { offText, onText, on, accent, onchange }) {
   return el;
 }
 
+// About PipeWire, or what floats over a Linux desktop.
+const LINUX_SETTINGS = new Set(['external_max_channels', 'pipewire_quantum', 'behaviour_watch',
+  'systray_chatmix_osd', 'systray_master_osd', 'systray_icon_color']);
+
 export class SettingsWidget {
   // section: the D-Bus settings section ("device", "dac"); title: an i18n
   // ui key shown bold above the rows, or null; keys / exclude limit the
@@ -71,6 +75,7 @@ export class SettingsWidget {
   }
 
   inScope(name) {
+    if (this.asm.mac && LINUX_SETTINGS.has(name)) return false;
     if (this.exclude.has(name)) return false;
     return this.keys === null || this.keys.includes(name);
   }

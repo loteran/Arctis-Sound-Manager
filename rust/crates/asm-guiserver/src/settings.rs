@@ -7,7 +7,7 @@ use asm_base::{Dict, Output, RunError, Value, dict};
 use asm_svc::Opts;
 use asm_updatecheck::{Checker, build_terminal_cmd};
 use regex::Regex;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 // ── telemetry.yaml ──────────────────────────────────────────────────────────
@@ -137,7 +137,11 @@ fn install_wheel(ctx: &Arc<Ctx>, a: &Value) -> Answer {
 
 /// After an update: restarts the daemon and this program.
 fn restart(ctx: &Arc<Ctx>, _: &Value) -> Answer {
-    ctx.services.restart(Opts::default(), &["arctis-manager"]);
+    #[cfg(target_os = "macos")]
+    asm_macos::service::restart_daemon();
+    if !ctx.mac {
+        ctx.services.restart(Opts::default(), &["arctis-manager"]);
+    }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     std::thread::spawn(move || {
         use std::os::unix::process::CommandExt;
@@ -160,7 +164,10 @@ fn first_run(ctx: &Arc<Ctx>, _: &Value) -> Answer {
     })
 }
 
-fn udev_status(_: &Arc<Ctx>, _: &Value) -> Answer {
+fn udev_status(ctx: &Arc<Ctx>, _: &Value) -> Answer {
+    if ctx.mac {
+        return Ok("ok".into());
+    }
     Ok(asm_udevcheck::status().as_str().into())
 }
 
@@ -199,7 +206,7 @@ fn udev_rewrite(ctx: &Arc<Ctx>, _: &Value) -> Answer {
 /// What decides on the dialogs shown at the start.
 fn startup(ctx: &Arc<Ctx>, _: &Value) -> Answer {
     Ok(dict! {
-        "setup_missing" => !ctx.setup_flag().exists(),
+        "setup_missing" => !ctx.mac && !ctx.setup_flag().exists(),
         "telemetry_unset" => ctx.telemetry_consent().is_null(),
     }
     .into())
@@ -220,6 +227,36 @@ fn zenity_filters(filter: &str) -> Vec<String> {
     filter.split(";;").map(str::trim).filter(|f| !f.is_empty()).map(convert).collect()
 }
 
+/// The same through the Mac's own panels. AppleScript cannot tell a file that
+/// is there from one to replace, but its panel asks.
+fn pick_on_mac(ctx: &Ctx, open: bool, title: &str, path: &Path, filter: &str) -> Value {
+    // The texts are arguments, so that nothing in them is code.
+    const OPEN: &str = "on run {title, folder, name, kinds}
+        set AppleScript's text item delimiters to \" \"
+        POSIX path of (choose file with prompt title of type (text items of kinds) ¬
+            default location (POSIX file folder))
+    end run";
+    const SAVE: &str = "on run {title, folder, name, kinds}
+        POSIX path of (choose file name with prompt title default name name ¬
+            default location (POSIX file folder))
+    end run";
+    let is_folder = path.is_dir();
+    let name = if is_folder { None } else { path.file_name() }.unwrap_or_default().to_string_lossy();
+    let folder = if is_folder { Some(path) } else { path.parent().filter(|p| p.is_dir()) };
+    let folder = folder.unwrap_or(&ctx.home).to_string_lossy();
+    let kinds: Vec<_> = filter.split(['(', ')', ' ']).filter_map(|p| p.strip_prefix("*.")).collect();
+    let kinds = if kinds.is_empty() { "public.item".into() } else { kinds.join(" ") };
+    let script = if open { OPEN } else { SAVE };
+    let argv = ["/usr/bin/osascript", "-e", script, title, &folder, &name, &kinds];
+    match ctx.run(&argv, None) {
+        Err(_) => dict! {"fallback" => true}.into(),
+        Ok(out) if out.ok() => dict! {"path" => out.out().trim_end_matches('\n')}.into(),
+        // -128: dismissed.
+        Ok(out) if out.err().contains("-128") => dict! {"path" => ""}.into(),
+        Ok(_) => dict! {"fallback" => true}.into(),
+    }
+}
+
 /// `{mode: save|open, title, path, filter}` -> `{path}` ("" when dismissed),
 /// or `{fallback: true}` when the desktop has no chooser to offer.
 fn pick_file(ctx: &Arc<Ctx>, a: &Value) -> Answer {
@@ -229,6 +266,9 @@ fn pick_file(ctx: &Arc<Ctx>, a: &Value) -> Answer {
         "" => ctx.home.clone(),
         p => ctx.expand(p),
     };
+    if ctx.mac {
+        return Ok(pick_on_mac(ctx, open, title, &path, filter));
+    }
     let path = path.to_string_lossy().into_owned();
     let argv: Vec<String> = if let Some(kdialog) = (ctx.which)("kdialog") {
         let ask = if open { "--getopenfilename" } else { "--getsavefilename" };

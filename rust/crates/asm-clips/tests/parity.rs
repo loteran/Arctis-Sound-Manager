@@ -204,6 +204,7 @@ fn run_case(f: &str, a: &Value) -> Value {
         }
         "is_not_a_game" => is_not_a_game(&text(a.get("name"))).into(),
         "track_label" => track_label(&text(a.get("app"))).into(),
+        #[cfg(target_os = "linux")]
         "capture_stream_properties" => {
             // As the launch syntax the original wrote, unquoted (which
             // GStreamer cannot read back for every name).
@@ -307,12 +308,17 @@ fn parity_cases() {
         std::env::set_var("HOME", &home);
         std::env::set_var("TZ", "UTC");
     }
-    assert!(gst_init());
+    assert_eq!(gst_init(), cfg!(target_os = "linux"));
 
     let mut failed = BTreeMap::<String, usize>::new();
     let cases = list(file.get("cases"));
     for (i, c) in cases.iter().enumerate() {
         let (f, args, want) = (text(c.get("fn")), c.get("args"), c.get("want"));
+        // GStreamer's, or with Linux's /usr/bin/ffmpeg and a /tmp that is no link.
+        let linux = ["capture_stream_properties", "build_command", "thumb_cache", "thumb_command"];
+        if cfg!(not(target_os = "linux")) && linux.contains(&f.as_str()) {
+            continue;
+        }
         let got = run_case(&f, args);
         if !same(want, &got) {
             let n = failed.entry(f.clone()).or_default();

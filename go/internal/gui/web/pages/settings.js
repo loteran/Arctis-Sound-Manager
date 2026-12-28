@@ -44,14 +44,15 @@ class DevicePage {
     general.append(this.row(t('ui', 'language'), this.langCombo));
     const shortcuts = h('button', { class: 'st-btn st-check' }, t('ui', 'events_change') + '…');
     shortcuts.addEventListener('click', () => openShortcuts());
-    general.append(this.row(t('ui', 'device_shortcuts'), shortcuts));
+    if (!asm.mac) general.append(this.row(t('ui', 'device_shortcuts'), shortcuts));
+    else general.append(this.row(t('ui', 'daemon'), this.restartButton()));
 
     this.telemetryToggle = dualState(asm, {
       offText: t('settings_values', 'off'), onText: t('settings_values', 'on'), on: false, accent: true,
       onchange: on => asm.api('settings.telemetry.set', { value: on }).catch(e => console.error(e)),
     });
     asm.api('settings.telemetry.get').then(v => this.telemetryToggle.setState(v === true)).catch(() => {});
-    general.append(this.row(t('ui', 'telemetry_setting'), this.telemetryToggle));
+    if (!asm.mac) general.append(this.row(t('ui', 'telemetry_setting'), this.telemetryToggle));
 
     this.generalWidget = this.addGroup(general, null,
       [...INTERFACE_KEYS, ...SHOWN_ELSEWHERE, ...GENERIC_KEYS, ...ADVANCED_KEYS, ...EVENT_GENERAL_KEYS]);
@@ -82,13 +83,30 @@ class DevicePage {
 
     this.genericGroup = this.addGroup(this.addCard(content, 'settings_group_generic'), GENERIC_KEYS);
     this.genericGroup.onRefreshed = () => this.applyGenericVisibility();
-    const advanced = this.addCard(content, 'settings_group_advanced');
-    this.addGroup(advanced, ADVANCED_KEYS);
-    const findings = h('button', { class: 'st-btn' }, t('ui', 'behaviour_watch_show'));
-    findings.addEventListener('click', () => this.showWatchFindings());
-    advanced.append(this.row('', findings));
+    if (!asm.mac) { // PipeWire's
+      const advanced = this.addCard(content, 'settings_group_advanced');
+      this.addGroup(advanced, ADVANCED_KEYS);
+      const findings = h('button', { class: 'st-btn' }, t('ui', 'behaviour_watch_show'));
+      findings.addEventListener('click', () => this.showWatchFindings());
+      advanced.append(this.row('', findings));
+    }
 
     asm.api('general.get').then(g => this.refreshThemeCombo(g.theme)).catch(() => this.refreshThemeCombo(asm.currentTheme()));
+  }
+
+  // On a Mac no service manager restarts the daemon.
+  restartButton() {
+    const { api, h, t, toast } = this.asm;
+    const button = h('button', { class: 'st-btn st-check', title: t('ui', 'restart_daemon_hint') },
+      t('ui', 'restart_daemon_button'));
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      toast(t('ui', 'restart_daemon_progress'), 15000);
+      const ok = await api('daemon.restart').catch(() => false);
+      toast(t('ui', ok ? 'restart_daemon_done' : 'restart_daemon_failed'), 4000);
+      button.disabled = false;
+    });
+    return button;
   }
 
   async showWatchFindings() {

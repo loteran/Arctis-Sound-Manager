@@ -12,6 +12,8 @@ mod home;
 mod http;
 mod jobs;
 mod links;
+#[cfg(target_os = "macos")]
+mod macos;
 mod outputs;
 mod report;
 mod settings;
@@ -79,6 +81,8 @@ const CALLS: &[&[Call]] = &[
     report::CALLS,
     shortcuts::CALLS,
     sysdeps::CALLS,
+    #[cfg(target_os = "macos")]
+    macos::CALLS,
 ];
 
 fn find_call(name: &str) -> Option<&'static Call> {
@@ -101,6 +105,8 @@ type Spawn = Box<dyn Fn(&[&str], &str) -> io::Result<()> + Send + Sync>;
 
 /// What the calls share.
 struct Ctx {
+    /// On a Mac: no PipeWire, no systemd, and the daemon has the equalizer.
+    mac: bool,
     home: PathBuf,
     /// `~/.config`, or `$XDG_CONFIG_HOME`.
     xdg_config: PathBuf,
@@ -134,6 +140,7 @@ impl Ctx {
         let home = assets::home();
         let xdg = std::env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty());
         Ctx {
+            mac: cfg!(target_os = "macos"),
             xdg_config: xdg.map_or_else(|| home.join(".config"), PathBuf::from),
             config: home.join(".config/arctis_manager"),
             home,
@@ -177,6 +184,11 @@ impl Ctx {
     /// A path the user may have written with `~/`.
     fn expand(&self, path: &str) -> PathBuf {
         path.strip_prefix("~/").map_or_else(|| path.into(), |rest| self.home.join(rest))
+    }
+
+    /// Has the desktop open a file or an address.
+    fn open(&self, what: &str) -> io::Result<()> {
+        (self.spawn)(&[if self.mac { "open" } else { "xdg-open" }, what], "")
     }
 
     fn call(self: &Arc<Self>, name: &str, args: Option<&Value>) -> Answer {
@@ -225,8 +237,10 @@ impl Server {
         let served = self.listen()?;
         let ctx = self.ctx.clone();
         std::thread::Builder::new().name("gui-daemon".into()).spawn(move || daemon::watch(ctx))?;
-        let ctx = self.ctx.clone();
-        std::thread::Builder::new().name("gui-clips".into()).spawn(move || clips::sync(&ctx))?;
+        if !self.ctx.mac {
+            let ctx = self.ctx.clone();
+            std::thread::Builder::new().name("gui-clips".into()).spawn(move || clips::sync(&ctx))?;
+        }
         Ok(served)
     }
 

@@ -3,14 +3,21 @@
 //!
 //! [`Recorder`] is what the Clips page drives; [`Capture`] the capture
 //! underneath, usable alone. The rest are the library's functions.
+// Only what names games is of use there.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
 pub mod buffer;
 mod bus;
+#[cfg(target_os = "linux")]
+mod capture;
+#[cfg(not(target_os = "linux"))]
+#[path = "absent.rs"]
 mod capture;
 mod chooser;
 mod detect;
 mod export;
 mod feedback;
+#[cfg(target_os = "linux")]
 mod feed;
 mod keys;
 mod library;
@@ -23,6 +30,7 @@ mod shortcut;
 mod sources;
 mod thumbs;
 mod view;
+#[cfg(target_os = "linux")]
 mod writer;
 
 pub use capture::{Capture, CaptureError, GameName, gst_init, have_element};
@@ -39,9 +47,11 @@ pub use setup::*;
 pub use keys::portal_trigger;
 pub use shortcut::{Action, Shortcuts};
 pub use sources::{
-    AudioTrack, capture_stream_properties, resolve_audio_sources, track_label, track_title,
+    AudioTrack, resolve_audio_sources, track_label, track_title,
     unique_tracks,
 };
+#[cfg(target_os = "linux")]
+pub use sources::capture_stream_properties;
 pub use thumbs::*;
 pub use view::*;
 

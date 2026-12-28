@@ -40,6 +40,12 @@ fn utc(time: f64) -> String {
     format!("{y:04}-{mo:02}-{d:02}T{:02}:{:02}:{:02}{fraction}+00:00", tm.tm_hour, tm.tm_min, tm.tm_sec)
 }
 
+fn section(out: &mut dyn Write, title: &str, body: &str) -> io::Result<()> {
+    let bar = "=".repeat(72);
+    let body = body.trim_end_matches(pyfmt::is_space);
+    write!(out, "\n{bar}\n== {title}\n{bar}\n{body}\n")
+}
+
 impl Cli {
     /// What a command prints, or why it does not.
     fn show(&self, argv: &[&str], timeout: f64) -> String {
@@ -248,8 +254,14 @@ impl Cli {
         if self.euid == 0 {
             out.write_all(ROOT_WARNING.as_bytes())?;
         }
-        let bar = "=".repeat(72);
         let machine = &self.machine;
+        #[cfg(target_os = "macos")]
+        if self.on_mac {
+            for (title, body) in self.sections() {
+                section(out, title, &body)?;
+            }
+            return Ok(());
+        }
         let sections: [(&str, &dyn Fn() -> String); 9] = [
             ("Versions / session", &|| self.versions()),
             ("SteelSeries USB devices (vendor 0x1038)", &|| self.usb_list()),
@@ -262,9 +274,7 @@ impl Cli {
             ("Journalctl — arctis-manager.service (last 100 lines)", &|| self.daemon_log()),
         ];
         for (title, body) in sections {
-            let body = body();
-            let body = body.trim_end_matches(pyfmt::is_space);
-            write!(out, "\n{bar}\n== {title}\n{bar}\n{body}\n")?;
+            section(out, title, &body())?;
         }
         Ok(())
     }

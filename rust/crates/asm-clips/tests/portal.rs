@@ -6,6 +6,8 @@
 //!         --config-file=$PWD/crates/asm-clips/tests/fake_portal/bus.conf \
 //!         -- <the test binary> --nocapture
 
+#![cfg(target_os = "linux")]
+
 mod fake_portal;
 
 use asm_base::ExecRunner;

@@ -1,14 +1,64 @@
-//! A headset's vendor HID interface through /dev/hidrawN: finding its nodes,
-//! exchanging reports, and resetting its USB device.
+//! A headset's vendor HID interface through /dev/hidrawN, or the HID manager
+//! on macOS: finding its nodes, exchanging reports, and resetting its USB
+//! device.
 
-mod device;
+#[cfg(target_os = "linux")]
+mod hidraw;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod sysfs;
 
-pub use device::{Device, HidError, Locate, Options};
-pub use sysfs::{
-    Holder, Node, find, kernel_poll_interface, kernel_polls_alone, kernel_request_answered, reset_usb, scan,
-    usb_holders, without_node,
-};
+#[cfg(target_os = "linux")]
+pub use hidraw::Device;
+#[cfg(target_os = "macos")]
+pub use macos::{Device, find, reset_usb, scan, usb_holders, without_node};
+pub use sysfs::{Holder, Node, kernel_poll_interface, kernel_polls_alone, kernel_request_answered};
+#[cfg(target_os = "linux")]
+pub use sysfs::{find, reset_usb, scan, usb_holders, without_node};
+
+use std::io;
+use std::path::PathBuf;
+
+#[derive(Debug)]
+pub enum HidError {
+    /// Unplugged, re-enumerated or closed.
+    Gone,
+    Io(io::Error),
+}
+
+impl std::fmt::Display for HidError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            HidError::Gone => f.write_str("hidraw device gone"),
+            HidError::Io(e) => e.fmt(f),
+        }
+    }
+}
+impl std::error::Error for HidError {}
+
+impl From<io::Error> for HidError {
+    fn from(e: io::Error) -> Self {
+        match e.raw_os_error() {
+            Some(libc::ENODEV | libc::EIO) => HidError::Gone,
+            _ => HidError::Io(e),
+        }
+    }
+}
+
+/// Finds the interface's current node, after another program re-bound its
+/// driver.
+pub type Locate = Box<dyn Fn() -> Option<PathBuf> + Send + Sync>;
+
+/// How commands are written.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    /// Commands are filled up to this length with `filler`.
+    pub pad_length: usize,
+    pub filler: u8,
+    /// Commands go out as feature reports.
+    pub feature: bool,
+}
 
 /// What the rest of ASM needs of an open interface; tests put a fake here.
 pub trait Hid: Send + Sync {

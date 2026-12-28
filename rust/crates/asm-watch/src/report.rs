@@ -64,20 +64,36 @@ fn spot_lines(spot: &Value) -> Vec<String> {
     lines
 }
 
-/// The running programs of ASM, and what each holds.
-fn processes() -> Option<String> {
+/// ASM's running programs: the pid and which.
+#[cfg(target_os = "macos")]
+fn running() -> Option<Vec<(u32, &'static str)>> {
+    let role = |exe: &std::path::Path| PROCESSES.iter().find(|(name, _)| exe.file_name() == Some(name.as_ref()));
+    let all = asm_macos::processes::running().into_iter();
+    Some(all.filter_map(|(pid, exe)| Some((u32::try_from(pid).ok()?, role(&exe)?.1))).collect())
+}
+
+/// ASM's running programs: the pid and which.
+#[cfg(not(target_os = "macos"))]
+fn running() -> Option<Vec<(u32, &'static str)>> {
     let entries = std::fs::read_dir("/proc").ok()?.flatten();
     let mut pids: Vec<u32> = entries.filter_map(|e| e.file_name().to_str()?.parse().ok()).collect();
     pids.sort_unstable();
-    let line = |pid: u32| {
+    let role = |pid: u32| {
         let args = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
         // The Python version's first is its interpreter.
         let names = args.split(|b| *b == 0).take(2).map(|a| a.rsplit(|b| *b == b'/').next().unwrap_or(a));
-        let role = names.filter_map(|n| PROCESSES.iter().find(|(name, _)| name.as_bytes() == n)).next()?.1;
+        Some((pid, names.filter_map(|n| PROCESSES.iter().find(|(name, _)| name.as_bytes() == n)).next()?.1))
+    };
+    Some(pids.into_iter().filter_map(role).collect())
+}
+
+/// What each running program of ASM holds.
+fn processes() -> Option<String> {
+    let line = |(pid, role): (u32, &str)| {
         let s = sample(&pid.to_string(), 0.0)?;
         Some(format!("{role} {} fds/{} thr/{} MiB", s.files, s.threads, s.memory_kb / 1024))
     };
-    let lines: Vec<_> = pids.into_iter().filter_map(line).collect();
+    let lines: Vec<_> = running()?.into_iter().filter_map(line).collect();
     (!lines.is_empty()).then(|| format!("processes: {}", lines.join("; ")))
 }
 

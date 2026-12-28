@@ -175,14 +175,14 @@ impl Env {
     }
 
     /// Immersion and distance in percent.
-    pub(crate) fn load_spatial_pct(&self, channel: &str) -> (i64, i64) {
+    pub fn load_spatial_pct(&self, channel: &str) -> (i64, i64) {
         let pct = |d: &Dict, k: &str| d.get(k).map_or(Some(50), pyfmt::int_of);
         self.spatial_settings(channel)
             .and_then(|d| Some((pct(&d, "immersion")?, pct(&d, "distance")?)))
             .unwrap_or((50, 50))
     }
 
-    pub(crate) fn load_channel_gains(&self, channel: &str) -> Gains {
+    pub fn load_channel_gains(&self, channel: &str) -> Gains {
         let settings = Value::Dict(self.spatial_settings(channel).unwrap_or_default());
         let saved = settings.get("channel_gains");
         HESUVI_CHANNELS.map(|ch| {

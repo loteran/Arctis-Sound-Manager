@@ -52,6 +52,9 @@ pub fn all(d: &dyn Daemon) -> String {
     if let Some([out_, chat, mic]) = d.physical_nodes() {
         out.extend(dict! {"physical_out" => out_, "physical_out_chat" => chat, "physical_in" => mic});
     }
+    if let Some(runtime) = d.runtime() {
+        out.insert("runtime".into(), runtime.into());
+    }
     if let Some(e) = &engine {
         let p = &e.profile;
         out.extend(dict! {

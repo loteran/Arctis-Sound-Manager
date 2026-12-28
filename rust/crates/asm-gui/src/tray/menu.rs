@@ -62,6 +62,8 @@ fn choice(label: &str, active: bool, action: Action) -> Item {
 
 /// What the menu depends on besides the files in `cfg`.
 pub struct Context<'a> {
+    /// On a Mac: one sound without channels, and no services.
+    pub mac: bool,
     pub cfg: &'a Path,
     pub i18n: &'a I18n,
     pub status: &'a Value,
@@ -78,6 +80,14 @@ impl Context<'_> {
     pub fn build(&self) -> Vec<Item> {
         let tr = |k: &str| self.i18n.ui(k);
         let mut m = vec![entry(tr("open_app"), Action::Open), separator()];
+        if self.mac {
+            m.push(self.eq_presets());
+            m.extend(self.game_presets());
+            m.extend([separator(), self.maintenance()]);
+            m.extend(self.power());
+            m.extend([separator(), entry(tr("exit"), Action::Exit)]);
+            return m;
+        }
 
         let active = presets::active_profile(self.cfg);
         let profiles = presets::profiles(self.cfg);
@@ -95,15 +105,21 @@ impl Context<'_> {
         m.push(entry(format!("{}…", tr("device_shortcuts")), Action::DeviceShortcuts));
         m.extend([separator(), self.maintenance()]);
 
-        for category in self.status.as_dict().into_iter().flat_map(|d| d.values()) {
-            let power = category.get("headset_power_status");
-            if power.as_dict().is_some_and(|d| !d.is_empty()) {
-                let value = self.i18n.t("status_values", &pyfmt::str(power.get("value")));
-                m.extend([separator(), note(format!("{}: {value}", tr("headset_status")))]);
-            }
-        }
+        m.extend(self.power());
         m.extend([separator(), entry(tr("exit"), Action::Exit)]);
         m
+    }
+
+    /// Whether the headset is on.
+    fn power(&self) -> Vec<Item> {
+        let categories = self.status.as_dict().into_iter().flat_map(|d| d.values());
+        let powers = categories.map(|c| c.get("headset_power_status"));
+        let powers = powers.filter(|p| p.as_dict().is_some_and(|d| !d.is_empty()));
+        let line = |power: &Value| {
+            let value = self.i18n.t("status_values", &pyfmt::str(power.get("value")));
+            [separator(), note(format!("{}: {value}", self.i18n.ui("headset_status")))]
+        };
+        powers.flat_map(line).collect()
     }
 
     fn eq_presets(&self) -> Item {
@@ -111,7 +127,9 @@ impl Context<'_> {
         let or_none = |l: Vec<Item>| if l.is_empty() { none() } else { l };
         let sonar = presets::sonar_mode(self.cfg);
         let items = if sonar {
-            presets::SONAR_CHANNELS
+            let channels = presets::SONAR_CHANNELS.into_iter();
+            channels
+                .filter(|c| !self.mac || matches!(*c, "game" | "micro"))
                 .map(|channel| {
                     let active = presets::active_sonar_preset(self.cfg, channel);
                     let names = presets::sonar_presets(self.cfg, channel);
@@ -121,7 +139,7 @@ impl Context<'_> {
                     });
                     submenu(self.i18n.ui(channel), or_none(items.collect()))
                 })
-                .into()
+                .collect()
         } else {
             let names = presets::custom_presets(self.cfg).into_iter();
             or_none(names.map(|n| choice(&n.clone(), false, Action::CustomPreset(n))).collect())
@@ -179,17 +197,19 @@ impl Context<'_> {
             disabled: !self.service_manager,
             ..entry(self.i18n.ui(key), action)
         };
-        submenu(
-            self.i18n.ui("maintenance_menu"),
+        let mut items = if self.mac {
+            vec![entry(self.i18n.ui("restart_daemon"), Action::RestartAsm)]
+        } else {
             vec![
                 service("restart_audio_engine", Action::RestartAudioEngine),
                 service("restart_asm", Action::RestartAsm),
                 service("regenerate_audio_configs", Action::RegenerateConfigs),
-                // Both dialogs live in the window.
-                entry(self.i18n.ui("report_problem_now"), Action::Open),
-                entry(self.i18n.ui("probe_menu"), Action::Open),
-            ],
-        )
+            ]
+        };
+        // Both dialogs live in the window.
+        items.push(entry(self.i18n.ui("report_problem_now"), Action::Open));
+        items.push(entry(self.i18n.ui("probe_menu"), Action::Open));
+        submenu(self.i18n.ui("maintenance_menu"), items)
     }
 }
 
@@ -266,6 +286,32 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn a_mac_has_one_sound() {
+        let home = tempfile::tempdir().unwrap();
+        write_fixture(home.path(), "sonar");
+        let status = r#"{"headset": {"headset_power_status": {"value": "online"}}}"#;
+        let menu = Context {
+            mac: true,
+            cfg: &home.path().join(".config/arctis_manager"),
+            i18n: &I18n::english(),
+            status: &Value::loads(status).unwrap(),
+            sinks: None,
+            service_manager: false,
+            aux: false,
+            game: None,
+        }
+        .build();
+        let text = dump(&menu).dumps();
+        for there in ["Restart the daemon", "Halo [Game]", "Headset Status: Online"] {
+            assert!(text.contains(there), "{there}: {text}");
+        }
+        for gone in ["Clear Voice", "Gaming & Fun", "Output routing", "Restart audio engine"] {
+            assert!(!text.contains(gone), "{gone}: {text}");
+        }
+        assert!(!text.contains(r#""enabled": false"#), "{text}");
+    }
+
     /// The Python tray's own menu over the same files, item by item.
     #[test]
     fn matches_python() {
@@ -293,6 +339,7 @@ mod tests {
                             assert!(out.status.success(), "{err}");
                             let want = String::from_utf8(out.stdout).unwrap();
                             let got = Context {
+                                mac: false,
                                 cfg: &home.path().join(".config/arctis_manager"),
                                 i18n,
                                 status: &Value::loads(status).unwrap(),

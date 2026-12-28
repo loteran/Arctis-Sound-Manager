@@ -20,6 +20,13 @@ pub fn dir(env: &str, name: &str) -> PathBuf {
                 return c;
             }
         }
+        // Next to it in an app: Contents/MacOS/<binary>.
+        let resources = |e: PathBuf| Some(e.parent()?.with_file_name("Resources").join(name));
+        if cfg!(target_os = "macos")
+            && let Some(d) = exe.canonicalize().ok().and_then(resources).filter(|d| d.is_dir())
+        {
+            return d;
+        }
     }
     let mut python: Vec<PathBuf> = std::fs::read_dir("/usr/lib")
         .into_iter()

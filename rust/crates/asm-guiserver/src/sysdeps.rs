@@ -132,6 +132,10 @@ impl Ctx {
 }
 
 fn should_show(ctx: &Arc<Ctx>, _: &Value) -> Answer {
+    // The app brings all it needs.
+    if ctx.mac {
+        return Ok(false.into());
+    }
     Ok(System::new().should_show_dialog(&ctx.skip_marker(), VERSION).into())
 }
 

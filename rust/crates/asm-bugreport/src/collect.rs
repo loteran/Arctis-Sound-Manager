@@ -165,7 +165,13 @@ impl Machine {
         if let Some(name) = answer.filter(|n| !n.is_empty()) {
             return name;
         }
-        let Ok(release) = self.read("/etc/os-release") else { return "Linux".into() };
+        let Ok(release) = self.read("/etc/os-release") else {
+            #[cfg(target_os = "macos")]
+            if self.root.as_os_str().is_empty() {
+                return asm_macos::system::name();
+            }
+            return "Linux".into();
+        };
         let name = release.lines().find_map(|l| l.strip_prefix("PRETTY_NAME="));
         name.map_or(String::new(), |n| n.trim().trim_matches('"').into())
     }

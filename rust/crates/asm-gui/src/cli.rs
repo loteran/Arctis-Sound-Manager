@@ -1,9 +1,11 @@
 //! asm-gui's command line, and what comes before the main loop.
 
-use crate::app::{self, Launch};
+use crate::app;
 use crate::backend::{Backend, Shared};
 use crate::ipc::{self, Command};
-use asm_base::{Cmd, ExecRunner, Runner, VERSION, logging};
+use crate::launch::Launch;
+use crate::platform;
+use asm_base::{VERSION, logging};
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -12,31 +14,12 @@ Usage: asm-gui [options] [arctis-asm://URL]
   --systray             start in the tray without opening the window (autostart)
   --page NAME           page to open first (home, equalizer, headset, dac, clips, settings, help)
   --serve-only          print the URL and serve without opening a window
-  --no-enforce-systemd  do not enforce the daemon's systemd unit
+  --no-enforce-systemd  leave the daemon and its systemd unit alone
   --restart             ask the running GUI to restart on the code now on disk
                         (used by package upgrades); starts nothing if none is running
   -v, --verbose         more log messages (up to -vvvv)
   --version             print the version and exit
 ";
-
-const NO_DISPLAY: &str = "\
-asm-gui: cannot start — no graphical session is active.
-
-Neither $DISPLAY (X11 / XLibre / Xorg) nor $WAYLAND_DISPLAY (Wayland)
-is set in this shell. asm-gui needs a running desktop session.
-
-Common causes:
-  1. Launched from a TTY or SSH without display forwarding.
-     Open a terminal inside your desktop session, or use ssh -X.
-  2. Autostart fired before the compositor was ready (typical on
-     minimal WMs like i3/openbox/XLibre on Artix + dinit).
-     Re-login, or run `asm-gui --systray &` once the WM is up.
-  3. asm-setup has not been run yet — run it from your desktop
-     session to configure autostart and PipeWire configs.
-";
-
-const NO_GTK: &str = "asm-gui: GTK failed to initialize — check that GDK_BACKEND matches your \
-                      session (WAYLAND_DISPLAY → wayland, DISPLAY → x11).\n";
 
 #[derive(Debug, Default, PartialEq)]
 struct Args {
@@ -86,12 +69,6 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     Ok(a)
 }
 
-fn has_display() -> bool {
-    ["DISPLAY", "WAYLAND_DISPLAY"]
-        .iter()
-        .any(|v| std::env::var_os(v).is_some_and(|v| !v.is_empty()))
-}
-
 /// Runs asm-gui with these arguments (without the program's name).
 /// `backend` is only made when there is something to serve.
 pub fn run(
@@ -117,8 +94,8 @@ pub fn run(
         let found = ipc::send(&ipc::socket_path(), &Command::Restart);
         return if found { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
-    let reopen = crate::rescue::prepare();
     logging::init(logging::Style::Text, logging::env_level((50 - 10 * args.verbose).max(10)));
+    let reopen = platform::prepare();
     let start = || {
         let shared = Shared::new();
         let backend = backend(&shared);
@@ -140,22 +117,8 @@ pub fn run(
             Err(e) => fail(&e),
         };
     }
-    if !has_display() {
-        eprint!("{NO_DISPLAY}");
-        return ExitCode::from(2);
-    }
-    // The desktop entry's name: the portals and the compositor know the
-    // window, and the clip shortcut, by it.
-    gtk::glib::set_prgname(Some("ArctisManager"));
-    gtk::glib::set_application_name(crate::tray::APP_NAME);
-    if gtk::init().is_err() {
-        eprint!("{NO_GTK}");
-        let notify = [
-            "notify-send", "--urgency=critical", "--app-name=asm-gui",
-            "Arctis Sound Manager cannot start", NO_GTK,
-        ];
-        let _ = ExecRunner.run(&Cmd::new(&notify).timeout(5.0));
-        return ExitCode::from(4);
+    if let Err(code) = platform::connect() {
+        return code;
     }
 
     let command = Command::from_launch(args.systray, &args.url);
@@ -182,7 +145,7 @@ pub fn run(
     app::run(Launch {
         systray: args.systray && !reopen,
         url: args.url,
-        enforce_systemd: !args.no_enforce_systemd,
+        start_daemon: !args.no_enforce_systemd,
         shared,
         backend,
         served,

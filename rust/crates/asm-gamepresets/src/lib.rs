@@ -1,7 +1,8 @@
 //! The automatic Sonar preset per game.
 //!
 //! - identity: from "a process plays sound" to a game with a stable key and
-//!   a title, by its launcher's environment (Steam, Lutris, Heroic);
+//!   a title, by its launcher's environment (Steam, Lutris, Heroic), or on
+//!   macOS by where it is installed;
 //! - configuration: which preset the user tied to which game, kept in
 //!   `game_presets.json`;
 //! - [`Controller`]: decides when to apply a preset, from the detected game
@@ -11,6 +12,8 @@
 mod config;
 mod controller;
 mod games;
+#[cfg(target_os = "macos")]
+mod macos;
 mod runner;
 mod titles;
 

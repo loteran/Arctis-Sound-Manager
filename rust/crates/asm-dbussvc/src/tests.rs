@@ -138,7 +138,11 @@ fn introspection_is_what_the_go_daemon_shows() {
     for object in ["Status", "Settings", "Config"] {
         let xml = rig.call(object, "org.freedesktop.DBus.Introspectable", "Introspect", &()).unwrap();
         let file = format!("{}/tests/introspection/{object}.xml", env!("CARGO_MANIFEST_DIR"));
-        assert_eq!(xml.as_str().unwrap(), std::fs::read_to_string(file).unwrap().trim_end(), "{object}");
+        let soft_eq = r#"<arg type="s" direction="out"></arg></method>"#;
+        let soft_eq = ["GetSoftEqStatus", "ReloadSoftEq"].map(|m| format!("<method name=\"{m}\">{soft_eq}"));
+        // Those of macOS alone.
+        let xml = soft_eq.iter().fold(xml.as_str().unwrap().to_string(), |xml, m| xml.replace(m, ""));
+        assert_eq!(xml, std::fs::read_to_string(file).unwrap().trim_end(), "{object}");
     }
     let m = rig.client.call_method(None::<&str>, "/name", Some("org.freedesktop.DBus.Introspectable"), "Introspect", &());
     let xml: String = m.unwrap().body().deserialize().unwrap();

@@ -127,7 +127,7 @@ impl Ctx {
     /// Takes the keys, for as long as this process runs. `notify` shows the
     /// user a text.
     pub fn start_shortcuts(self: &Arc<Self>, notify: Notify) {
-        if self.shortcuts.notify.set(notify).is_err() {
+        if self.mac || self.shortcuts.notify.set(notify).is_err() {
             return;
         }
         let me = Arc::downgrade(self);

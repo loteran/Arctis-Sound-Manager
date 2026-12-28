@@ -19,6 +19,9 @@ regex.workspace = true
 unicode-general-category.workspace = true
 unicode-normalization.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+asm-macos.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 zbus.workspace = true

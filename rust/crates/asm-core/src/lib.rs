@@ -17,10 +17,12 @@ mod streams;
 pub mod task;
 mod watch;
 
+pub use balance::levels as output_levels;
 pub use ducking::Ducking;
 pub use hush::{Hush, state_file as hush_state_file};
 pub use links::Links;
 pub use sonar::{Sonar, SonarRuntime};
+pub use status::{note_eq_wheel, switched_mic};
 
 use asm_base::Dict;
 use asm_device::Engine;

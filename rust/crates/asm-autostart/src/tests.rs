@@ -56,7 +56,7 @@ fn autostart(home: &Path, programs: &[&str], env: Dict, fake: &Fake) -> Autostar
         which: Arc::new(move |n| programs.iter().any(|p| p == n).then(|| format!("/usr/bin/{n}"))),
         lookup: Arc::new(move |k| env.get(k).and_then(Value::as_str).map(String::from)),
     };
-    Autostart { desktop, services: Box::new(fake.clone()), packaged_units: home.join("packaged") }
+    Autostart { desktop, services: Box::new(fake.clone()), packaged_units: home.join("packaged"), launchd: None }
 }
 
 fn put(path: &Path, text: impl AsRef<[u8]>) {

@@ -2,6 +2,7 @@
 //! does what.
 
 use crate::{Daemon, settings};
+use asm_base::Value;
 use asm_base::activity::{self, Kind};
 use std::fmt::Write;
 use std::sync::Arc;
@@ -38,8 +39,12 @@ const SETTINGS: Object = Object {
         ("GetEqBands", "", "s"),
         ("GetListOptions", "s", "s"),
         ("GetSettings", "", "s"),
+        #[cfg(target_os = "macos")]
+        ("GetSoftEqStatus", "", "s"),
         ("ProbeDevice", "", "s"),
         ("ReadHardwareEq", "", "s"),
+        #[cfg(target_os = "macos")]
+        ("ReloadSoftEq", "", "s"),
         ("RestoreDeviceSetting", "ss", "b"),
         ("SendEqCommand", "s", "b"),
         ("SetSetting", "ss", "b"),
@@ -192,6 +197,8 @@ fn run(d: &Arc<dyn Daemon>, member: &str, m: &Message) -> Result<Reply, Failure>
         "RepairAudio" => Ok(Reply::Text(d.repair_audio())),
 
         "GetSettings" => Ok(Reply::Text(settings::all(d.as_ref()))),
+        "GetSoftEqStatus" => Ok(Reply::Text(Value::from(d.soft_eq(false)).dumps())),
+        "ReloadSoftEq" => Ok(Reply::Text(Value::from(d.soft_eq(true)).dumps())),
         "GetEqBands" => Ok(Reply::Text(settings::eq_bands())),
         "GetListOptions" => Ok(Reply::Text(settings::list_options(d.as_ref(), &args::<String>(m)?))),
         "ReadHardwareEq" => Ok(Reply::Text(settings::read_hardware_eq(d.as_ref()))),

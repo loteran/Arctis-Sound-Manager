@@ -1,7 +1,6 @@
 //! The automatic Sonar preset per game, as the menu and the notifications
 //! show it. `asm_gamepresets::Runner` detects the games and applies.
 
-use super::Tray;
 use crate::i18n::I18n;
 use asm_gamepresets::{Association, Config, Event, EventKind, Game, State};
 use std::path::PathBuf;
@@ -52,13 +51,11 @@ impl Games {
         state.event.filter(|_| last > told)
     }
 
-    /// The runner follows at its next look.
-    pub(super) fn choose(&self, tray: &Tray, game: &Game, choice: Association) {
+    /// The runner follows at its next look. False: not saved.
+    pub(super) fn choose(&self, game: &Game, choice: Association) -> bool {
         let mut config = Config::load(&self.config);
         config.associate(&game.key, &game.title, choice);
-        match config.save(&self.config) {
-            Ok(()) => tray.refresh_menu(),
-            Err(e) => log::warn!("Could not save game preset choice: {e}"),
-        }
+        let saved = config.save(&self.config);
+        saved.inspect_err(|e| log::warn!("Could not save game preset choice: {e}")).is_ok()
     }
 }

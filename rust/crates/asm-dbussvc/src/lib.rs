@@ -13,7 +13,7 @@ mod tests;
 pub use api::BUS_NAME;
 
 use api::{Failure, OBJECTS, Reply, SIGNAL_HEALTH, SIGNAL_STATUS, STATUS};
-use asm_base::{Dict, Value};
+use asm_base::{Dict, Value, dict};
 use asm_device::Engine;
 use asm_general::Settings;
 use asm_oled::GeoResult;
@@ -63,6 +63,15 @@ pub trait Daemon: Send + Sync {
     fn repair_audio(&self) -> String;
     /// What the behaviour watch knows, as JSON.
     fn watch_summary(&self) -> String;
+    /// The state of the soft EQ of macOS, after taking over changed settings
+    /// if `reload`.
+    fn soft_eq(&self, _reload: bool) -> Dict {
+        dict! {"available" => false}
+    }
+    /// What this process runs, for the GUI to know it from before an update.
+    fn runtime(&self) -> Option<Dict> {
+        None
+    }
 }
 
 /// Lasts as long as the daemon is on the bus.

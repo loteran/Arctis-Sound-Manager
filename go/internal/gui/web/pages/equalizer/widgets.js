@@ -367,7 +367,7 @@ class Waveform {
 // SonarMicroWidget's four cards over one shared state; onChange(changes)
 // is state_changed with the [key, field, value] edits to save.
 export class MicroCards {
-  constructor(asm, { state, plugins, onChange }) {
+  constructor(asm, { state, plugins, onChange, noiseCanceling = true }) {
     const A = this.A = asm, h = A.h, t = k => A.t('ui', k);
     this.state = state; this.plugins = plugins; this.onChange = onChange;
     this.pending = [];
@@ -418,7 +418,7 @@ export class MicroCards {
     this.cpSlider.classList.add('eq-grow');
     this.cpDetail = h('div', { class: 'eq-row' }, h('span', { class: 'eq-small' }, t('level')), this.cpSlider, this.cpVal);
     const cpCard = h('div', { class: 'eq-micro-card' }, this.header(t('compressor').toUpperCase(), this.cpToggle), this.cpDetail);
-    this.el = h('div', { class: 'eq-card eq-micro-settings' }, ncCard, h('hr'),
+    this.el = h('div', { class: 'eq-card eq-micro-settings' }, noiseCanceling && ncCard, noiseCanceling && h('hr'),
       h('div', { class: 'eq-row eq-top' }, nrCard, ngCard), h('hr'), cpCard);
     this.reload();
     new ResizeObserver(() => this.wave.paint()).observe(this.wave.canvas);

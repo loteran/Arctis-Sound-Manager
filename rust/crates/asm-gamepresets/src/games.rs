@@ -16,7 +16,8 @@ const HELPERS: [&str; 5] =
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Game {
-    /// `steam:<appid>`, `lutris:<name>`, `heroic:<app>` or `exe:<name>`.
+    /// `steam:<appid>`, `lutris:<name>`, `heroic:<app>`, `exe:<name>` or
+    /// `app:<bundle id>`.
     pub key: String,
     pub title: String,
     pub pid: Option<i64>,
@@ -49,7 +50,7 @@ fn steam_id(env: &Env) -> Option<u64> {
 }
 
 /// The contents of a VDF file's one root key.
-fn vdf_root(path: &Path) -> Option<Dict> {
+pub(crate) fn vdf_root(path: &Path) -> Option<Dict> {
     parse_vdf(&text(path)?).into_iter().next()?.1.as_dict().cloned()
 }
 

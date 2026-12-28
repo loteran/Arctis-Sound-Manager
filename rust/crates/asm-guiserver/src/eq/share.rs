@@ -240,7 +240,7 @@ fn open_url(ctx: &Arc<Ctx>, a: &Value) -> Answer {
     if !url.starts_with("https://") {
         return Err("only https URLs".into());
     }
-    (ctx.spawn)(&["xdg-open", url], "").map(|()| true.into()).map_err(|e| e.to_string())
+    ctx.open(url).map(|()| true.into()).map_err(|e| e.to_string())
 }
 
 impl Ctx {

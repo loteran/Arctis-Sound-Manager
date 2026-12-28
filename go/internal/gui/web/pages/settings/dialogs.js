@@ -223,7 +223,7 @@ export async function runStartupDialogs(asm) {
     }
   } catch (e) { console.error(e); }
 
-  if (info.telemetry_unset) {
+  if (info.telemetry_unset && !asm.mac) { // no statistics are sent from a Mac
     await at(2000);
     const yes = await openTelemetryDialog(asm);
     await asm.api('settings.telemetry.set', { value: yes }).catch(() => {});

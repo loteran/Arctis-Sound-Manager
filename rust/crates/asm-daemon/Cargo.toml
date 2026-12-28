@@ -9,7 +9,6 @@ name = "asm-daemon"
 path = "src/main.rs"
 
 [dependencies]
-asm-autostart.workspace = true
 asm-base.workspace = true
 asm-bugreport.workspace = true
 asm-core.workspace = true
@@ -25,14 +24,12 @@ asm-i18n.workspace = true
 asm-loopback.workspace = true
 asm-oled.workspace = true
 asm-profile.workspace = true
-asm-pulselive.workspace = true
 asm-pw.workspace = true
 asm-pwconf.workspace = true
 asm-pwlive.workspace = true
 asm-session.workspace = true
 asm-sonarrt.workspace = true
 asm-svc.workspace = true
-asm-sysdeps.workspace = true
 asm-udevcheck.workspace = true
 asm-watch.workspace = true
 asm-watchdog.workspace = true
@@ -40,5 +37,16 @@ libc.workspace = true
 log.workspace = true
 zbus.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+asm-autostart.workspace = true
+asm-pulselive.workspace = true
+asm-sysdeps.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+asm-macos.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+asm-macos = { workspace = true, features = ["fake"] }

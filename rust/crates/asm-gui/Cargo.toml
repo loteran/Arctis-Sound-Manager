@@ -11,30 +11,43 @@ asm-batterysummary.workspace = true
 asm-gamepresets.workspace = true
 asm-general.workspace = true
 asm-guiserver.workspace = true
-asm-hrir.workspace = true
 asm-i18n.workspace = true
 asm-outputprofiles.workspace = true
-asm-pulselive.workspace = true
 asm-pw.workspace = true
-asm-pwconf.workspace = true
-asm-pwlive.workspace = true
-asm-sonarrt.workspace = true
 asm-svc.workspace = true
-asm-videorouter.workspace = true
 asm-yaml.workspace = true
-gtk.workspace = true
 libc.workspace = true
-libpulse-binding.workspace = true
 log.workspace = true
+serde.workspace = true
+zbus.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+asm-pulselive.workspace = true
+asm-pwlive.workspace = true
+asm-hrir.workspace = true
+asm-pwconf.workspace = true
+asm-sonarrt.workspace = true
+asm-videorouter.workspace = true
+gtk.workspace = true
+libpulse-binding.workspace = true
 pangocairo.workspace = true
 regex.workspace = true
-serde.workspace = true
 wayland-client.workspace = true
 wayland-protocols.workspace = true
 wayland-protocols-wlr.workspace = true
 webkit2gtk.workspace = true
-zbus.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+asm-macos.workspace = true
+block2.workspace = true
+dispatch2.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+objc2-web-kit.workspace = true
 
 [dev-dependencies]
-cairo-rs.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+cairo-rs.workspace = true

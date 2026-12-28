@@ -3,9 +3,8 @@
 
 use crate::cli::{Cli, Done, Halt};
 use asm_base::logging::{self, Style};
-use asm_base::{Dict, ExecRunner, RealClock, Value, assets, dict, pyfmt};
+use asm_base::{Dict, RealClock, Value, assets, dict, pyfmt};
 use asm_loopback::DEFAULT_SINKS;
-use asm_pulselive::PulseRunner;
 use asm_pw::{Live, SinkInput, Tools, app_override_key, parse_sink_inputs};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -32,7 +31,10 @@ pub fn ask_window(what: Ask) -> Result<Value, String> {
     logging::init(Style::Bracket, logging::env_level(30));
     let env: asm_svc::Lookup = Arc::new(|k| std::env::var(k).ok());
     let in_container = asm_svc::container_env(&env, Path::new("/.dockerenv")).is_some();
-    let runner = Arc::new(PulseRunner::new(Arc::new(ExecRunner)));
+    #[cfg(target_os = "macos")]
+    let runner = Arc::new(asm_macos::commands::OwnCommands);
+    #[cfg(not(target_os = "macos"))]
+    let runner = Arc::new(asm_pulselive::PulseRunner::new(Arc::new(asm_base::ExecRunner)));
     let mut tools = Tools::with(runner, Arc::new(RealClock), assets::config_dir())
         .with_live(Arc::new(Live::start()));
     tools.host_exec = asm_svc::host_exec(in_container, &asm_svc::system_which()).unwrap_or_default();

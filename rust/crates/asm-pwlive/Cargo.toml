@@ -8,4 +8,6 @@ license.workspace = true
 libc.workspace = true
 asm-base.workspace = true
 log.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
 pipewire.workspace = true

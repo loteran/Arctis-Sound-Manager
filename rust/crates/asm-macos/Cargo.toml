@@ -1,0 +1,27 @@
+[package]
+name = "asm-macos"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# A Mac's audio for tests.
+fake = []
+
+[target.'cfg(target_os = "macos")'.dependencies]
+asm-base.workspace = true
+asm-hrir.workspace = true
+asm-pwconf.workspace = true
+libc.workspace = true
+log.workspace = true
+objc2.workspace = true
+objc2-core-audio.workspace = true
+objc2-core-audio-types.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-foundation.workspace = true
+objc2-io-kit.workspace = true
+realfft.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+tempfile.workspace = true

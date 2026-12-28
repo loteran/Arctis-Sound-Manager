@@ -3,6 +3,7 @@
 use crate::{Core, lock};
 use asm_base::Value;
 use asm_device::Engine;
+use asm_general::Settings;
 use asm_pw::MICRO_SOURCE_AUTO;
 
 /// The dial wobbles between neighbouring values.
@@ -58,6 +59,40 @@ fn is_jitter(old: i64, new: i64) -> bool {
     old == new || (new - old).abs() <= MIX_JITTER && !matches!(new, 0 | 100)
 }
 
+/// Picks the microphone the settings ask for now that status `key` changed;
+/// true when that is another one, which `micro_input_source` then names.
+pub fn switched_mic(general: &Settings, e: &Engine, key: &str) -> bool {
+    let mode = MicSwitch::of(general.get_int("micro_autoswitch"));
+    let other = general.get_str("micro_alt_source");
+    if mode == MicSwitch::Off || other.is_empty() {
+        return false;
+    }
+    let online_key = e.profile.online.as_ref().map_or("", |o| o.variable.as_str());
+    let muted = e.status().get("mic_status").and_then(Value::as_str) == Some("muted");
+    let Some(target) = switch_mic(mode, key, online_key, e.online(), muted, &other) else { return false };
+    let now = general.get_str("micro_input_source");
+    if target == if now.is_empty() { MICRO_SOURCE_AUTO } else { &now } {
+        return false;
+    }
+    if let Err(e) = general.set("micro_input_source", target) {
+        log::warn!("Auto mic-switch: could not save the source: {e}");
+        return false;
+    }
+    let which = if target == MICRO_SOURCE_AUTO { "headset mic" } else { "alternate mic" };
+    log::info!("Auto mic-switch: Sonar Micro EQ input → {which}");
+    true
+}
+
+/// The wheel of the headset picked a level for a band of its equaliser.
+pub fn note_eq_wheel(e: &Engine, key: &str, value: &Value) {
+    // It counts bands from 1.
+    if key == "eq_band_value"
+        && let (Some(band), Some(v)) = (number(&e.raw_status("eq_band_index")), number(value))
+    {
+        e.update_eq_band_file(band - 1, v);
+    }
+}
+
 impl Core {
     /// The headset's status value `key` changed to `value` (raw).
     pub fn on_status_key(&self, e: &Engine, key: &str, value: &Value) {
@@ -72,12 +107,7 @@ impl Core {
                 self.redirect(|r| r.schedule_offline_redirect());
             }
         }
-        // The wheel counts bands from 1.
-        if key == "eq_band_value"
-            && let (Some(band), Some(v)) = (number(&e.raw_status("eq_band_index")), number(value))
-        {
-            e.update_eq_band_file(band - 1, v);
-        }
+        note_eq_wheel(e, key, value);
         self.auto_switch_mic(e, key);
         self.screen_status_changed(key);
         if matches!(key, "media_mix" | "chat_mix") {
@@ -107,24 +137,9 @@ impl Core {
     }
 
     fn auto_switch_mic(&self, e: &Engine, key: &str) {
-        let general = &self.parts.general;
-        let mode = MicSwitch::of(general.get_int("micro_autoswitch"));
-        let other = general.get_str("micro_alt_source");
-        if mode == MicSwitch::Off || other.is_empty() {
+        if !switched_mic(&self.parts.general, e, key) {
             return;
         }
-        let online_key = e.profile.online.as_ref().map_or("", |o| o.variable.as_str());
-        let muted = e.status().get("mic_status").and_then(Value::as_str) == Some("muted");
-        let Some(target) = switch_mic(mode, key, online_key, e.online(), muted, &other) else { return };
-        let now = general.get_str("micro_input_source");
-        if target == if now.is_empty() { MICRO_SOURCE_AUTO } else { &now } {
-            return;
-        }
-        if let Err(e) = general.set("micro_input_source", target) {
-            return log::warn!("Auto mic-switch: could not save the source: {e}");
-        }
-        let which = if target == MICRO_SOURCE_AUTO { "headset mic" } else { "alternate mic" };
-        log::info!("Auto mic-switch: Sonar Micro EQ input → {which}");
         if let Err(e) = self.parts.sonar.ensure_micro_capture_link(&self.parts.tools.pw_dump()) {
             log::warn!("Auto mic-switch: relink failed: {e}");
         }
