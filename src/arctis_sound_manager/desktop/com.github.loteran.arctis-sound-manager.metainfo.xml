@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.25" date="2026-12-28">
+      <description>
+        <p>A shortcut to switch a channel to the next device. Settings → General → *Device shortcuts* takes an ordered list of devices, and an optional key, for the mic and each channel. asm-cli cycle &lt;channel&gt; does the same from any desktop. Disconnected devices and a headset that is off are skipped (#487, contributed by @DMLatrofa in #488). An HDMI output stays selected after an update or a restart. The same TV is called "Q95A" or "HDMI 0" depending on whether it was on when PipeWire started, and ASM saved that name: under the other one the Output channel went silent (with Passthrough) until another device was picked and the TV picked again. ASM now saves the output itself, and existing settings are converted. SteamOS, Bazzite and Silverblue: a container that hangs at login no longer blocks ASM for ever. The unit that starts it, new in 1.7.24, had no time limit and the services waited for it. After 90 seconds they now start anyway. Run the install script again to get it (spotted by @Canni22, #467).</p>
+      </description>
+    </release>
     <release version="1.7.24" date="2026-12-28">
       <description>
         <p>openSUSE is recognised by the missing-dependencies screen, with the zypper command for each missing package (#491, thanks @amadeo-alex). Clips on openSUSE: its packages can be installed from the app too (#491). Clips no longer reports itself ready with a stand-in H.264 library (openSUSE and Fedora ship an empty one), or without GStreamer's Python bindings. The recording failed at the first frame.</p>
@@ -199,11 +204,6 @@
     <release version="1.6.3" date="2026-10-18">
       <description>
         <p>The headset's own settings are on the Headset page. Sidetone, mic volume, volume limiter, sleep timer, ANC and the rest of what your model supports moved out of Settings, where they sat among the app's options, onto the Headset page: one card per group, next to the live status, shown as tiles. Settings keeps ASM's own options, in cards too, and neither page scrolls sideways any more. The Sonar tabs are joined to the panel they control, and the Micro tab gets the input picker the other tabs already had. Contributed by @Denkiyaa (#333). Arctis Nova Pro Wireless: ASM starts from what the base station already has. Line out, the stream mix, mic volume, sidetone, gain, Bluetooth, the mute-LED brightness, the sleep timer and the wireless mode are read from the base station before ASM sends anything, so a setting you never changed in ASM keeps the value it had (set in GG or on the DAC) instead of being reset to ASM's default. Also new: the base station's home screen view (detailed or simple). Confirmed on hardware with asm-cli tools probe. Windows owners can record what SteelSeries GG sends to their headset (#337). scripts/reverse-engineering/capture-gg-windows.ps1 finds the SteelSeries device plugged in and walks through that model's own settings in GG, one at a time, while USBPcap records; the result shows ASM exactly what each setting expects on that model. See #337 for the steps.</p>
-      </description>
-    </release>
-    <release version="1.6.2" date="2026-10-14">
-      <description>
-        <p>asm-cli tools probe. Asks the headset for its state with read-only queries — the ones SteelSeries' specification lists for that model, nothing that changes a setting — and saves the raw replies to ~/asm-probe.json. One file from an owner is enough to check how a model reports its settings, instead of one question per setting in an issue. Custom EQ and the base station settings on the Arctis Nova Pro Omni. The Omni's base station runs the same firmware family as the Elite and takes the same commands, so it now gets what the Elite already had: the Equalizer page's *Switch to Custom EQ*, the on-ear microphone sidetone, the line out (speaker or stream, with the stream mix volumes), and the screen's screensaver, its timeout and the home screen view and options. Written from SteelSeries' specification and not yet confirmed on a real Omni — Omni owners, please try it and report on #330. Arctis 7: sound cut out while the log filled with "USB error: Overflow" (#317). The dongle can get stuck sending status frames larger than its USB endpoint allows, on every read, for hours; the sound came back only once ASM was quit. ASM now resets the dongle once when this lasts a few seconds, the way it already recovers a headset whose commands all fail, and logs the error every hundred reads instead of twice a second. Thanks @kevinhu12345 for the logs.</p>
       </description>
     </release>
   </releases>
