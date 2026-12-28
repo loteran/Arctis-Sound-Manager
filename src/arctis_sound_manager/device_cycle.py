@@ -134,11 +134,11 @@ def _next(devices: list[str], available: dict[str, str], current: str | None) ->
 
 def _mic_source(graph: list, capture: str) -> str | None:
     """In auto or manual mode the setting alone does not name a microphone."""
-    nodes = {o["id"]: o["info"]["props"].get("node.name") for o in graph
+    nodes = {o["id"]: pw.object_props(o).get("node.name") for o in graph
              if o["type"].endswith(":Node")}
     for obj in graph:
         if obj["type"].endswith(":Link"):
-            props = obj["info"]["props"]
+            props = pw.object_props(obj)
             if nodes.get(props.get("link.input.node")) == capture:
                 return nodes.get(props.get("link.output.node"))
     return None
@@ -157,7 +157,7 @@ def _offline_nodes(settings: dict) -> set[str]:
 
 def _linked_to(channel: str, target: str, graph: list) -> bool:
     """Check all outgoing links of the selected EQ, including its DSP stage."""
-    nodes = {o["id"]: o["info"]["props"].get("node.name") for o in graph
+    nodes = {o["id"]: pw.object_props(o).get("node.name") for o in graph
              if o["type"].endswith(":Node")}
     counts = Counter(nodes.values())
 
@@ -170,10 +170,9 @@ def _linked_to(channel: str, target: str, graph: list) -> bool:
         for obj in graph:
             if not obj["type"].endswith(":Link"):
                 continue
-            info = obj["info"]
-            props = info["props"]
+            props = pw.object_props(obj)
             if props.get("link.output.node") == source:
-                if info.get("state") in ("error", "unlinked"):
+                if obj["info"].get("state") in ("error", "unlinked"):
                     return None
                 destinations.add(props.get("link.input.node"))
                 links.add((props.get("link.output.port"), props.get("link.input.port")))
@@ -294,7 +293,7 @@ def _switch_output(devices, labels, sinks, live, graph, previous) -> str:
 def _cycle(channel: str, devices: list[str]) -> str:
     options, sinks = _options(channel)
     graph = pw.pw_dump_or_none() or []
-    names = Counter(o["info"]["props"].get("node.name") for o in graph
+    names = Counter(pw.object_props(o).get("node.name") for o in graph
                     if o["type"].endswith(":Node"))
     capture = f"effect_input.sonar-{channel}-eq"
     if names[capture] != 1:

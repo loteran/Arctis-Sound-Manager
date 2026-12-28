@@ -98,3 +98,13 @@ def test_a_headset_with_no_capture_node_reports_no_microphone():
         "physical_in must not fall back to the output sink — that is what fed "
         "the microphone chain with the headset's monitor")
     assert 'physical_in=physical_in or ""' in source
+
+
+def test_an_object_listed_without_its_info_does_not_block_the_mic(graph, pw_calls):
+    """pw-dump can list an object before its info has arrived."""
+    graph += [{"id": 900, "type": "PipeWire:Interface:Link"},
+              {"id": 901, "type": "PipeWire:Interface:Link", "info": None}]
+
+    assert pw_utils.ensure_capture_link(MIC, CAPTURE, data=graph) is True
+    assert len(pw_calls) == 2
+    assert pw_utils._is_capture_monitor([{"id": 101, "type": "PipeWire:Interface:Node"}], 101) is False

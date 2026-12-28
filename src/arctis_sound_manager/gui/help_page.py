@@ -161,6 +161,25 @@ HELP_CONTENT: dict[str, dict] = {
                 ),
             },
             {
+                "heading": "Switching devices from a key",
+                "body": (
+                    "A key can also move one channel to the next device of a list: the mic from "
+                    "the headset to a desk microphone, or Game to the speakers while Chat stays "
+                    "on the headset.\n\n"
+                    "Open Settings → General → Device shortcuts, or Device shortcuts in the tray "
+                    "menu. For each channel, tick at least two devices and put them in order. "
+                    "Each press goes to the next connected one; those that are unplugged are "
+                    "skipped and keep their place.\n\n"
+                    "You can ask for a key there, and your desktop decides which one it grants. "
+                    "Or leave the key blank and bind the command in your desktop's keyboard "
+                    "settings:\n"
+                    "• asm-cli cycle micro — next microphone\n"
+                    "• asm-cli cycle game — also chat, media, aux and output\n\n"
+                    "A key requested in ASM works while the tray icon is running. The command "
+                    "only needs the ASM daemon. Both need the Equalizer in Sonar mode."
+                ),
+            },
+            {
                 "heading": "Steam Deck: Game Mode (Decky plugin)",
                 "body": (
                     "In Game Mode there is no tray and no ASM window. With Decky Loader "
@@ -900,6 +919,26 @@ HELP_CONTENT: dict[str, dict] = {
                 ),
             },
             {
+                "heading": "Changer de périphérique avec une touche",
+                "body": (
+                    "Une touche peut aussi envoyer un canal vers le périphérique suivant d'une "
+                    "liste : le micro du casque vers un micro de bureau, ou Game vers les "
+                    "enceintes pendant que Chat reste sur le casque.\n\n"
+                    "Ouvrez Réglages → Général → « Device shortcuts », ou « Device shortcuts » "
+                    "dans le menu de l'icône. Pour chaque canal, cochez au moins deux "
+                    "périphériques et mettez-les dans l'ordre. Chaque appui passe au suivant qui "
+                    "est branché ; ceux qui sont débranchés sont sautés et gardent leur place.\n\n"
+                    "Vous pouvez y demander une touche, et c'est votre bureau qui décide laquelle "
+                    "il accorde. Vous pouvez aussi laisser la touche vide et associer la commande "
+                    "dans les réglages de clavier de votre bureau :\n"
+                    "• asm-cli cycle micro — micro suivant\n"
+                    "• asm-cli cycle game — également chat, media, aux et output\n\n"
+                    "Une touche demandée dans ASM fonctionne tant que l'icône est présente. La "
+                    "commande n'a besoin que du service ASM. Les deux demandent l'égaliseur en "
+                    "mode Sonar."
+                ),
+            },
+            {
                 "heading": "Mode streamer",
                 "body": (
                     "Le mode streamer ajoute un second mix indépendant de Game, Chat, Media, Aux "
@@ -1617,6 +1656,26 @@ HELP_CONTENT: dict[str, dict] = {
                 ),
             },
             {
+                "heading": "Cambiar de dispositivo con una tecla",
+                "body": (
+                    "Una tecla también puede enviar un canal al siguiente dispositivo de una "
+                    "lista: el micrófono de los auriculares a uno de escritorio, o Game a los "
+                    "altavoces mientras Chat sigue en los auriculares.\n\n"
+                    "Abra Ajustes → General → «Device shortcuts», o «Device shortcuts» en el menú "
+                    "del icono. Para cada canal, marque al menos dos dispositivos y ordénelos. "
+                    "Cada pulsación pasa al siguiente que esté conectado; los desconectados se "
+                    "omiten y conservan su lugar.\n\n"
+                    "Puede pedir una tecla ahí, y es su escritorio quien decide cuál concede. "
+                    "También puede dejar la tecla vacía y asignar la orden en los ajustes de "
+                    "teclado de su escritorio:\n"
+                    "• asm-cli cycle micro — micrófono siguiente\n"
+                    "• asm-cli cycle game — también chat, media, aux y output\n\n"
+                    "Una tecla pedida en ASM funciona mientras el icono esté activo. La orden "
+                    "solo necesita el servicio de ASM. Ambas requieren el ecualizador en modo "
+                    "Sonar."
+                ),
+            },
+            {
                 "heading": "Modo streamer",
                 "body": (
                     "El modo streamer añade una segunda mezcla independiente de Game, Chat, "
@@ -2296,6 +2355,25 @@ HELP_CONTENT: dict[str, dict] = {
                         "Ändringen går direkt till PipeWire, så en kopplad tangent fungerar "
                         "oavsett om det här fönstret är öppet eller inte, och den nya nivån sparas "
                         "precis som reglagens."
+                    ),
+                },
+                {
+                    "heading": "Byta enhet med en tangent",
+                    "body": (
+                        "En tangent kan också flytta en kanal till nästa enhet i en lista: mikrofonen "
+                        "från headsetet till en bordsmikrofon, eller Game till högtalarna medan Chat "
+                        "stannar i headsetet.\n\n"
+                        "Öppna Inställningar → Allmänt → ”Device shortcuts”, eller ”Device shortcuts” "
+                        "i ikonens meny. Kryssa för minst två enheter per kanal och lägg dem i "
+                        "ordning. Varje tryck går till nästa anslutna enhet; de som är urkopplade "
+                        "hoppas över och behåller sin plats.\n\n"
+                        "Du kan be om en tangent där, och ditt skrivbord avgör vilken det ger. Du kan "
+                        "också lämna tangenten tom och koppla kommandot i skrivbordets "
+                        "tangentbordsinställningar:\n"
+                        "• asm-cli cycle micro — nästa mikrofon\n"
+                        "• asm-cli cycle game — även chat, media, aux och output\n\n"
+                        "En tangent som begärts i ASM fungerar så länge ikonen är igång. Kommandot "
+                        "behöver bara ASM-tjänsten. Båda kräver equalizern i Sonar-läge."
                     ),
                 },
                 {

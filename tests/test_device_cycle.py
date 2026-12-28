@@ -482,3 +482,12 @@ def test_automatic_restore_rejects_a_virtual_channel(audio, monkeypatch, tmp_pat
     sonar._regenerate_eq_conf.assert_not_called()
     sonar.restore_automatic_output(BT)
     dc.pw.retarget_output.assert_called_once_with(BT)
+
+
+def test_objects_listed_without_their_info_are_ignored(audio):
+    _link(audio.graph, "effect_output.sonar-chat-eq", HDMI)
+    audio.graph += [{"id": 900, "type": "PipeWire:Interface:Link"},
+                    {"id": 901, "type": "PipeWire:Interface:Node"}]
+
+    assert dc._linked_to("chat", HDMI, audio.graph)
+    assert dc._mic_source(audio.graph, "effect_input.sonar-micro-eq") == MIC

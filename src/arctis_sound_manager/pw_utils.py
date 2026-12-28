@@ -2297,21 +2297,25 @@ def ensure_loopback_link(
         return False
 
 
+def object_props(obj: dict) -> dict:
+    """Properties of a pw-dump object, {} for one listed without its info."""
+    return (obj.get("info") or {}).get("props") or {}
+
+
 def _capture_links(data: list, capture_id: int):
     """Yield the upstream node and port pair for each link into this capture."""
     for obj in data:
         if not obj.get("type", "").endswith("Link"):
             continue
-        info = obj["info"]
-        props = info["props"]
+        props = object_props(obj)
         if props.get("link.input.node") == capture_id:
-            yield (props["link.output.node"], props["link.output.port"],
-                   props["link.input.port"], info.get("state"))
+            yield (props.get("link.output.node"), props.get("link.output.port"),
+                   props.get("link.input.port"), obj["info"].get("state"))
 
 
 def _is_capture_monitor(data: list, source_id: int) -> bool:
     return any(obj.get("id") == source_id
-               and obj["info"]["props"].get("media.class") == "Audio/Sink"
+               and object_props(obj).get("media.class") == "Audio/Sink"
                for obj in data)
 
 
