@@ -766,6 +766,11 @@ STEELSERIES_VENDOR_ID = "0x1038"
 
 
 _NICK_SUFFIX = re.compile(r" #\d+$")
+_HDMI_NICK = re.compile(r"^HDMI \d+$")
+
+
+def _is_hdmi_node(node_name: str) -> bool:
+    return node_name.startswith("alsa_output.") and "hdmi" in node_name.rpartition(".")[2]
 
 
 def unstable_nicks(sinks) -> set[str]:
@@ -779,16 +784,23 @@ def unstable_nicks(sinks) -> set[str]:
     same problem without the suffix. Any nick whose base several sinks have is
     no identity; those sinks are stored by node.name and listed by their full
     description ("USB Audio S/PDIF Output").
+
+    An HDMI/DisplayPort nick never is one either: the same output is "Q95A"
+    when the TV was on as PipeWire created the node and "HDMI 0" when it was
+    not, so a choice saved under one name was lost under the other.
     """
     groups: dict[str, int] = {}
     nicks = []
+    hdmi: set[str] = set()
     for sink in sinks:
         nick = (getattr(sink, "proplist", None) or {}).get("node.nick", "")
         if nick:
             nicks.append(nick)
+            if _HDMI_NICK.match(nick) or _is_hdmi_node(getattr(sink, "name", "") or ""):
+                hdmi.add(nick)
             base = _NICK_SUFFIX.sub("", nick)
             groups[base] = groups.get(base, 0) + 1
-    return {n for n in nicks if groups[_NICK_SUFFIX.sub("", n)] > 1}
+    return hdmi | {n for n in nicks if groups[_NICK_SUFFIX.sub("", n)] > 1}
 
 
 def sink_identity(sink, unstable: set[str]) -> str:
@@ -798,7 +810,8 @@ def sink_identity(sink, unstable: set[str]) -> str:
     return node_name if (not nick or nick in unstable) and node_name else (nick or node_name)
 
 
-def migrate_unstable_sink_ids(values: dict[str, str | None], sinks) -> dict[str, str]:
+def migrate_unstable_sink_ids(values: dict[str, str | None], sinks,
+                              remembered: dict[str, str] | None = None) -> dict[str, str]:
     """New ids for saved settings that still hold an unstable nick.
 
     Before unstable_nicks(), a picker stored "USB Audio #2" (or a nick
@@ -808,15 +821,26 @@ def migrate_unstable_sink_ids(values: dict[str, str | None], sinks) -> dict[str,
     the output the daemon was already resolving it to. A nick no sink, or
     several sinks, carry is left alone.
 
+    *remembered* is ``{nick: node.name}`` as ASM last resolved them. It pins an
+    HDMI nick that is already stale (the TV was off this time), or whose sink
+    is not in the graph yet, as at login.
+
     Returns ``{setting: node_name}`` for the settings to rewrite.
     """
     unstable = unstable_nicks(sinks)
     out: dict[str, str] = {}
     for key, value in values.items():
-        if not value or value not in unstable:
+        if not value:
             continue
         owners = [s for s in sinks
                   if (getattr(s, "proplist", None) or {}).get("node.nick", "") == value]
+        if not owners:
+            node_name = (remembered or {}).get(value, "")
+            if node_name != value and _is_hdmi_node(node_name):
+                out[key] = node_name
+            continue
+        if value not in unstable:
+            continue
         if len(owners) != 1:
             continue
         node_name = owners[0].proplist.get("node.name", "") or getattr(owners[0], "name", "")

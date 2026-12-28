@@ -466,6 +466,13 @@ def _sync_output_setting_snapshot() -> None:
         _log.warning("Could not record external-output setting snapshot: %s", exc)
 
 
+def remembered_output_target() -> tuple[str, str]:
+    """``(setting value, node.name)`` the Output conf on disk was built for."""
+    conf = _CONF_DIR / "sonar-output-eq.conf"
+    return (_read_output_setting_snapshot(),
+            _target_already_written(conf) if conf.exists() else "")
+
+
 def _resolve_external_output(target_override: str | None = None) -> tuple[str, int, str]:
     """Detect the external output sink (HDMI / DisplayPort / aux) at runtime.
 

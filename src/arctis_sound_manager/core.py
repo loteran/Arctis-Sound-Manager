@@ -1537,6 +1537,11 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                         self._node_descriptions[node.name] = (
                             node.proplist.get("node.description") or node.description or node.name)
                         return node.name
+                if not source:
+                    # Saved under another profile of the same card.
+                    from arctis_sound_manager.pw_utils import (
+                        resolve_device_name, sink_candidates)
+                    return resolve_device_name(wanted, sink_candidates(nodes))
         except Exception as exc:
             self.logger.debug("could not resolve generic output %r: %r", wanted, exc)
         return None
@@ -1651,7 +1656,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         Once per daemon run (see pw_utils.migrate_unstable_sink_ids): a value
         saved as "USB Audio #2" before nicks shared by one card's outputs
         stopped being used as ids. Read-modify-write, as the GUI writes the
-        same file.
+        same file. Tried again at the next call while a saved nick has no sink
+        in the graph: at login an HDMI output appears after the daemon.
         """
         if getattr(self, '_sink_ids_migrated', False):
             return
@@ -1668,15 +1674,32 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             from arctis_sound_manager.pw_utils import migrate_unstable_sink_ids
             with pulsectl.Pulse('asm-sink-id-migration') as pulse:
                 sinks = pulse.sink_list()
-            changes = migrate_unstable_sink_ids(values, sinks)
+            from arctis_sound_manager.sonar_to_pipewire import (
+                remembered_output_target, _sync_output_setting_snapshot)
+            built_for, built_target = remembered_output_target()
+            remembered = {built_for: built_target}
+            node = getattr(settings, 'redirect_audio_on_disconnect_node', None)
+            node_for = getattr(settings, 'redirect_audio_on_disconnect_node_for', None)
+            if isinstance(node, str) and isinstance(node_for, str):
+                remembered.setdefault(node_for, node)
+            changes = migrate_unstable_sink_ids(values, sinks, remembered)
+            known = {n for s in sinks for n in (s.name, s.proplist.get('node.nick', ''))}
+            self._sink_ids_migrated = all(
+                k in changes or v in known or v.startswith(('alsa_output.', 'bluez_output.'))
+                for k, v in values.items())
             if changes:
                 on_disk = GeneralSettings.read_from_file()
                 for key, node_name in changes.items():
-                    self.logger.info("Saved output %s=%r pinned to %s (shared nick)",
+                    self.logger.info("Saved output %s=%r pinned to %s (unstable nick)",
                                      key, values[key], node_name)
                     setattr(settings, key, node_name)
                     setattr(on_disk, key, node_name)
                 on_disk.write_to_file()
+                # Same output under a better name: the conf on disk is still
+                # right, so do not have it rebuilt (and the chain restarted).
+                if (changes.get('external_output_device') == built_target
+                        and values.get('external_output_device') == built_for):
+                    _sync_output_setting_snapshot()
             # While its sink is here, note the node.name the disconnect device
             # resolves to: its nick may not match it tomorrow (an HDMI nick
             # follows the TV being on when the node was created).

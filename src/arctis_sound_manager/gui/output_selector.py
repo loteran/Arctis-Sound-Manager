@@ -197,9 +197,10 @@ class OutputSelector(QWidget):
 
         try:
             from arctis_sound_manager import shared_pulse
-            for sink in shared_pulse.sink_list():
-                if nick in (sink.name, sink.proplist.get("node.nick", "")):
-                    return sink.name
+            from arctis_sound_manager.external_output import pick_external_sink
+            sink = pick_external_sink(shared_pulse.sink_list(), nick)
+            if sink is not None:
+                return sink.name
         except Exception as exc:
             logger.debug("could not resolve the configured output: %s", exc)
         return None

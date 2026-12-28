@@ -40,7 +40,7 @@ state, and the action sequence that led there (shrunk by the explorer).
 
 | Id | Rule | Check | Bench | From |
 |---|---|---|---|---|
-| P1 | A setting the user chose survives restart, upgrade, resume, headset power-cycle and repair — never replaced by a default, a stale copy or a readback. | Set random settings; run lifecycle events; compare settings files, D-Bus and device writes. | B/H | #359 #376 #221 #62 #413 #356 #177 #134 · 1.4.13 · 1.1.85 mic reset to min · 1.6.4 Custom EQ flattened · 1.4.5 EQ survives repair · 1.2.8 output reverted |
+| P1 | A setting the user chose survives restart, upgrade, resume, headset power-cycle and repair — never replaced by a default, a stale copy or a readback. | Set random settings; run lifecycle events; compare settings files, D-Bus and device writes. | B/H | #359 #376 #221 #62 #413 #356 #177 #134 · 1.4.13 · 1.1.85 mic reset to min · 1.6.4 Custom EQ flattened · 1.4.5 EQ survives repair · 1.2.8 output reverted · 1.7.24 HDMI output lost when its nick changed (Q95A ↔ HDMI 0) |
 | P2 | ASM leaves no mute, volume or default-sink change behind that the user did not make (temporary mutes during a rebuild are lifted). | Compare mute/volume/default of every node before an action and after it settles. | B | #452 · 1.7.15 muted after stop · 1.2.2 volume back to 100% · 1.1.81 tray forced default sink · #135 |
 | P3 | One setting, one value: the Settings page, the Channels page, the tray, D-Bus, the Plasma widget and `asm-cli` agree. | Read the same setting through every surface after each step. | B/U | 1.3.0 Output device disagreed across three tabs · 1.2.8 · #318 · #357 · #330 · 1.7.13 card names |
 

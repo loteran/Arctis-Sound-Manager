@@ -184,7 +184,7 @@ def test_a_returning_configured_device_is_relinked_without_being_persisted(
 def test_the_equalizer_saves_the_id_the_other_tabs_use(monkeypatch):
     """What the Equalizer writes has to be findable by the other two combos.
 
-    dbus_service._device_list builds every option as ``nick or node_name``, and
+    dbus_service._device_list builds every option with sink_identity (a stable nick, else node.name), and
     Channels and Settings key their items on it. OutputSelector works in
     node.name, so persisting it verbatim wrote an id `findData()` could not
     match: the setting changed, the daemon re-aimed the chain, and the other
@@ -196,12 +196,15 @@ def test_the_equalizer_saves_the_id_the_other_tabs_use(monkeypatch):
     pulse = MagicMock()
     pulse.__enter__ = lambda s: s
     pulse.__exit__ = lambda *a: False
-    pulse.sink_list.return_value = [_FakeSink(HDMI, nick="Q95A"), _FakeSink(HEADSET)]
+    pulse.sink_list.return_value = [_FakeSink(HDMI, nick="Q95A"),
+                                    _FakeSink(HEADSET, nick="Headset")]
     fake_pulsectl = types.ModuleType("pulsectl")
     fake_pulsectl.Pulse = lambda *a, **kw: pulse
     monkeypatch.setitem(sys.modules, "pulsectl", fake_pulsectl)
 
-    assert SonarPage._canonical_device_id(HDMI) == "Q95A"
+    assert SonarPage._canonical_device_id(HEADSET) == "Headset"
+    # An HDMI nick follows the TV being on: the lists key it by node.name.
+    assert SonarPage._canonical_device_id(HDMI) == HDMI
 
 
 def test_a_device_without_a_nick_keeps_its_name(monkeypatch):
