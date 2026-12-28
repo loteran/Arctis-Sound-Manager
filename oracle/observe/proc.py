@@ -181,10 +181,10 @@ class ProcTracker:
         if parent is not None and parent[0] in ASM_ROLES:
             with self._lock:
                 self.owner[pid] = (parent[0], parent[1])
-            if initial:
+            if initial and not forked_copy:
                 return
             rec = {"role": parent[0], "ppid": ppid, "argv": argv, "ts": now,
-                   "ticks": 0, "forked_copy": forked_copy}
+                   "ticks": 0, "forked_copy": forked_copy, "initial": initial}
             if forked_copy:
                 self._pending[pid] = rec
             else:
@@ -197,9 +197,22 @@ class ProcTracker:
         if argv is not None and argv != rec["argv"]:
             rec["argv"] = argv
             rec["forked_copy"] = False
+            role = self.target.classify(pid, argv) if argv else None
+            if role is not None:
+                # Seen between fork and exec, it turns out to be a role of its
+                # own: the daemon starts the stream guard through systemctl.
+                # Left as the daemon's child, all it runs is blamed on it.
+                del self._pending[pid]
+                with self._lock:
+                    self.roles[pid] = role
+                    self.owner[pid] = (role, pid)
+                self.store.add("proc", role, "role-start", role,
+                               f"pid {pid}: {' '.join(argv)[:160]}", now)
+                return
         if argv is None or not rec["forked_copy"] or rec["ticks"] >= _SETTLE_TICKS:
             del self._pending[pid]
-            self._emit_spawn(pid, rec)
+            if not rec["initial"]:
+                self._emit_spawn(pid, rec)
 
     def _emit_spawn(self, pid: int, rec: dict) -> None:
         argv = [self.target.alias(a) for a in rec["argv"]]
