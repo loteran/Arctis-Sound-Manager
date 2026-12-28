@@ -71,6 +71,38 @@ button.asm-dlg-btn.th-import { padding: 8px 20px; font-size: 11pt; }
 .th-status:empty { display: none; }
 .th-status.error { color: #e05252; }
 
-/* ── v2 compact ── */
-.st-content { padding: 14px 18px 16px; gap: 8px; }
-.st-section-title { font-size: 14pt; margin-bottom: 2px; }
+/* ── Room to read: one line per setting, a wide label column ── */
+.st-content { padding: 24px 32px 36px; gap: 20px; }
+.st-section-title { font-size: 17pt; margin-bottom: 0; }
+.st-card { padding: 18px 24px 12px; gap: 10px; }
+.st-card > .hs-card-title { color: var(--TEXT_PRIMARY); font-size: 12.5pt; }
+.st-card-body { gap: 0; }
+/* The widths the scripts set suit the denser pages. */
+.st-card-body .hs-row-label { width: 380px !important; font-size: 10.5pt; line-height: 1.45; }
+.st-card-body .hs-row { gap: 24px; min-height: 52px; padding: 9px 0; }
+.st-card-body .hs-settings-main { gap: 0; }
+.st-card-body .hs-row + .hs-row, .st-card-body > .hs-settings:not(:first-child) .hs-row:first-child,
+.st-card-body > .hs-settings + .hs-row { border-top: 1px solid var(--BORDER); }
+/* Buttons that belong to the setting above. */
+.st-card-body > .hs-row.st-more { border-top: none; padding-top: 0; min-height: 0; padding-bottom: 14px; }
+.st-card-body .hs-btn-group, .st-theme-btns { gap: 8px; flex-wrap: wrap; }
+button.st-btn { padding: 6px 14px; font-size: 10pt; }
+button.st-theme-btn { padding: 6px 9px; font-size: 9.5pt; }
+.ev-section { gap: 14px; padding-bottom: 8px; }
+.ev-intro { font-size: 10.5pt; }
+.ev-grid { gap: 14px; }
+.ev-tile { padding: 15px 18px; gap: 8px; }
+.ev-tile.selected { padding: 14px 17px; }
+.ev-tile-title { font-size: 11pt; }
+.ev-tile-lines { gap: 5px; }
+.ev-tile-line { font-size: 10pt; line-height: 1.4; }
+.ev-detail { padding: 18px 20px; gap: 12px; }
+.ev-titles { gap: 4px; }
+.ev-detail-body, .ev-outcomes { gap: 10px; }
+.ev-detail .hs-row { gap: 16px; padding: 5px 0; }
+.ev-detail .hs-row-label { width: 300px !important; line-height: 1.45; }
+
+@media (max-width: 1150px) {
+  .st-card-body .hs-row-label { width: 270px !important; }
+  .ev-detail .hs-row-label { width: 220px !important; }
+}

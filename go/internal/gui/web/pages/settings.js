@@ -115,7 +115,7 @@ class DevicePage {
     const { h } = this.asm;
     const text = h('span', { class: 'hs-row-label' }, label);
     text.style.width = COMPACT_LABEL_WIDTH + 'px';
-    return h('div', { class: 'hs-row' }, text, control, h('span', { class: 'hs-stretch' }));
+    return h('div', { class: 'hs-row' + (label ? '' : ' st-more') }, text, control, h('span', { class: 'hs-stretch' }));
   }
 
   addGroup(parent, keys, exclude = []) {

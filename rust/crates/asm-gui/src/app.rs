@@ -7,7 +7,7 @@ use crate::ipc::{Command, Listener};
 use crate::settings::{flag, read_general};
 use crate::tray::{self, Host, Tray};
 use crate::upgrade::Program;
-use crate::{mainloop, osd, unit, window};
+use crate::{mainloop, osd, rescue, unit, window};
 use asm_base::{ExecRunner, RealClock, Value, assets, dict};
 use asm_pulselive::PulseRunner;
 use asm_pw::{DEFAULT_RECONFIG_WINDOW_S, Tools};
@@ -107,6 +107,10 @@ pub fn run(launch: Launch) {
         std::thread::spawn(move || unit::ensure(&shared.services, &asm_autostart::Autostart::new()));
     }
 
+    window::restart_with({
+        let app = app.clone();
+        move |shown| app.restart("no graphics acceleration", Some(rescue::next_start(shown)))
+    });
     if !launch.url.is_empty() {
         app.later(URL_DELAY, move |a| a.import(&launch.url));
     } else if !launch.systray {
@@ -379,7 +383,7 @@ impl App {
                 let app = self.clone();
                 mainloop::post(move || app.import(&url));
             }
-            Command::Restart => self.restart("asked to by the package upgrade"),
+            Command::Restart => self.restart("asked to by the package upgrade", None),
         }
     }
 
@@ -414,18 +418,18 @@ impl App {
         loop {
             std::thread::sleep(UPGRADE_CHECK);
             if let Some(version) = self.program.upgraded(&ExecRunner) {
-                self.restart(&format!("upgraded to {version}"));
+                self.restart(&format!("upgraded to {version}"), None);
             }
         }
     }
 
     /// Returns only when it fails.
-    fn restart(&self, reason: &str) {
-        log::info!("{reason} — restarting on the new code");
+    fn restart(&self, reason: &str, env: Option<(&str, &str)>) {
+        log::info!("Restarting: {reason}");
         if let Some(l) = &self.listener {
             l.close();
         }
-        log::error!("Could not restart the GUI in place: {}", self.program.restart());
+        log::error!("Could not restart the GUI in place: {}", self.program.restart(env));
     }
 
     /// Ends the GUI.

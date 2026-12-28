@@ -117,6 +117,7 @@ pub fn run(
         let found = ipc::send(&ipc::socket_path(), &Command::Restart);
         return if found { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
+    let reopen = crate::rescue::prepare();
     logging::init(logging::Style::Text, logging::env_level((50 - 10 * args.verbose).max(10)));
     let start = || {
         let shared = Shared::new();
@@ -179,7 +180,7 @@ pub fn run(
         }
     };
     app::run(Launch {
-        systray: args.systray,
+        systray: args.systray && !reopen,
         url: args.url,
         enforce_systemd: !args.no_enforce_systemd,
         shared,

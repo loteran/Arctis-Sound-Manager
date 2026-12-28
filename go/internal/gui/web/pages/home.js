@@ -16,12 +16,12 @@ const CHATMIX_COLOR_KEYS = { game: 'COLOR_GAME', media: 'COLOR_AUX', aux: 'COLOR
 
 // key, i18n name, colour key, icon, preset channel, output channel, drop target
 const CARD_DEFS = [
-  { key: 'mic', name: 'mic', color: 'COLOR_MIC', icon: 'mic_icon.svg', out: 'mic', stream: 'mic' },
   { key: 'master', name: 'master', color: 'COLOR_MASTER', icon: 'headphone_icon.svg' },
+  { key: 'mic', name: 'mic', color: 'COLOR_MIC', icon: 'mic_icon.svg', out: 'mic', stream: 'mic' },
   { key: 'game', name: 'game', color: 'COLOR_GAME', icon: 'game_icon.svg', preset: 'game', out: 'game', drop: 'Arctis_Game', stream: 'game' },
-  { key: 'chat', name: 'chat', color: 'COLOR_CHAT', icon: 'chat_icon.svg', preset: 'chat', out: 'chat', drop: 'Arctis_Chat', stream: 'chat' },
-  { key: 'media', name: 'media', color: 'COLOR_AUX', icon: 'media_icon.svg', preset: 'media', out: 'media', drop: 'Arctis_Media', stream: 'media' },
   { key: 'aux', name: 'aux', color: 'COLOR_AUX2', icon: 'aux_icon.svg', preset: 'aux', out: 'aux', drop: 'Arctis_Aux', stream: 'aux' },
+  { key: 'media', name: 'media', color: 'COLOR_AUX', icon: 'media_icon.svg', preset: 'media', out: 'media', drop: 'Arctis_Media', stream: 'media' },
+  { key: 'chat', name: 'chat', color: 'COLOR_CHAT', icon: 'chat_icon.svg', preset: 'chat', out: 'chat', drop: 'Arctis_Chat', stream: 'chat' },
   { key: 'ext', name: 'output', color: 'COLOR_HDMI', icon: 'hdmi_icon.svg', preset: 'output', out: 'output', drop: '@ext' },
 ];
 

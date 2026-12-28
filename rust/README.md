@@ -37,6 +37,13 @@ without `--rust` it puts the usual version back. On a Steam Deck with Decky Load
 installs the Game Mode plugin. To try a package that is not published, put it in the home
 directory and set `ASM_RUST_PACKAGE=<file>`.
 
+## When the window stays empty
+
+`asm-gui` looks at what its window draws. If WebKit crashed, it builds the window again; if
+nothing is drawn for about ten seconds, it starts again without graphics acceleration and
+remembers that until the next version (`~/.config/arctis_manager/.software_rendering`); if
+that does not help either, the same pages open in the browser.
+
 ## Versions
 
 This build has its own numbers: `V.R.0.1` is workspace version `0.1.0` in

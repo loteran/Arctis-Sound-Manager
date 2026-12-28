@@ -105,7 +105,13 @@ hr { border: none; border-top: 1px solid var(--BORDER); }
 body { font-family: "Noto Sans", system-ui, sans-serif; font-size: 10pt; }
 #sidebar { width: 112px; padding: 10px 8px; }
 .navbtn { width: 94px; padding: 6px 0; gap: 3px; border-radius: 12px; font-size: 9pt; }
-#nav-buttons { gap: 4px; }
+/* The entries share the height, down to the logo. */
+#nav-buttons { flex: 1; min-height: 0; max-height: 1100px; justify-content: space-between; gap: 2px; margin-bottom: 44px; }
+#support { text-align: center; }
+@media (max-height: 760px) {
+  #nav-buttons { margin-bottom: 6px; }
+  .navbtn { padding: 2px 0; gap: 0; }
+}
 #logo img { width: 42px; }
 button { padding: 4px 12px; font-size: 10pt; }
 button.accent { font-size: 10pt; min-height: 28px; padding: 0 14px; }

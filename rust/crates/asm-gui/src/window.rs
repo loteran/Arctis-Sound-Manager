@@ -13,6 +13,7 @@ use webkit2gtk::{
 };
 
 use crate::backend::Served;
+use crate::rescue::{self, Remedy};
 use crate::tray::APP_NAME;
 
 const SIZE: (i32, i32) = (1400, 990);
@@ -22,14 +23,23 @@ const DRAG_MESSAGE: &str = "asmDrag";
 const DRAG_URIS: u32 = 0;
 const DRAG_TEXT: u32 = 1;
 
+/// Starts the program again; the window opens if it is told so.
+type Restart = Rc<dyn Fn(bool)>;
+
 thread_local! {
     static WINDOW: RefCell<Option<gtk::Window>> = const { RefCell::new(None) };
+    static RESTART: RefCell<Option<Restart>> = const { RefCell::new(None) };
     static CLOSING_QUITS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Closing the window ends the program: there is no tray to come back from.
 pub fn closing_quits() {
     CLOSING_QUITS.set(true);
+}
+
+/// How to start the program again without graphics acceleration.
+pub fn restart_with(f: impl Fn(bool) + 'static) {
+    RESTART.set(Some(Rc::new(f)));
 }
 
 pub fn is_built() -> bool {
@@ -46,6 +56,9 @@ pub fn build(served: &Served) {
 
 /// Shows and raises the window; `token` lets it take the focus.
 pub fn open(served: &Served, token: Option<&str>) {
+    if rescue::gave_up() {
+        return rescue::open_browser(&served.url);
+    }
     build(served);
     let Some(win) = WINDOW.with_borrow(Clone::clone) else { return };
     if let Some(token) = token.filter(|t| !t.is_empty()) {
@@ -53,6 +66,24 @@ pub fn open(served: &Served, token: Option<&str>) {
     }
     win.show();
     win.present();
+}
+
+/// The window shows nothing.
+fn replace(served: &Served, remedy: Remedy) {
+    let Some(win) = WINDOW.take() else { return };
+    let shown = win.is_visible();
+    if remedy == Remedy::Software && let Some(restart) = RESTART.with_borrow(Clone::clone) {
+        // Returns only when it fails.
+        restart(shown);
+    }
+    // SAFETY: nothing else keeps it, and its view goes with it.
+    unsafe { win.destroy() };
+    match remedy {
+        Remedy::Rebuild | Remedy::Software if shown => open(served, None),
+        Remedy::Rebuild | Remedy::Software => build(served),
+        Remedy::Browser if shown => rescue::open_browser(&served.url),
+        Remedy::Browser => {}
+    }
 }
 
 fn new(served: &Served) -> gtk::Window {
@@ -87,6 +118,8 @@ fn new(served: &Served) -> gtk::Window {
         }
         glib::Propagation::Stop
     });
+    let again = served.clone();
+    rescue::watch(&view, move |remedy| replace(&again, remedy));
     view.load_uri(&served.url);
     view.show_all();
     win

@@ -8,6 +8,7 @@ mod i18n;
 mod ipc;
 mod mainloop;
 mod osd;
+mod rescue;
 mod settings;
 #[cfg(test)]
 mod testutil;

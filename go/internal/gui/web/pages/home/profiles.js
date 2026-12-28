@@ -7,8 +7,8 @@
 import { popupMenu } from './pick.js';
 
 // Menu order = the cards' order on the page.
-const CHANNEL_ROWS = [['mic', 'mic'], ['master', 'master'], ['game', 'game'], ['chat', 'chat'],
-  ['media', 'media'], ['aux', 'aux_channel'], ['output', 'output_channel']];
+const CHANNEL_ROWS = [['master', 'master'], ['mic', 'mic'], ['game', 'game'], ['aux', 'aux_channel'],
+  ['media', 'media'], ['chat', 'chat'], ['output', 'output_channel']];
 
 export function profileBar(asm, cb) {
   const { h, t, api, toggle } = asm;

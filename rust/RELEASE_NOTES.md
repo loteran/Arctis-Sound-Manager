@@ -22,6 +22,7 @@ Install `arctis-sound-manager` again the way you did before (on Fedora, add `--a
 ### Known limits
 
 - SteamOS, Bazzite, Silverblue and the Steam Deck plugin have not been tried with this version on real devices.
+- It does not remove an ASM installed with `pipx` or `pip`: run `pipx uninstall arctis-sound-manager` first.
 - No repository: updates are announced in the app and installed by hand.
 - The headset is only driven through hidraw. There is no libusb mode, and so no *Headset access* setting.
 - Everything else in v1.7.25 is there: device shortcuts (`asm-cli cycle`), automatic ducking, the behaviour watch (`asm-cli watch`), openSUSE packages, HDMI outputs that stay selected. Some of it has only been tested without real hardware: ducking, shortcuts on Hyprland, the Arctis Pro Wireless.

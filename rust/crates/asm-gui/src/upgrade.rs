@@ -44,10 +44,10 @@ impl Program {
     }
 
     /// Becomes the program now on disk; returns only when that fails.
-    pub fn restart(&self) -> std::io::Error {
+    pub fn restart(&self, env: Option<(&str, &str)>) -> std::io::Error {
         let mut args = std::env::args_os();
         let name = args.next().unwrap_or_else(|| self.exe.clone().into());
-        std::process::Command::new(&self.exe).arg0(name).args(args).exec()
+        std::process::Command::new(&self.exe).arg0(name).args(args).envs(env).exec()
     }
 }
 
