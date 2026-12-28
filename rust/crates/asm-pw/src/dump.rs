@@ -240,6 +240,11 @@ pub fn application_plays(data: &Dump) -> bool {
     })
 }
 
+/// Whether the filter-chain runs: its nodes are there.
+pub fn has_effects(data: &Dump) -> bool {
+    of_kind(data, "Node").any(|o| node_name(o).starts_with("effect_input."))
+}
+
 /// (node.name, node.nick) of the sinks, for [`crate::resolve_device_name`].
 pub fn node_candidates(data: &Dump) -> Vec<(String, String)> {
     data.iter()
@@ -391,5 +396,22 @@ impl Tools {
     /// [`playing_channels_of`] the graph now; None when it cannot be read.
     pub fn playing_channels(&self) -> Option<BTreeSet<&'static str>> {
         self.pw_dump_or_none().map(|d| playing_channels_of(&d))
+    }
+}
+
+#[cfg(test)]
+mod effects_tests {
+    use super::*;
+
+    #[test]
+    fn the_effects_are_told_by_their_nodes() {
+        let graph = |name: &str| {
+            let json = format!(
+                r#"[{{"id":1,"type":"PipeWire:Interface:Node","info":{{"props":{{"node.name":"{name}"}}}}}}]"#
+            );
+            parse_dump(&json).unwrap()
+        };
+        assert!(has_effects(&graph("effect_input.sonar-game-eq")));
+        assert!(!has_effects(&graph("Arctis_Game")));
     }
 }

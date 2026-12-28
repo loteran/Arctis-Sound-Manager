@@ -91,7 +91,10 @@ impl Engine for Core {
     }
     fn audio_health_tick(&self, ok: bool) {
         let auto = self.parts.general.get("auto_repair_audio").as_bool().unwrap_or(true);
-        self.parts.health.tick(ok, self.queue.timeouts(), auto, |s| self.parts.services.is_active(s));
+        // Its nodes in the graph answer for it; asking the service manager
+        // starts a program each time.
+        let runs = || self.parts.tools.pw_dump_or_none().is_some_and(|d| asm_pw::has_effects(&d));
+        self.parts.health.tick(ok, self.queue.timeouts(), auto, |s| runs() || self.parts.services.is_active(s));
         self.recheck_missing();
     }
     fn apply_output_balance(&self) {
