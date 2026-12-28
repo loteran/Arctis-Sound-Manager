@@ -26,6 +26,8 @@ def test_the_guard_started_by_the_daemon_gets_its_own_role(monkeypatch, first_sc
         argvs[20] = guard
         tracker.scan()
 
+    argvs[20] = []                            # mid-exec: seen 295 times in 300
+    tracker.scan()
     argvs[20] = ["python", "/bin/asm-stream-guard"]
     tracker.scan()
     assert tracker.role_of(20) == "guard"

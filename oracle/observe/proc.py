@@ -17,6 +17,8 @@ from .normalise import normalise_argv
 from .target import ASM_ROLES, Target
 
 _SETTLE_TICKS = 6
+# How long a new child may still turn out to be a role of its own.
+_YOUNG_S = 2.0
 
 
 def read_stat(pid: int) -> tuple[str, int] | None:
@@ -104,6 +106,7 @@ class ProcTracker:
         self.errors: list[str] = []
         self._seen: set[int] = set()
         self._pending: dict[int, dict] = {}
+        self._young: dict[int, float] = {}              # pid -> relabel deadline
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -144,6 +147,8 @@ class ProcTracker:
             if pid in self.target.ignore_pids:
                 continue
             self._on_new(pid, now, initial)
+        for pid in list(self._young):
+            self._relabel(pid, now)
         for pid in list(self._pending):
             self._refresh_pending(pid, now)
         for pid in self._seen - cur:
@@ -181,6 +186,7 @@ class ProcTracker:
         if parent is not None and parent[0] in ASM_ROLES:
             with self._lock:
                 self.owner[pid] = (parent[0], parent[1])
+            self._young[pid] = time.monotonic() + _YOUNG_S
             if initial and not forked_copy:
                 return
             rec = {"role": parent[0], "ppid": ppid, "argv": argv, "ts": now,
@@ -190,25 +196,35 @@ class ProcTracker:
             else:
                 self._emit_spawn(pid, rec)
 
+    def _relabel(self, pid: int, now: float) -> None:
+        """Give a young child its own role once its exec shows it has one.
+
+        The daemon starts the stream guard through systemctl. Seen between fork
+        and exec (the parent's command line, then an empty one), the guard was
+        kept as the daemon's child and all it runs was blamed on the daemon.
+        """
+        argv = read_cmdline(pid)
+        if argv is None or time.monotonic() > self._young[pid]:
+            del self._young[pid]
+            return
+        role = self.target.classify(pid, argv)
+        if role is None or role == self.owner[pid][0]:
+            return
+        del self._young[pid]
+        self._pending.pop(pid, None)
+        with self._lock:
+            self.roles[pid] = role
+            self.owner[pid] = (role, pid)
+        self.store.add("proc", role, "role-start", role,
+                       f"pid {pid}: {' '.join(argv)[:160]}", now)
+
     def _refresh_pending(self, pid: int, now: float) -> None:
         rec = self._pending[pid]
         rec["ticks"] += 1
         argv = read_cmdline(pid)
-        if argv is not None and argv != rec["argv"]:
+        if argv and argv != rec["argv"]:      # empty: mid-exec, not settled yet
             rec["argv"] = argv
             rec["forked_copy"] = False
-            role = self.target.classify(pid, argv) if argv else None
-            if role is not None:
-                # Seen between fork and exec, it turns out to be a role of its
-                # own: the daemon starts the stream guard through systemctl.
-                # Left as the daemon's child, all it runs is blamed on it.
-                del self._pending[pid]
-                with self._lock:
-                    self.roles[pid] = role
-                    self.owner[pid] = (role, pid)
-                self.store.add("proc", role, "role-start", role,
-                               f"pid {pid}: {' '.join(argv)[:160]}", now)
-                return
         if argv is None or not rec["forked_copy"] or rec["ticks"] >= _SETTLE_TICKS:
             del self._pending[pid]
             if not rec["initial"]:
