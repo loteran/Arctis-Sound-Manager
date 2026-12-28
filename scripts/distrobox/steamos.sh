@@ -12,6 +12,7 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 _CONTAINER="arctis-sound-manager"
 _LOG="${XDG_CACHE_HOME:-$HOME/.cache}/asm-distrobox-install.log"
+mkdir -p "$(dirname "$_LOG")"
 _SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
 _UDEV_RULES="/etc/udev/rules.d/91-steelseries-arctis.rules"
 _UDEV_UACCESS_RULES="/etc/udev/rules.d/70-steelseries-arctis-uaccess.rules"
@@ -306,6 +307,9 @@ install_asm() {
             case "$1" in
                 http*) curl -fsSL "$1" -o /tmp/asm-rust.pkg.tar.zst; set -- /tmp/asm-rust.pkg.tar.zst ;;
             esac
+            # The repository added above has no database yet, and pacman -S
+            # refuses to do anything until it has.
+            sudo pacman -Sy --noconfirm
             sudo pacman -U --noconfirm --ask 4 "$1"
         elif echo "[arch-install] Installing arctis-sound-manager from the signed repository..." \
              && ! sudo pacman -Sy --noconfirm --ask 4 arctis-sound-manager; then

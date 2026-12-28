@@ -12,6 +12,7 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 _CONTAINER="arctis-sound-manager"
 _LOG="${XDG_CACHE_HOME:-$HOME/.cache}/asm-distrobox-install.log"
+mkdir -p "$(dirname "$_LOG")"
 _SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
 _UDEV_RULES="/etc/udev/rules.d/91-steelseries-arctis.rules"
 _UDEV_UACCESS_RULES="/etc/udev/rules.d/70-steelseries-arctis-uaccess.rules"
