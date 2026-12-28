@@ -1,5 +1,5 @@
 Name:           arctis-sound-manager
-Version:        1.7.25
+Version:        1.7.26
 Release:        1%{?dist}
 Summary:        Linux GUI for SteelSeries Arctis headsets
 
