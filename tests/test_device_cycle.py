@@ -128,7 +128,7 @@ def test_output_maps_nick_to_real_id_and_persists_canonical_choice(audio):
     audio.settings["general"]["external_output_device"] = "Screen"
     assert dc.cycle_device("output", [HDMI, BT]) == "Buds"
     assert dc.cycle_device("output", [HDMI, BT]) == "TV"
-    assert audio.calls[-2:] == [("SetSetting", "external_output_device", '"Screen"'),
+    assert audio.calls[-2:] == [("SetSetting", "external_output_device", f'"{HDMI}"'),
                                 ("ApplyChannelOutputs",)]
     assert co.load_channel_outputs() == {}
 
