@@ -70,11 +70,11 @@ def test_the_clip_group_is_offered_whatever_the_toggle_says(monkeypatch):
     assert len(sdc.clip_dep_checks()) >= 4
 
 
-def test_every_clip_dep_can_be_installed_on_all_three_distro_families():
+def test_every_clip_dep_can_be_installed_on_every_distro_family():
     """A dep the toggle cannot install is a dead end: the dialog would show a
     row with nothing to press."""
     for check in sdc.clip_dep_checks():
-        for distro in ("fedora", "debian", "arch"):
+        for distro in ("fedora", "debian", "arch", "opensuse"):
             assert distro in check.install_commands, f"{check.name} has no {distro} command"
 
 

@@ -27,6 +27,7 @@ the project mandate in `feedback_crossdistro_fixes.md`).
 from __future__ import annotations
 
 import ctypes
+import ctypes
 import importlib.util
 import logging
 import os
@@ -655,7 +656,45 @@ def _any_h264_encoder_available() -> bool:
     encumbered half lives in RPM Fusion). We accept either one — the clip
     capture pipeline picks the best available encoder at runtime.
     """
-    return any(_gst_element_available(e) for e in _GST_CANDIDATES)
+    return any(_gst_element_available(e)
+               and (e != "openh264enc" or _openh264_encodes())
+               for e in _GST_CANDIDATES)
+
+
+def _openh264_encodes() -> bool:
+    """False when libopenh264 is the "noopenh264" stand-in.
+
+    openSUSE and Fedora ship that empty library so packages can link to it
+    without Cisco's repository. GStreamer then lists `openh264enc` as usual,
+    and it fails on the first frame with "Failed to create OpenH264 encoder".
+    A library that cannot be asked is given the benefit of the doubt.
+    """
+    for soname in ("libopenh264.so.8", "libopenh264.so.7"):
+        try:
+            lib = ctypes.CDLL(soname)
+            encoder = ctypes.c_void_p()
+            failed = lib.WelsCreateSVCEncoder(ctypes.byref(encoder))
+            if failed or not encoder.value:
+                return False
+            lib.WelsDestroySVCEncoder.argtypes = [ctypes.c_void_p]
+            lib.WelsDestroySVCEncoder.restype = None
+            lib.WelsDestroySVCEncoder(encoder)
+            return True
+        except (OSError, AttributeError):
+            continue
+    return True
+
+
+def _gst_bindings_available() -> bool:
+    """PyGObject, and the typelib that lets it talk to GStreamer."""
+    if not _can_import("gi"):
+        return False
+    try:
+        import gi
+        gi.require_version("Gst", "1.0")
+    except (ImportError, ValueError):
+        return False
+    return True
 
 
 def clips_enabled() -> bool:
@@ -1397,6 +1436,11 @@ def clip_dep_checks() -> list[DepCheck]:
     not a good reason to do that behind one password prompt. So the button
     installs, and when the install fails this way the screen says what to run.
     See `clips_setup.system_upgrade_command`.
+
+    On openSUSE, removal is `rpm -e` and not `zypper remove -y`: zypper takes
+    everything that depends on the package along with it, where rpm refuses,
+    like pacman does. PyGObject has no removal there, its real name carrying
+    the Python version (python313-gobject).
     """
     return [
         DepCheck(
@@ -1405,11 +1449,16 @@ def clip_dep_checks() -> list[DepCheck]:
             name="PyGObject (gi)",
             severity=Severity.BLOCKING,
             feature="clip capture",
-            detect=lambda: _can_import("gi"),
+            # GStreamer's own bindings too: openSUSE and Debian package them
+            # apart from PyGObject, and the capture needs both.
+            detect=_gst_bindings_available,
             install_commands={
                 "fedora": ["dnf", "install", "-y", "python3-gobject"],
-                "debian": ["apt-get", "install", "-y", "python3-gi"],
+                "debian": ["apt-get", "install", "-y", "python3-gi",
+                           "gir1.2-gstreamer-1.0"],
                 "arch":   ["pacman", "-S", "--noconfirm", "python-gobject"],
+                "opensuse": ["zypper", "install", "-y", "python3-gobject",
+                             "typelib-1_0-Gst-1_0"],
             },
             remove_commands={
                 "fedora": ["dnf", "remove", "-y", "python3-gobject"],
@@ -1430,11 +1479,13 @@ def clip_dep_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "pipewire-gstreamer"],
                 "debian": ["apt-get", "install", "-y", "gstreamer1.0-pipewire"],
                 "arch":   ["pacman", "-S", "--noconfirm", "gst-plugin-pipewire"],
+                "opensuse": ["zypper", "install", "-y", "gstreamer-plugin-pipewire"],
             },
             remove_commands={
                 "fedora": ["dnf", "remove", "-y", "pipewire-gstreamer"],
                 "debian": ["apt-get", "remove", "-y", "gstreamer1.0-pipewire"],
                 "arch":   ["pacman", "-Rs", "--noconfirm", "gst-plugin-pipewire"],
+                "opensuse": ["rpm", "-e", "-v", "gstreamer-plugin-pipewire"],
             },
         ),
         DepCheck(
@@ -1467,6 +1518,10 @@ def clip_dep_checks() -> list[DepCheck]:
                 "arch":   ["pacman", "-S", "--noconfirm", "gst-plugins-base",
                            "gst-plugins-good", "gst-plugins-bad-libs",
                            "gst-plugins-ugly"],
+                "opensuse": ["zypper", "install", "-y", "gstreamer-utils",
+                             "gstreamer-plugins-base",
+                             "gstreamer-plugins-good",
+                             "gstreamer-plugins-bad", "libopenh264-8"],
             },
             remove_commands={
                 "fedora": ["dnf", "remove", "-y",
@@ -1490,6 +1545,7 @@ def clip_dep_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "xrandr"],
                 "debian": ["apt-get", "install", "-y", "x11-xserver-utils"],
                 "arch":   ["pacman", "-S", "--noconfirm", "xorg-xrandr"],
+                "opensuse": ["zypper", "install", "-y", "xrandr"],
             },
         ),
         DepCheck(
@@ -1505,6 +1561,7 @@ def clip_dep_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "xdotool"],
                 "debian": ["apt-get", "install", "-y", "xdotool"],
                 "arch":   ["pacman", "-S", "--noconfirm", "xdotool"],
+                "opensuse": ["zypper", "install", "-y", "xdotool"],
             },
         ),
         DepCheck(
@@ -1520,6 +1577,7 @@ def clip_dep_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "gstreamer1"],
                 "debian": ["apt-get", "install", "-y", "gstreamer1.0-tools"],
                 "arch":   ["pacman", "-S", "--noconfirm", "gstreamer"],
+                "opensuse": ["zypper", "install", "-y", "gstreamer-utils"],
             },
         ),
         DepCheck(
@@ -1539,11 +1597,13 @@ def clip_dep_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "ffmpeg-free"],
                 "debian": ["apt-get", "install", "-y", "ffmpeg"],
                 "arch":   ["pacman", "-S", "--noconfirm", "ffmpeg"],
+                "opensuse": ["zypper", "install", "-y", "ffmpeg"],
             },
             remove_commands={
                 "fedora": ["dnf", "remove", "-y", "ffmpeg-free"],
                 "debian": ["apt-get", "remove", "-y", "ffmpeg"],
                 "arch":   ["pacman", "-Rs", "--noconfirm", "ffmpeg"],
+                "opensuse": ["rpm", "-e", "-v", "ffmpeg"],
             },
         ),
         DepCheck(
@@ -1558,6 +1618,7 @@ def clip_dep_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "glib2"],
                 "debian": ["apt-get", "install", "-y", "libglib2.0-bin"],
                 "arch":   ["pacman", "-S", "--noconfirm", "glib2"],
+                "opensuse": ["zypper", "install", "-y", "glib2-tools"],
             },
         ),
         DepCheck(
@@ -1571,6 +1632,7 @@ def clip_dep_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "xdg-utils"],
                 "debian": ["apt-get", "install", "-y", "xdg-utils"],
                 "arch":   ["pacman", "-S", "--noconfirm", "xdg-utils"],
+                "opensuse": ["zypper", "install", "-y", "xdg-utils"],
             },
         ),
         DepCheck(
@@ -1586,6 +1648,7 @@ def clip_dep_checks() -> list[DepCheck]:
                 "fedora": ["dnf", "install", "-y", "libcanberra-gtk3"],
                 "debian": ["apt-get", "install", "-y", "libcanberra-gtk3-module"],
                 "arch":   ["pacman", "-S", "--noconfirm", "libcanberra"],
+                "opensuse": ["zypper", "install", "-y", "canberra-gtk-play"],
             },
         ),
     ]

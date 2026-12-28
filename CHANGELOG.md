@@ -8,7 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **openSUSE is recognised by the missing-dependencies screen**, with the `zypper` command for each missing package (#491, thanks @amadeo-alex). The Clips packages are not covered yet.
+- **openSUSE is recognised by the missing-dependencies screen**, with the `zypper` command for each missing package (#491, thanks @amadeo-alex).
+- **Clips on openSUSE**: its packages can be installed from the app too (#491).
+- **Clips no longer reports itself ready with a stand-in H.264 library** (openSUSE and Fedora ship an empty one), or without GStreamer's Python bindings. The recording failed at the first frame.
 
 ### Fixed
 - **Without Sonar, each channel goes to the output chosen for it.** The choice was saved but Game, Chat, Media and Aux always played on the headset. A change now applies at once, falls back to the headset when the device disappears and follows it when it returns (#483, thanks @AsDinFlames).
