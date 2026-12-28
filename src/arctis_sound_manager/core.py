@@ -31,7 +31,7 @@ from arctis_sound_manager.constants import (PULSE_AUX_NODE_NAME,
                                             PULSE_MEDIA_NODE_NAME,
                                             STEELSERIES_VENDOR_ID)
 from arctis_sound_manager.hidraw_transport import (USB_TRANSPORT_STATE_FILE, HidrawTransport,
-                                                   find_hidraw_nodes)
+                                                   describe_interface_binding, find_hidraw_nodes)
 from arctis_sound_manager.loopback_manager import (LoopbackManager, make_specs, OPTIONAL_CHANNELS,
                                                    current_pipewire_socket_signature)
 from arctis_sound_manager.channel_volumes import load_channel_volumes
@@ -321,6 +321,12 @@ _USB_RESET_SETTLE_S = 2.0
 # Consecutive EOVERFLOW reads on one interface (one every ~0.5 s) before the
 # device is taken for stuck and reset (#317).
 _OVERFLOW_RESET_STREAK = 10
+# Still overflowing ~30 s in, reset included: the dongle is stuck and every
+# read is one more babble on the bus, for nothing. Hours of it at two a second
+# ended with the dongle dropping off the bus, which it does not do without ASM
+# (#479); a hub answers babble by disabling the port. Try rarely instead.
+_OVERFLOW_BACKOFF_STREAK = 60
+_OVERFLOW_BACKOFF_S = 30.0
 _RESUME_STATUS_PROBE_TIMEOUT_S = 3.0
 # Worst case observed across profiles: init_sleep_length_ms tops out at 5s
 # (Nova Pro Omni/Elite/Wireless family) plus a few more seconds for
@@ -366,6 +372,11 @@ def resolve_mic_autoswitch_target(
         # when it is both connected and unmuted (community request).
         return alt_source if (not is_online or mic_muted) else '__auto__'
     return None
+
+
+def _overflow_stuck(counts: dict[int, int]) -> bool:
+    """True once a listened interface has done nothing but overflow for long."""
+    return any(count >= _OVERFLOW_BACKOFF_STREAK for count in counts.values())
 
 
 class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
@@ -498,6 +509,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         # the kernel driver asked for (kernel_status_poll).
         self._last_status_reply_monotonic = float('-inf')
         self._kernel_poll_shared: bool | None = None
+        self._kernel_poll_shared_since = float('-inf')
         # True while `asm-cli tools probe` runs: its window keeps every frame,
         # so a status poll landing inside it was recorded as the probe's reply
         # (#363: rf_status filed under read_onboard_profile_0).
@@ -664,6 +676,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             sonar=sonar,
             physical_game=physical_game,
             physical_chat=physical_chat,
+            destination=self._channel_destination,
             device_name=dev_name,
             aux=bool(getattr(getattr(self, 'general_settings', None),
                           'aux_enabled', False)),
@@ -793,6 +806,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 sonar=sonar,
                 physical_game=physical_game,
                 physical_chat=physical_chat,
+                destination=self._channel_destination,
                 device_name=dev_name,
                 aux=bool(getattr(getattr(self, 'general_settings', None),
                               'aux_enabled', False)),
@@ -829,6 +843,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             sonar=self._read_eq_mode_is_sonar(),
             physical_game=device_state.get_physical_out_game(),
             physical_chat=device_state.get_physical_out_chat(),
+            destination=self._channel_destination,
             device_name=device_state.get_channel_label(),
             aux=True,
         )
@@ -882,6 +897,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 sonar=sonar,
                 physical_game=physical_game,
                 physical_chat=physical_chat,
+                destination=self._channel_destination,
                 device_name=dev_name,
                 aux=bool(getattr(getattr(self, 'general_settings', None),
                               'aux_enabled', False)),
@@ -1108,7 +1124,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 elif (self.device_config.status.request in self.device_config.status.untagged_requests
                       and interface_id == self.kernel_status_interface()):
                     # Nothing asked from here: the kernel driver did (Arctis 9).
-                    answers = self.device_config.status.request
+                    answers = kernel_status_poll.request_answered(
+                        usb_device.idProduct, read_input, self.device_config.status.request)
                 main_request = self.device_config.status.request
 
                 for mapping in self.device_config.status.response_mapping:
@@ -1225,7 +1242,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                     self.on_device_disconnected(0, 0)
             elif e.errno == 75:  # EOVERFLOW — the device sent more than a packet
                 self._on_listen_overflow(interface_id, e)
-                await asyncio.sleep(0.5)
+                stuck = self._overflow_counts.get(interface_id, 0) >= _OVERFLOW_BACKOFF_STREAK
+                await asyncio.sleep(_OVERFLOW_BACKOFF_S if stuck else 0.5)
             else:
                 self._enodev_count = 0
                 self.logger.warning('USB error: %s', e)
@@ -1519,6 +1537,11 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                         self._node_descriptions[node.name] = (
                             node.proplist.get("node.description") or node.description or node.name)
                         return node.name
+                if not source:
+                    # Saved under another profile of the same card.
+                    from arctis_sound_manager.pw_utils import (
+                        resolve_device_name, sink_candidates)
+                    return resolve_device_name(wanted, sink_candidates(nodes))
         except Exception as exc:
             self.logger.debug("could not resolve generic output %r: %r", wanted, exc)
         return None
@@ -1633,7 +1656,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         Once per daemon run (see pw_utils.migrate_unstable_sink_ids): a value
         saved as "USB Audio #2" before nicks shared by one card's outputs
         stopped being used as ids. Read-modify-write, as the GUI writes the
-        same file.
+        same file. Tried again at the next call while a saved nick has no sink
+        in the graph: at login an HDMI output appears after the daemon.
         """
         if getattr(self, '_sink_ids_migrated', False):
             return
@@ -1650,15 +1674,32 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             from arctis_sound_manager.pw_utils import migrate_unstable_sink_ids
             with pulsectl.Pulse('asm-sink-id-migration') as pulse:
                 sinks = pulse.sink_list()
-            changes = migrate_unstable_sink_ids(values, sinks)
+            from arctis_sound_manager.sonar_to_pipewire import (
+                remembered_output_target, _sync_output_setting_snapshot)
+            built_for, built_target = remembered_output_target()
+            remembered = {built_for: built_target}
+            node = getattr(settings, 'redirect_audio_on_disconnect_node', None)
+            node_for = getattr(settings, 'redirect_audio_on_disconnect_node_for', None)
+            if isinstance(node, str) and isinstance(node_for, str):
+                remembered.setdefault(node_for, node)
+            changes = migrate_unstable_sink_ids(values, sinks, remembered)
+            known = {n for s in sinks for n in (s.name, s.proplist.get('node.nick', ''))}
+            self._sink_ids_migrated = all(
+                k in changes or v in known or v.startswith(('alsa_output.', 'bluez_output.'))
+                for k, v in values.items())
             if changes:
                 on_disk = GeneralSettings.read_from_file()
                 for key, node_name in changes.items():
-                    self.logger.info("Saved output %s=%r pinned to %s (shared nick)",
+                    self.logger.info("Saved output %s=%r pinned to %s (unstable nick)",
                                      key, values[key], node_name)
                     setattr(settings, key, node_name)
                     setattr(on_disk, key, node_name)
                 on_disk.write_to_file()
+                # Same output under a better name: the conf on disk is still
+                # right, so do not have it rebuilt (and the chain restarted).
+                if (changes.get('external_output_device') == built_target
+                        and values.get('external_output_device') == built_for):
+                    _sync_output_setting_snapshot()
             # While its sink is here, note the node.name the disconnect device
             # resolves to: its nick may not match it tomorrow (an HDMI nick
             # follows the TV being on when the node was created).
@@ -2169,6 +2210,11 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             self.logger.warning(
                 'USB overflow on interface %d (errno 75 ×%d): the device sends '
                 'frames larger than its endpoint allows: %s', interface_id, count, err)
+        if count == _OVERFLOW_BACKOFF_STREAK:
+            self.logger.warning(
+                'Interface %d still overflows after %d reads: reading and polling it '
+                'every %.0f s only, until a read succeeds. Replugging the dongle '
+                'clears it.', interface_id, count, _OVERFLOW_BACKOFF_S)
         if count == _OVERFLOW_RESET_STREAK and not self._overflow_reset_spent:
             self._overflow_reset_spent = True
             self._schedule_wedged_device_reset(
@@ -2690,6 +2736,9 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
     
         if self.usb_device is None:
             raise Exception('USB device is not available')
+
+        if len(command) == 1 and self._status_left_to_kernel(command[0]) is True:
+            return True
 
         command_str = ''.join(f'{byte:02x}' for byte in command)
         if len(command_str) % 2 != 0:
@@ -3335,8 +3384,11 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             time.sleep(0.1)
         if command not in nodes:
             self._hidraw_failure = f"no hidraw node for command interface {command}"
-            self.logger.warning("hidraw: no node for command interface %d (found: %s)",
-                                command, ", ".join(f"{i}→{n}" for i, n in sorted(nodes.items())) or "none")
+            self.logger.warning("hidraw: no node for command interface %d (found: %s; %s)",
+                                command, ", ".join(f"{i}→{n}" for i, n in sorted(nodes.items())) or "none",
+                                describe_interface_binding(
+                                    getattr(usb_device, 'bus', None),
+                                    getattr(usb_device, 'port_numbers', None), command))
             return False
         if self._hidraw is None:
             self._hidraw_failure = f"cannot open {error.filename}: {error.strerror}"
@@ -3505,6 +3557,25 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                                  "ASM reads its replies instead of asking too")
         return shared and fresh
 
+    def _status_left_to_kernel(self, request: int) -> bool:
+        """True for a status request ASM must not send: the kernel driver asks
+        and this model cannot take both (kernel_status_poll.KERNEL_EXCLUSIVE).
+        Its first replies are waited for as long as a lost one would be."""
+        if self.usb_device is None or self.device_config is None:
+            return False
+        status = self.device_config.status
+        if (self.usb_device.idProduct not in kernel_status_poll.KERNEL_EXCLUSIVE
+                or status is None or request not in (status.request, *status.extra_requests)):
+            return False
+        now = time.monotonic()
+        if self.kernel_status_interface() is None:
+            self._kernel_poll_shared_since = float('-inf')
+            return False
+        if self._kernel_poll_shared_since == float('-inf'):
+            self._kernel_poll_shared_since = now
+        last = max(self._last_status_reply_monotonic, self._kernel_poll_shared_since)
+        return now - last < kernel_status_poll.FALLBACK_S
+
     def request_device_status(self, main: bool = True):
         if not self.usb_device or not self.device_config or not self.device_config.status:
             return
@@ -3551,6 +3622,9 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                     interval = getattr(status, 'poll_interval_s', period)
                     if not isinstance(interval, (int, float)):
                         interval = period
+                    if interval > 0 and _overflow_stuck(getattr(self, '_overflow_counts', None) or {}):
+                        # No reply can be read: asking feeds the overflow (#479).
+                        interval = max(interval, _OVERFLOW_BACKOFF_S)
                     now = time.monotonic()
                     if getattr(self, '_status_poll_paused', False) is True:
                         pass
@@ -3604,6 +3678,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         self._resume_reset_attempted = False
         self._wedged_reset_spent = False
         self._overflow_reset_spent = False
+        self._overflow_counts = {}
         self.logger.info("prepare_for_sleep: releasing USB handle before system suspend")
         self._release_usb_handle()
 
@@ -3912,5 +3987,6 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             # than cleared so teardown also works on an engine built without
             # __init__, which is how several tests construct theirs.
             self._endpointless_interfaces = set()
+            self._overflow_counts = {}  # a new connection starts clean
         self._device_ready = False
         self._warned_no_out_endpoint = False

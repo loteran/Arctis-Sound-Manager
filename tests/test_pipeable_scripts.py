@@ -198,6 +198,8 @@ def test_uninstaller_survives_being_piped_into_bash():
     assert "null directory" not in err, (
         f"`cd \"\"` still runs, which is fatal on bash 5.3+:\n{err}"
     )
+    if "Could not fetch the usage text" in err:
+        pytest.skip("GitHub did not serve the script: " + err.splitlines()[0])
     assert "Arctis Sound Manager" in out, (
         f"nothing was printed, so the script died before its usage block.\n"
         f"stdout: {out!r}\nstderr: {err!r}"

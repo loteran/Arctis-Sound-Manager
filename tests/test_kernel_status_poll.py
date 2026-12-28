@@ -118,3 +118,61 @@ def test_asm_asks_again_once_the_kernels_replies_stop():
     engine.kernel_status_interface.return_value = None
     engine._last_status_reply_monotonic = time.monotonic()
     assert CoreEngine._kernel_polls_status_now(engine) is False
+
+
+# ── Arctis Pro Wireless (for-7.5): the base cannot take two askers ───────────
+
+def _apw(kernel: bool = True) -> MagicMock:
+    engine = _engine(_cfg("arctis_pro_wireless.yaml"))
+    engine.usb_device.idProduct = 0x1290
+    engine.kernel_status_interface.return_value = 0 if kernel else None
+    engine._kernel_poll_shared_since = float("-inf")
+    engine._status_left_to_kernel = lambda r: CoreEngine._status_left_to_kernel(engine, r)
+    engine.send_command = lambda c, e: CoreEngine.send_command(engine, c, e)
+    return engine
+
+
+def _written(engine: MagicMock) -> list[int]:
+    return [c.args[4][0] for c in engine.usb_device.ctrl_transfer.call_args_list]
+
+
+def test_pro_wireless_driver_is_found(tmp_path):
+    drivers = _bind(tmp_path, "0003:1038:1290.0003", "1-2:1.0")
+    assert kernel_status_poll.kernel_polling_interface(0x1290, drivers) == 0
+
+
+def test_pro_wireless_replies_are_told_apart_like_the_driver_does():
+    engine = _apw()
+    _read(engine, [0x04, 0x02])
+    _read(engine, [0x03, 0x00])
+    assert engine.device_status == {"headset_power_status": 0x04,
+                                    "headset_battery_charge": 0x03}
+    _read(engine, [0x01, 0x07])  # neither reply
+    assert engine.device_status["headset_battery_charge"] == 0x03
+    _read(engine, [0x02, 0x02])  # headset off
+    assert engine.device_status["headset_power_status"] == 0x02
+
+
+def test_pro_wireless_is_not_asked_while_the_driver_asks():
+    engine = _apw()
+    CoreEngine.request_device_status(engine)
+    assert _written(engine) == []
+    assert not engine._untagged_requests_pending
+
+
+def test_pro_wireless_settings_still_go_out_while_the_driver_asks():
+    engine = _apw()
+    engine.send_command([0x39, 0xaa, 0x02], 0)
+    assert _written(engine) == [0x39]
+
+
+def test_pro_wireless_is_asked_without_the_driver_or_once_it_goes_quiet():
+    engine = _apw(kernel=False)
+    CoreEngine.request_device_status(engine)
+    assert _written(engine) == [0x41, 0x40, 0x42]
+
+    engine = _apw()
+    CoreEngine.request_device_status(engine)
+    engine._kernel_poll_shared_since -= kernel_status_poll.FALLBACK_S + 1
+    CoreEngine.request_device_status(engine)
+    assert _written(engine) == [0x41, 0x40, 0x42]

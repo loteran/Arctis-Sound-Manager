@@ -77,3 +77,21 @@ def test_failed_container_start_keeps_serialising(tmp_path, monkeypatch):
     mod = _load(tmp_path, monkeypatch, 'echo "Container Setup Failure!" >&2\nexit 1\n')
     asyncio.run(mod._run("status", "--json"))
     assert mod._cli_ready is False
+
+
+# distrobox 2.0's exported wrapper: exit code flattened to 1, one line added.
+_DBX2 = ('echo "asm-cli: daemon unreachable" >&2\n'
+         'echo "2026/12/28 13:17:21 failed to execute enter command: failed to enter the '
+         'container: error running the interactive command :exit status 3" >&2\nexit 1\n')
+
+
+def test_distrobox_2_does_not_hide_asm_clis_error(tmp_path, monkeypatch):
+    mod = _load(tmp_path, monkeypatch, _DBX2)
+    assert asyncio.run(mod._json("status", "--json")) == (None, "asm-cli: daemon unreachable")
+    assert asyncio.run(mod.Plugin().set_volume("game", 50)) == {
+        "ok": False, "error": "asm-cli: daemon unreachable"}
+
+
+def test_an_answer_with_exit_code_1_is_still_an_answer(tmp_path, monkeypatch):
+    mod = _load(tmp_path, monkeypatch, 'echo "{}"\necho note >&2\nexit 1\n')
+    assert asyncio.run(mod._json("status", "--json")) == ({}, "")

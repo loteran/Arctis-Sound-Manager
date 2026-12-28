@@ -130,3 +130,22 @@ def test_renderer_works_on_old_pillow(pillow_without_sized_default):
     assert header_h > 0
     assert renderer.render_splash_image()
     assert renderer.measure_eq_text("Crimson Desert", 8) > 0
+
+
+@pytest.mark.parametrize("icon_id", [1, 2])  # cloud, rain
+def test_weather_icon_stays_in_its_box(renderer, icon_id):
+    from PIL import Image, ImageDraw
+    img = Image.new("1", (40, 40), 0)
+    renderer._draw_weather_icon_id(ImageDraw.Draw(img), 10, 10, icon_id)
+    left, top, right, bottom = img.getbbox()
+    assert left >= 10 and top >= 10 and right <= 30 and bottom <= 30
+
+
+def test_cloud_has_rounded_bottom_corners(renderer):
+    """Square corners made it look cropped on the display (#489)."""
+    from PIL import Image, ImageDraw
+    img = Image.new("1", (20, 20), 0)
+    renderer._draw_weather_icon_id(ImageDraw.Draw(img), 0, 0, 1)
+    left, _, right, bottom = img.getbbox()
+    assert not img.getpixel((left, bottom - 1))
+    assert not img.getpixel((right - 1, bottom - 1))

@@ -92,6 +92,9 @@ class ArctisManagerDbusConfigService(ServiceInterface):
                 ensure_physical_output_links, ensure_spatial_eq_links)
             ensure_spatial_eq_links()
             ensure_physical_output_links()
+            # Simple mode has no EQ hop: the loopbacks themselves move (#483).
+            self.core_engine._link_loopbacks(
+                self.core_engine.retarget_simple_loopbacks())
 
         await asyncio.get_running_loop().run_in_executor(None, _apply)
         return True

@@ -635,3 +635,17 @@ def test_pyside6_falls_back_to_user_pip_on_noble(monkeypatch):
 def test_pyside6_falls_back_to_pip_without_apt_cache(monkeypatch):
     monkeypatch.setattr(sdc, "_which", lambda b: False)
     assert sdc._pyside6_debian_install()[:3] == ["python3", "-m", "pip"]
+
+
+@pytest.mark.parametrize("distro", ["opensuse", "opensuse-tumbleweed", "opensuse-leap"])
+@pytest.mark.parametrize("name,package", [
+    ("LADSPA SWH plugins", "ladspa-swh-plugins"),
+    ("rnnoise LADSPA plugin", "ladspa-rnnoise"),
+    ("pw-loopback", "pipewire-tools"),
+    ("pyusb", "python3-pyusb"),
+])
+def test_opensuse_gets_zypper_commands(distro, name, package):
+    """openSUSE had no install command at all (#491)."""
+    check = next(c for c in sdc._build_checks() if c.name.startswith(name))
+    with patch.object(sdc, "detect_distro", lambda: distro):
+        assert sdc.install_command_for(check) == ["zypper", "install", "-y", package]

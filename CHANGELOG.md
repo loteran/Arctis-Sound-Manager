@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **An HDMI output stays selected after an update or a restart.** The same TV is called "Q95A" or "HDMI 0" depending on whether it was on when PipeWire started, and ASM saved that name: under the other one the Output channel went silent (with Passthrough) until another device was picked and the TV picked again. ASM now saves the output itself, and existing settings are converted.
+- **SteamOS, Bazzite and Silverblue: a container that hangs at login no longer blocks ASM for ever.** The unit that starts it, new in 1.7.24, had no time limit and the services waited for it. After 90 seconds they now start anyway. Run the install script again to get it (spotted by @Canni22, #467).
+- **Steam Deck plugin with distrobox 2.0: errors are shown again.** That version reports every failure as exit code 1 and adds a line of its own, which hid the message from `asm-cli` (#486).
+- **Uninstalling the distrobox version with `--keep-container` removes the ASM menu entry too.**
+
+### Changed
+- **Arctis Pro Wireless: ready for the kernel driver that will read its battery** (queued for Linux 7.5). With the hidraw transport ASM then reads the driver's replies instead of asking too: the base can stop answering when queried twice at once, and the driver would have shown the spare battery slot as the headset's battery. While that driver is active, ASM no longer shows whether a spare battery is in the base (#482).
+
+## [1.7.24] - 28 December 2026
+
+### Added
+- **openSUSE is recognised by the missing-dependencies screen**, with the `zypper` command for each missing package (#491, thanks @amadeo-alex).
+- **Clips on openSUSE**: its packages can be installed from the app too (#491).
+
+### Fixed
+- **Clips no longer reports itself ready with a stand-in H.264 library** (openSUSE and Fedora ship an empty one), or without GStreamer's Python bindings. The recording failed at the first frame.
+- **Without Sonar, each channel goes to the output chosen for it.** The choice was saved but Game, Chat, Media and Aux always played on the headset. A change now applies at once, falls back to the headset when the device disappears and follows it when it returns (#483, thanks @AsDinFlames).
+- **Games that play through PipeWire's ALSA plugin go to Game.** Wine and native Steam games on that path were not recognised and stayed on the default channel (found by @Denkiyaa, #485).
+- **An Arctis 7 dongle stuck in USB overflow is no longer read twice a second for hours.** After about 30 seconds ASM tries every 30 seconds until a read succeeds (#479).
+- **SteamOS, Bazzite and Silverblue: the container is started once at login, before the ASM services.** They could start it at the same time and break each other. Run the install script again to get the new unit (#467, thanks @Canni22).
+- **Bug reports give the PipeWire version**, the host's included for a distrobox install. They only said "pipewire" (#490).
+- **Nova Pro Omni: the muted-microphone LED can be turned off** (#480).
+- **The cloud on the OLED weather display no longer looks cut off** (#489).
+- **Opted-in anonymous usage statistics are sent again when the window is never opened.** Since 1.7.17 the window is only built on first open, and only the window sent them. Still opt-in, still at most once a day.
+
+### Changed
+- When the hidraw transport finds no node, the log says which driver holds the interface (#479).
+
 ## [1.7.23] - 21 December 2026
 
 ### Fixed

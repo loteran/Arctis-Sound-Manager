@@ -295,7 +295,13 @@ def system_upgrade_command() -> str | None:
     """
     from arctis_sound_manager.system_deps_checker import (_package_manager_for,
                                                           detect_distro)
-    return _UPGRADE_COMMANDS.get(_package_manager_for(detect_distro()) or "")
+    distro = detect_distro()
+    manager = _package_manager_for(distro)
+    if manager == "zypper":
+        # Tumbleweed and Slowroll are updated by "dup"; Leap and SLE are not.
+        rolling = distro in ("opensuse-tumbleweed", "opensuse-slowroll")
+        return "sudo zypper dup" if rolling else "sudo zypper update"
+    return _UPGRADE_COMMANDS.get(manager or "")
 
 
 def manual_command(argvs: list[list[str]]) -> str | None:

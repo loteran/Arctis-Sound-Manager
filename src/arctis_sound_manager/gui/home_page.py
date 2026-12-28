@@ -2860,15 +2860,10 @@ class HomePage(QWidget):
 
             # External output sink (non-Arctis physical sink)
             if self._ext_device_nick:
-                # User chose a specific device in settings. Match node.nick OR
-                # node.name: a Bluetooth device saved by its node.name (no
-                # node.nick) must still resolve here (issue #134).
-                sink_ext = next(
-                    (s for s in sinks
-                     if self._ext_device_nick in (
-                         s.proplist.get("node.nick", ""), s.name)),
-                    None,
-                )
+                # User chose a specific device in settings: resolved like the
+                # daemon does (name, nick, same output under another profile).
+                from arctis_sound_manager.external_output import pick_external_sink
+                sink_ext = pick_external_sink(sinks, self._ext_device_nick)
             else:
                 # Auto-detect: first physical non-SteelSeries sink (ALSA or
                 # Bluetooth — issue #134)

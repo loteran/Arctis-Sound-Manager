@@ -128,9 +128,9 @@ def _registry_binaries() -> set[str]:
         r"subprocess\.run\(\[['\"]([^'\"]+)['\"]", src,
     ))
     # install_commands argv: first element of every list literal in dicts
-    bins.update(re.findall(
-        r"install_commands\s*=\s*\{[^}]*\[\"([^\"]+)\"", src, re.DOTALL,
-    ))
+    # (every distro's, not just the last one of each dict)
+    for block in re.findall(r"install_commands\s*=\s*\{([^}]*)\}", src):
+        bins.update(re.findall(r":\s*\[\s*\"([^\"]+)\"", block))
     return bins
 
 

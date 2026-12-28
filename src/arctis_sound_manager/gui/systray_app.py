@@ -20,7 +20,10 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from arctis_sound_manager import service_control as sc
+from arctis_sound_manager import telemetry
 from arctis_sound_manager.constants import (DBUS_BUS_NAME,
+                                            DBUS_SETTINGS_INTERFACE_NAME,
+                                            DBUS_SETTINGS_OBJECT_PATH,
                                             DBUS_STATUS_INTERFACE_NAME,
                                             DBUS_STATUS_OBJECT_PATH,
                                             SETTINGS_FOLDER)
@@ -47,6 +50,10 @@ from arctis_sound_manager.power_status import HeadsetPower, normalize_power_valu
 # poll only reads the daemon's cached device status over D-Bus — it never wakes
 # the headset — so this is cheap. Keeps the battery-% icon current (#119).
 _BG_POLL_INTERVAL = 30.0
+
+# How often the tray looks whether today's anonymous usage ping is still to be
+# sent. Once it is, each look only reads telemetry.yaml.
+_TELEMETRY_CHECK_INTERVAL = 300.0
 
 
 def chatmix_tooltip_line(summary: dict) -> str | None:
@@ -278,8 +285,12 @@ class QSystrayApp(QBaseDesktopApp):
         loop = asyncio.new_event_loop()
         bus = PersistentBus()
         last_bg = 0.0
+        next_telemetry = 0.0
         try:
             while not self.is_stopping():
+                if monotonic() >= next_telemetry:
+                    next_telemetry = monotonic() + _TELEMETRY_CHECK_INTERVAL
+                    loop.run_until_complete(self.telemetry_poll(bus))
                 if self.do_polling:
                     loop.run_until_complete(self.dbus_poll(bus))
                     sleep(2)
@@ -329,6 +340,32 @@ class QSystrayApp(QBaseDesktopApp):
         finally:
             if own:
                 bus.close()
+
+    async def telemetry_poll(self, bus: PersistentBus) -> None:
+        """Send the opt-in daily ping from the tray.
+
+        The Headset page sends it too, but the window is only built when it is
+        first opened: without this, whoever never opens it is never counted.
+        """
+        try:
+            if not telemetry.is_due():
+                return
+            reply = await bus.call(Message(
+                destination=DBUS_BUS_NAME,
+                path=DBUS_SETTINGS_OBJECT_PATH,
+                interface=DBUS_SETTINGS_INTERFACE_NAME,
+                member='GetSettings',
+                message_type=MessageType.METHOD_CALL
+            ), 5.0)
+            if reply is None or reply.message_type == MessageType.ERROR:
+                return
+            settings = json.loads(reply.body[0]) or {}
+            # Same rule as the Headset page: no headset, nothing to report.
+            if settings.get('generic_device') is None and settings.get('device_name'):
+                telemetry.maybe_send(settings['device_name'],
+                                     str(settings.get('product_id', '')))
+        except Exception as e:
+            self.logger.debug('Telemetry check failed: %s', e)
 
     def on_new_status(self, status: dict[str, dict[str, dict[str, str|int]]]):
         if self.last_device_status == status:

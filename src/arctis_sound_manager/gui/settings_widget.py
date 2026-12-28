@@ -484,6 +484,11 @@ class QSettingsWidget(QWidget):
             if options:
                 widget.addItems([_option_label(o) for o in options])
                 option = next((o for o in options if o['id'] == value), None)
+                if option is None and isinstance(value, str):
+                    # The same output saved under another card profile.
+                    from arctis_sound_manager.pw_utils import resolve_device_name
+                    same = resolve_device_name(value, [(o['id'], '') for o in options])
+                    option = next((o for o in options if o['id'] == same), None)
                 # Only show a selection when the saved value actually matches an
                 # available option. Previously we fell back to options[0] and
                 # displayed it as if selected, even when nothing valid was stored

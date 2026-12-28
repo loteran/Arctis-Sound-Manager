@@ -112,3 +112,10 @@ def test_setting_default_is_reachable(key, bounds):
     assert low <= int(default) <= high, (
         f"{profile}:{setting} defaults to {hex(int(default))}, "
         f"outside firmware range {low}-{high}")
+
+
+def test_omni_mic_led_can_be_turned_off():
+    """GG offers 0 = off; the slider stopped at 1 (#480)."""
+    cfg = _load_setting("nova_pro_omni.yaml", "mic_led_brightness")
+    assert _values_a_setting_can_send(cfg) == list(range(0, 11))
+    assert cfg["min_label"] in ("off", False)

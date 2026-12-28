@@ -121,7 +121,7 @@ device:
     - [0x01, 0xb9, 'settings.transparent_level']   # transparency level 1-10
     - [0x01, 0x37, 'settings.mic_volume']          # mic volume 1-10
     - [0x01, 0x38, 'settings.mic_side_tone.enabled', 'settings.mic_side_tone.at_least_1'] # boom sidetone: state (0/1) + level 1-10
-    - [0x01, 0xbf, 'settings.mic_led_brightness']  # muted-mic LED brightness 1-10
+    - [0x01, 0xbf, 'settings.mic_led_brightness']  # muted-mic LED brightness 0-10 (0 = off)
     - [0x01, 0x27, 'settings.volume_limiter']      # volume limiter
     - [0x01, 0xb2, 'settings.bluetooth_power_status']  # BT on at power-up
     - [0x01, 0xb3, 'settings.bluetooth_auto_mute']     # what a call does to game audio
@@ -460,10 +460,10 @@ device:
         update_sequence: [0x01, 0x39, 'value.enabled', 'value.at_least_1']
       mic_led_brightness:
         type: slider
-        min: 0x01
+        min: 0x00   # off, as GG offers (#480)
         max: 0x0a
         step: 1
-        min_label: perc_10
+        min_label: off
         max_label: perc_100
         default: 0x0a # 100%
         update_sequence: [0x01, 0xbf, 'value']

@@ -20,9 +20,9 @@ SINKS = [
 
 
 def test_suffixed_siblings_are_unstable_and_others_are_not():
-    assert unstable_nicks(SINKS) == {'USB Audio', 'USB Audio #2'}
+    assert unstable_nicks(SINKS) == {'USB Audio', 'USB Audio #2', 'Q95A'}  # HDMI: follows the TV being on
     assert sink_identity(SINKS[1], unstable_nicks(SINKS)) == SINKS[1].name
-    assert sink_identity(SINKS[2], unstable_nicks(SINKS)) == 'Q95A'
+    assert sink_identity(SINKS[2], unstable_nicks(SINKS)) == 'alsa_output.hdmi'
 
 
 def test_the_list_stores_node_names_and_shows_descriptions(monkeypatch):
@@ -31,4 +31,4 @@ def test_the_list_stores_node_names_and_shows_descriptions(monkeypatch):
     options = {o['id']: o['name'] for o in build_sink_options(SINKS, 'external_audio_devices')}
     assert options[SINKS[0].name] == 'USB Audio S/PDIF Output'
     assert options[SINKS[1].name] == 'USB Audio Speakers'
-    assert options['Q95A'] == 'Q95A'
+    assert options['alsa_output.hdmi'] == 'Q95A HDMI'

@@ -88,4 +88,50 @@ def test_the_flood_is_not_logged_read_by_read(monkeypatch):
 
     _run(engine, monkeypatch, 99)
 
-    assert engine.logger.warning.call_count == 1
+    # The first one, and the switch to rare reads (#479).
+    assert engine.logger.warning.call_count == 2
+
+
+def test_a_stuck_dongle_is_read_rarely(monkeypatch):
+    """Two reads a second for hours ended with the dongle off the bus (#479)."""
+    engine = _engine(_overflow)
+
+    sleeps = _run(engine, monkeypatch, core_mod._OVERFLOW_BACKOFF_STREAK + 3)
+
+    assert sleeps[core_mod._OVERFLOW_BACKOFF_STREAK - 2] == 0.5
+    assert sleeps[-3:] == [core_mod._OVERFLOW_BACKOFF_S] * 3
+    assert core_mod._overflow_stuck(engine._overflow_counts)
+
+
+def test_one_good_read_ends_the_backoff(monkeypatch):
+    n = core_mod._OVERFLOW_BACKOFF_STREAK
+    engine = _engine([usb.core.USBError("Overflow", errno=75)] * n + [[0] * 8]
+                     + [usb.core.USBError("Overflow", errno=75)])
+
+    sleeps = _run(engine, monkeypatch, n + 2)
+
+    assert sleeps[-1] == 0.5
+    assert not core_mod._overflow_stuck(engine._overflow_counts)
+
+
+def test_status_polls_slow_down_while_stuck(monkeypatch):
+    def polls(counts):
+        engine = MagicMock()
+        engine._stopping = False
+        engine._device_lock = threading.RLock()
+        engine._status_poll_paused = False
+        engine._overflow_counts = counts
+        engine.device_config.status.poll_interval_s = 2.0
+        clock = [0.0]
+
+        async def fake_sleep(seconds, *a, **k):
+            clock[0] += seconds
+            engine._stopping = clock[0] >= 60
+
+        monkeypatch.setattr(core_mod.asyncio, "sleep", fake_sleep)
+        monkeypatch.setattr(core_mod.time, "monotonic", lambda: clock[0])
+        asyncio.run(CoreEngine._status_poll_loop(engine))
+        return engine.request_device_status.call_count
+
+    assert polls({}) == 30
+    assert polls({5: core_mod._OVERFLOW_BACKOFF_STREAK}) == 2

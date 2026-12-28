@@ -337,6 +337,39 @@ class LoopbacksMixin:
             else:
                 del self._volume_restore_pending[channel]
 
+    @staticmethod
+    def _channel_destination(channel: str, data: list | None = None) -> str:
+        """The output *channel* should reach (the user's choice, else the
+        headset), or '' when it cannot be resolved."""
+        try:
+            from arctis_sound_manager.sonar_to_pipewire import channel_destination
+            return channel_destination(channel, data)
+        except Exception:  # noqa: BLE001 — the caller falls back to the headset
+            return ""
+
+    def retarget_simple_loopbacks(self, data: list | None = None) -> list:
+        """Aim the simple-mode loopbacks at each channel's current output.
+
+        In Sonar mode the loopbacks feed the EQs and the hops below them follow
+        the user's choice. In simple mode the loopback is the last hop, so its
+        remembered target is what has to follow: a new choice in the GUI, a
+        chosen device unplugged (back to the headset) or plugged in again
+        (#483). Without the fallback the watchdog would read a missing device
+        as a dead filter-chain. Only the stored target changes here; the
+        caller links. Returns the specs that changed.
+        """
+        changed = []
+        for channel, spec in self.loopback_manager.specs().items():
+            if not spec.target or spec.target.startswith("effect_input."):
+                continue  # Sonar: routed below its EQ
+            target = self._channel_destination(channel, data)
+            if target and target != spec.target:
+                self.logger.info("channel '%s': output %s -> %s",
+                                 channel, spec.target, target)
+                spec.target = target
+                changed.append(spec)
+        return changed
+
     def _link_loopbacks(self, specs, attempts: int = 6, delay: float = 0.2) -> None:
         """Establish the ASM-owned playback→EQ links for *specs* (issue #100).
 

@@ -43,7 +43,7 @@ done
 do_uninstall() {
     log_step "Uninstalling ASM Distrobox setup..."
 
-    local services=(app-ArctisManager.service arctis-video-router.service arctis-manager.service)
+    local services=(app-ArctisManager.service arctis-video-router.service arctis-manager.service asm-container.service)
     for svc in "${services[@]}"; do
         if systemctl --user is-enabled "$svc" &>/dev/null; then
             log_info "Disabling $svc..."
@@ -73,7 +73,7 @@ do_uninstall() {
                 2>>"$ASM_LOG_FILE" || true
         done
         distrobox enter "$ASM_CONTAINER_NAME" -- distrobox-export \
-            --app arctis-sound-manager \
+            --app /usr/share/applications/ArctisManager.desktop \
             --delete \
             2>>"$ASM_LOG_FILE" || true
     fi
