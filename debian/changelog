@@ -1,3 +1,16 @@
+arctis-sound-manager (1.7.26-1) noble; urgency=medium
+
+  * DualSense card on the Channels page. It shows while a DualSense or
+    DualSense Edge is plugged in as a sound card, with one level and mute
+    for its speaker (or headphone jack) and one for its vibrations. The
+    levels come back after unplugging, and the *Channels* menu can hide the
+    card.
+  * Sounds a game sends to the DualSense stay on the controller. When the
+    game was pinned to a channel, or after an audio effects restart, they
+    could move to the headset with the rest of its sound.
+
+ -- loteran <axel.valadon@gmail.com>  Mon, 28 Dec 2026 00:00:00 +0000
+
 arctis-sound-manager (1.7.25-1) noble; urgency=medium
 
   * A shortcut to switch a channel to the next device. Settings → General →
