@@ -12,7 +12,7 @@ BuildRequires:  gtk3-devel webkit2gtk4.1-devel librsvg2-devel cairo-devel pango-
 BuildRequires:  gstreamer1-devel gstreamer1-plugins-base-devel pipewire-devel pulseaudio-libs-devel
 
 # Libraries are found by rpm itself; these are programs and plugins.
-Requires:       pipewire pipewire-utils pipewire-pulseaudio wireplumber pulseaudio-utils
+Requires:       pipewire (pipewire-utils or pipewire-tools) pipewire-pulseaudio wireplumber pulseaudio-utils
 Requires:       ladspa-swh-plugins curl
 Recommends:     pipewire-gstreamer gstreamer1-plugins-base gstreamer1-plugins-good
 Recommends:     gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free ffmpeg-free
