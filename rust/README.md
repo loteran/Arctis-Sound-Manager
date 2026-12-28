@@ -18,8 +18,16 @@ cd rust/packaging/arch
 makepkg -si
 ```
 
-The package keeps the name `arctis-sound-manager` and replaces the Python or Go
-one in place. It is built for baseline x86-64, whatever `makepkg.conf` says.
+The package is `arctis-sound-manager-rs`. It takes the place of the Python version
+(`arctis-sound-manager`), since only one can drive the headset; installing that
+one again goes back. It is built for baseline x86-64, whatever `makepkg.conf` says.
+
+## Versions
+
+This build has its own numbers: `V.R.0.1` is workspace version `0.1.0` in
+`Cargo.toml` and `pkgver=0.1` in the PKGBUILD. Pushing the tag `V.R.0.1` builds
+the package and publishes it as a GitHub pre-release with `RELEASE_NOTES.md`; it
+touches no channel of the Python version. The app looks for `V.R.*` releases only.
 
 ## Build elsewhere
 

@@ -1,13 +1,18 @@
 # Maintainer: loteran <https://github.com/loteran>
 # Rust build of Arctis Sound Manager, from the local checkout (rust/ + the data
 # under src/arctis_sound_manager). Build: cd rust/packaging/arch && makepkg -f
-pkgname=arctis-sound-manager
-pkgver=2.2.0
-pkgrel=4
+# Not `arctis-sound-manager`: that is the Python version, whose updates must
+# not replace this one, nor the reverse.
+pkgname=arctis-sound-manager-rs
+pkgver=0.1
+pkgrel=1
 pkgdesc="Linux app for SteelSeries Arctis headsets — mixer, Sonar EQ, ANC, mic processing, surround (Rust build)"
 arch=('x86_64')
 url="https://github.com/loteran/Arctis-Sound-Manager"
 license=('GPL-3.0-or-later')
+# Same programs, D-Bus name and headset: only one can be installed.
+provides=('arctis-sound-manager')
+conflicts=('arctis-sound-manager')
 depends=(
     # asm-gui: GTK3 window with WebKitGTK, tray icon (librsvg/pango/cairo),
     # ChatMix OSD (wayland-client), Clips capture (GStreamer).
@@ -32,7 +37,7 @@ optdepends=(
     'gst-plugin-va: hardware H.264 encoding on Intel/AMD GPUs'
     'gst-plugins-bad: hardware H.264 encoding on NVIDIA GPUs (nvcodec)'
 )
-install=arctis-sound-manager.install
+install=arctis-sound-manager-rs.install
 options=('!lto' '!debug')
 
 _repo() { cd "$startdir/../../.." && pwd; }
@@ -53,7 +58,7 @@ package() {
     local repo src share
     repo="$(_repo)"
     src="$repo/src/arctis_sound_manager"
-    share="$pkgdir/usr/share/$pkgname"
+    share="$pkgdir/usr/share/arctis-sound-manager"
 
     # Binaries, under the names the units, desktop entries and scripts use.
     install -Dm755 "$srcdir/target/release/asm-daemon"       "$pkgdir/usr/bin/asm-daemon"
@@ -124,7 +129,8 @@ package() {
     for f in arctis-manager arctis-video-router arctis-stream-guard arctis-gui pipewire-filter-chain; do
         install -Dm644 "$repo/dinit/$f" "$share/dinit/$f"
     done
-    install -Dm755 "$repo/scripts/restart-user-services.sh" "$pkgdir/usr/lib/$pkgname/restart-user-services.sh"
+    install -Dm755 "$repo/scripts/restart-user-services.sh" "$pkgdir/usr/lib/arctis-sound-manager/restart-user-services.sh"
+    install -Dm755 "$repo/scripts/cleanup-user-session.sh" "$pkgdir/usr/lib/arctis-sound-manager/cleanup-user-session.sh"
     install -Dm644 "$repo/scripts/pipewire/10-arctis-virtual-sinks.conf" "$share/pipewire/10-arctis-virtual-sinks.conf"
     install -Dm644 "$repo/scripts/pipewire/sink-virtual-surround-7.1-hesuvi.conf" "$share/pipewire/sink-virtual-surround-7.1-hesuvi.conf"
     install -Dm644 "$repo/scripts/filter-chain.service" "$share/filter-chain.service"

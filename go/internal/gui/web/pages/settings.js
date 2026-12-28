@@ -238,7 +238,7 @@ class DevicePage {
     if (r.version) {
       this.updateURL = r.url;
       this.wheelURL = r.wheel_url;
-      this.setUpdateStatus(`v${r.version} available — click to install`, 'link');
+      this.setUpdateStatus(`${r.version} available — click to install`, 'link');
     } else {
       this.setUpdateStatus(t('ui', 'up_to_date'), 'muted');
     }

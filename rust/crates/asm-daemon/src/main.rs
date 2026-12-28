@@ -182,7 +182,7 @@ fn main() -> ExitCode {
 fn serve(options: Options, signals: run::Signals, config_name: Option<PathBuf>) -> ExitCode {
     log::info!("-------------------------------");
     log::info!("- Arctis Sound Manager is starting. -");
-    log::info!("-{:>27}  -", format!("v {VERSION}"));
+    log::info!("-{:>27}  -", VERSION);
     log::info!("-------------------------------");
 
     let (home, config_dir) = (assets::home(), assets::config_dir());

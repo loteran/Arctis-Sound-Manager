@@ -1,0 +1,47 @@
+name: Rust preview release
+
+# Only a V.R.x.y tag starts this. release.yaml listens to `v*`, which is case
+# sensitive: the Python version's channels (AUR, PyPI, PPA, COPR) never see it.
+on:
+  push:
+    tags:
+      - 'V.R.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build the Arch package and publish a pre-release
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git rust clang lld pkgconf github-cli \
+            gtk3 webkit2gtk-4.1 librsvg cairo pango wayland \
+            gstreamer gst-plugins-base-libs pipewire pipewire-pulse wireplumber libpulse \
+            swh-plugins curl
+
+      - uses: actions/checkout@v4
+
+      - name: The tag, the workspace and the package must agree
+        run: |
+          version="${GITHUB_REF_NAME#V.R.}"
+          grep -qx "version = \"$version.0\"" rust/Cargo.toml
+          grep -qx "pkgver=$version" rust/packaging/arch/PKGBUILD
+
+      - name: Build the package
+        run: |
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          runuser -u builder -- env HOME=/home/builder bash -c 'cd rust/packaging/arch && makepkg -f --noconfirm'
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Never "latest": the Python version's updater and installers read that.
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --prerelease --latest=false --title "$GITHUB_REF_NAME (Rust preview)" \
+            --notes-file rust/RELEASE_NOTES.md rust/packaging/arch/*.pkg.tar.zst

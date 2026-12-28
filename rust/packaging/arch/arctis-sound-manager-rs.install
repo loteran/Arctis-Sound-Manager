@@ -1,0 +1,49 @@
+# The user who ran sudo, or answered a graphical prompt (pkexec).
+_asm_user() {
+    if [ -n "${SUDO_USER:-}" ]; then
+        echo "$SUDO_USER"
+    elif [ -n "${PKEXEC_UID:-}" ]; then
+        id -nu "$PKEXEC_UID"
+    fi
+}
+
+_asm_reload_udev() {
+    udevadm control --reload-rules 2>/dev/null || true
+    # Only SteelSeries (1038): anything wider disturbs other devices.
+    udevadm trigger --action=add --subsystem-match=usb --attr-match=idVendor=1038 2>/dev/null || true
+    udevadm trigger --action=add --subsystem-match=hidraw 2>/dev/null || true
+}
+
+post_install() {
+    _asm_reload_udev
+    local user uid
+    user="$(_asm_user)"
+    uid="$(id -u "$user" 2>/dev/null)"
+    if [ -n "$user" ] && [ -S "/run/user/$uid/bus" ]; then
+        echo "==> Running asm-setup for $user..."
+        runuser -u "$user" -- env HOME="$(getent passwd "$user" | cut -d: -f6)" \
+            XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+            asm-setup </dev/null || echo "  [!] asm-setup failed — run it yourself: asm-setup"
+    else
+        echo "==> Run asm-setup as your own user to finish (it also runs at the next login)."
+    fi
+    echo "==> Arctis Sound Manager, Rust preview, is installed. It replaces the Python version;"
+    echo "    to go back: sudo pacman -S arctis-sound-manager"
+}
+
+post_upgrade() {
+    _asm_reload_udev
+    [ -x /usr/lib/arctis-sound-manager/restart-user-services.sh ] && \
+        /usr/lib/arctis-sound-manager/restart-user-services.sh || true
+}
+
+# Before the files go: the script is one of them.
+pre_remove() {
+    [ -x /usr/lib/arctis-sound-manager/cleanup-user-session.sh ] && \
+        /usr/lib/arctis-sound-manager/cleanup-user-session.sh || true
+}
+
+post_remove() {
+    udevadm control --reload-rules 2>/dev/null || true
+    echo "==> Settings and audio profiles kept in ~/.config/arctis_manager/."
+}

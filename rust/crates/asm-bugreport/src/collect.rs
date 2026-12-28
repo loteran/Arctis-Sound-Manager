@@ -91,6 +91,10 @@ impl Machine {
         if let Some(out) = self.output_if_ok(&["pacman", "-Q", PACKAGE], 3.0) {
             add("pacman", out.split_whitespace().nth(1).unwrap_or("?"));
         }
+        // This build's own package.
+        if let Some(out) = self.output_if_ok(&["pacman", "-Q", "arctis-sound-manager-rs"], 3.0) {
+            add("pacman-rs", out.split_whitespace().nth(1).unwrap_or("?"));
+        }
         if let Some(out) = self.output_if_ok(&["dpkg-query", "-W", "-f=${Version}", PACKAGE], 3.0) {
             add("apt", &version(out));
         }

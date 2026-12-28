@@ -200,7 +200,7 @@ async function start() {
   await loadLanguage();
   await loadThemes();
   const info = await api('app.info');
-  document.getElementById('version').textContent = 'v' + info.version;
+  document.getElementById('version').textContent = info.version;
   applyTheme(info.theme || 'steelseries');
   buildSidebar();
   setPageVisible('clips', true);

@@ -2,6 +2,7 @@
 //! upgrades it.
 
 mod ppa;
+mod preview;
 mod version;
 
 pub use ppa::PpaStuck;
@@ -102,7 +103,7 @@ impl Checker {
             fetch: Arc::new(http_get),
             clock: Arc::new(RealClock),
             module_path: exe.canonicalize().unwrap_or(exe),
-            cache_file: asm_base::assets::config_dir().join(".update_check_cache"),
+            cache_file: asm_base::assets::config_dir().join(".update_check_cache_rust"),
             root: "/".into(),
         }
     }

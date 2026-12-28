@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 pub fn run() -> ExitCode {
     let mut issues = 0;
-    log::info!("Arctis Sound Manager v{VERSION}");
+    log::info!("Arctis Sound Manager {VERSION}");
 
     let (profiles, errors) = asm_profile::load_all(&asm_profile::default_dirs(assets::devices()));
     if !profiles.is_empty() {

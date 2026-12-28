@@ -12,5 +12,6 @@ pub mod value;
 pub use run::{Clock, Cmd, ExecRunner, Output, RealClock, RunError, Runner};
 pub use value::{Dict, Value};
 
-/// The version every binary reports (the workspace version).
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version every binary reports: `V.R.0.1` is workspace version 0.1.0. The
+/// prefix keeps it apart from the Python version's numbers, in bug reports too.
+pub const VERSION: &str = concat!("V.R.", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));

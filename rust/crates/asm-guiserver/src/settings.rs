@@ -5,15 +5,11 @@ use crate::{Answer, Call, Ctx};
 use asm_autostart::Autostart;
 use asm_base::{Dict, Output, RunError, Value, dict};
 use asm_svc::Opts;
-use asm_updatecheck::{Checker, Method, build_terminal_cmd};
+use asm_updatecheck::{Checker, build_terminal_cmd};
 use regex::Regex;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
-
-const CLEAN_REINSTALL: &str = "curl -fsSL https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/\
-                               scripts/clean-reinstall.sh | bash";
-
 // ── telemetry.yaml ──────────────────────────────────────────────────────────
 
 /// A scalar as ruamel's safe dumper writes it.
@@ -92,45 +88,20 @@ fn autostart_set(_: &Arc<Ctx>, a: &Value) -> Answer {
 // ── updates ─────────────────────────────────────────────────────────────────
 
 /// `{force}` -> `{version, url, wheel_url}`, all empty when up to date; also
-/// an "update" event for the banner on Home.
+/// an "update" event for the banner on Home. Never a wheel: there is none.
 fn update_check(ctx: &Arc<Ctx>, a: &Value) -> Answer {
-    let offer = Checker::new().check(asm_base::VERSION, a.get("force").truthy());
-    let (version, url, wheel) = offer.map(|o| (o.version, o.url, o.wheel_url)).unwrap_or_default();
-    let offer: Value = dict! {"version" => version, "url" => url, "wheel_url" => wheel}.into();
+    let offer = Checker::new().check_preview(asm_base::VERSION, a.get("force").truthy());
+    let (version, url) = offer.map(|o| (o.version, o.url)).unwrap_or_default();
+    let offer: Value = dict! {"version" => version, "url" => url, "wheel_url" => ""}.into();
     ctx.hub.publish("update", offer.clone());
     Ok(offer)
 }
 
-/// How to update: `{multi: true, methods, clean_cmd}` when ASM is installed
-/// more than once, else `{method, cmd, terminal, ppa_stuck}`; no `cmd` is for
-/// installing the wheel from here. `ppa_stuck` is null, or `{series,
-/// releases_url}` when `cmd` goes around a PPA without updates.
+/// How to update: `{cmd, terminal}`; no `cmd` is for opening the release's page.
 fn update_plan(ctx: &Arc<Ctx>, _: &Value) -> Answer {
-    let checker = Checker::new();
-    let methods = checker.detect_all_install_methods();
-    if methods.len() > 1 {
-        let label = |m: &Method| match m {
-            Method::Rpm => "RPM (dnf / Fedora / Nobara / COPR)",
-            Method::Pacman => "Pacman (Arch / CachyOS / AUR)",
-            Method::Apt => "APT (Debian / Ubuntu / Mint / PPA)",
-            Method::Pipx => "pipx (~/.local/bin)",
-            Method::Pip => "pip --user",
-        };
-        let labels: Vec<_> = methods.iter().map(label).collect();
-        return Ok(dict! {"multi" => true, "methods" => labels, "clean_cmd" => CLEAN_REINSTALL}.into());
-    }
-    let method = methods.first().copied().unwrap_or(Method::Pip);
-    let stuck = if method == Method::Apt { checker.ppa_stuck_now() } else { None };
-    let cmd = match &stuck {
-        Some(s) => Some(s.deb_command.clone()),
-        None => checker.package_manager_command(method),
-    };
+    let cmd = Checker::new().preview_command();
     let terminal = cmd.as_ref().is_some_and(|c| build_terminal_cmd(&ctx.which, c).is_some());
-    Ok(dict! {
-        "multi" => false, "method" => method.as_str(), "cmd" => cmd.unwrap_or_default(), "terminal" => terminal,
-        "ppa_stuck" => stuck.map(|s| dict! {"series" => s.series, "releases_url" => s.releases_url}),
-    }
-    .into())
+    Ok(dict! {"multi" => false, "cmd" => cmd.unwrap_or_default(), "terminal" => terminal}.into())
 }
 
 fn open_terminal(ctx: &Arc<Ctx>, a: &Value) -> Answer {
