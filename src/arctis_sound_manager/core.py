@@ -509,6 +509,7 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         # the kernel driver asked for (kernel_status_poll).
         self._last_status_reply_monotonic = float('-inf')
         self._kernel_poll_shared: bool | None = None
+        self._kernel_poll_shared_since = float('-inf')
         # True while `asm-cli tools probe` runs: its window keeps every frame,
         # so a status poll landing inside it was recorded as the probe's reply
         # (#363: rf_status filed under read_onboard_profile_0).
@@ -1123,7 +1124,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 elif (self.device_config.status.request in self.device_config.status.untagged_requests
                       and interface_id == self.kernel_status_interface()):
                     # Nothing asked from here: the kernel driver did (Arctis 9).
-                    answers = self.device_config.status.request
+                    answers = kernel_status_poll.request_answered(
+                        usb_device.idProduct, read_input, self.device_config.status.request)
                 main_request = self.device_config.status.request
 
                 for mapping in self.device_config.status.response_mapping:
@@ -2712,6 +2714,9 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         if self.usb_device is None:
             raise Exception('USB device is not available')
 
+        if len(command) == 1 and self._status_left_to_kernel(command[0]) is True:
+            return True
+
         command_str = ''.join(f'{byte:02x}' for byte in command)
         if len(command_str) % 2 != 0:
             command_str = f'0{command_str}'
@@ -3528,6 +3533,25 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 self.logger.info("hid-steelseries-arctis polls this headset's status: "
                                  "ASM reads its replies instead of asking too")
         return shared and fresh
+
+    def _status_left_to_kernel(self, request: int) -> bool:
+        """True for a status request ASM must not send: the kernel driver asks
+        and this model cannot take both (kernel_status_poll.KERNEL_EXCLUSIVE).
+        Its first replies are waited for as long as a lost one would be."""
+        if self.usb_device is None or self.device_config is None:
+            return False
+        status = self.device_config.status
+        if (self.usb_device.idProduct not in kernel_status_poll.KERNEL_EXCLUSIVE
+                or status is None or request not in (status.request, *status.extra_requests)):
+            return False
+        now = time.monotonic()
+        if self.kernel_status_interface() is None:
+            self._kernel_poll_shared_since = float('-inf')
+            return False
+        if self._kernel_poll_shared_since == float('-inf'):
+            self._kernel_poll_shared_since = now
+        last = max(self._last_status_reply_monotonic, self._kernel_poll_shared_since)
+        return now - last < kernel_status_poll.FALLBACK_S
 
     def request_device_status(self, main: bool = True):
         if not self.usb_device or not self.device_config or not self.device_config.status:

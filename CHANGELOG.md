@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Steam Deck plugin with distrobox 2.0: errors are shown again.** That version reports every failure as exit code 1 and adds a line of its own, which hid the message from `asm-cli` (#486).
 - **Uninstalling the distrobox version with `--keep-container` removes the ASM menu entry too.**
 
+### Changed
+- **Arctis Pro Wireless: ready for the kernel driver that will read its battery** (queued for Linux 7.5). With the hidraw transport ASM then reads the driver's replies instead of asking too: the base can stop answering when queried twice at once, and the driver would have shown the spare battery slot as the headset's battery. While that driver is active, ASM no longer shows whether a spare battery is in the base (#482).
+
 ## [1.7.24] - 28 December 2026
 
 ### Added
