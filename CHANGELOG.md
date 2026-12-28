@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A shortcut to switch a channel to the next device.** Settings → General → *Device shortcuts* takes an ordered list of devices, and an optional key, for the mic and each channel. `asm-cli cycle <channel>` does the same from any desktop. Disconnected devices and a headset that is off are skipped (#487, contributed by @DMLatrofa in #488).
+
 ### Fixed
 - **An HDMI output stays selected after an update or a restart.** The same TV is called "Q95A" or "HDMI 0" depending on whether it was on when PipeWire started, and ASM saved that name: under the other one the Output channel went silent (with Passthrough) until another device was picked and the TV picked again. ASM now saves the output itself, and existing settings are converted.
 - **SteamOS, Bazzite and Silverblue: a container that hangs at login no longer blocks ASM for ever.** The unit that starts it, new in 1.7.24, had no time limit and the services waited for it. After 90 seconds they now start anyway. Run the install script again to get it (spotted by @Canni22, #467).
