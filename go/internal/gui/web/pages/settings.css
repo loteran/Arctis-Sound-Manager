@@ -6,7 +6,8 @@
 .st-card .hs-row-label { font-size: 10pt; }
 .st-card-body { display: flex; flex-direction: column; gap: 3px; }
 .st-page select.st-lang {
-  height: 30px; min-width: 120px; padding: 4px 10px; font-size: 10pt; border: 1px solid var(--BORDER); border-radius: 6px;
+  /* No fixed height: WebKitGTK adds its own padding and would cut the text. */
+  min-height: 30px; min-width: 160px; font-size: 10pt; border: 1px solid var(--BORDER); border-radius: 6px;
 }
 .st-page select.st-theme { min-width: 200px; max-width: 320px; }
 button.st-btn {
