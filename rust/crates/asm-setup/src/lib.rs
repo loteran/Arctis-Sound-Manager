@@ -158,7 +158,7 @@ impl System {
         let desktop = Desktop { home: self.home.clone(), which, lookup: self.lookup.clone() };
         let autostart =
             Autostart::with(desktop.clone(), services.clone(), self.runner.clone(), dirs);
-        Setup { sys: self, out, services, desktop, autostart }.run()
+        Setup { sys: self, out, services, desktop, autostart, pipewire_changed: false }.run()
     }
 
     /// Where a path really is.
@@ -205,6 +205,8 @@ struct Setup<'a> {
     services: Arc<Controller>,
     desktop: Desktop,
     autostart: Autostart,
+    /// A file PipeWire itself reads at its start was added or removed.
+    pipewire_changed: bool,
 }
 
 impl Setup<'_> {
@@ -280,12 +282,14 @@ impl Setup<'_> {
         for name in names(&source, ".conf") {
             if name == LEGACY_SINKS {
                 self.say(format_args!("  [skip] {name} — loopbacks are now dynamic (managed by daemon)"));
+                self.pipewire_changed |= pipewire.join(&name).exists();
                 self.remove(
                     &pipewire.join(name), "Removed legacy static loopback config from pipewire.conf.d",
                 )?;
                 continue;
             }
             let ours = name.contains("hesuvi") || name.contains("surround");
+            self.pipewire_changed |= !ours && !pipewire.join(&name).exists();
             let target = if ours { &filter_chain } else { &pipewire }.join(&name);
             if target.exists() {
                 self.say(format_args!("  [skip] {} already exists", target.display()));
@@ -303,6 +307,7 @@ impl Setup<'_> {
             }
             self.say(format_args!("  [ok] {name} → {}", target.display()));
         }
+        self.pipewire_changed |= pipewire.join(SURROUND).exists();
         self.remove(&pipewire.join(SURROUND), "Removed stale surround config from pipewire.conf.d")
     }
 

@@ -52,7 +52,13 @@ impl Setup<'_> {
     pub fn set_up_systemd(&mut self) -> Result {
         let filter_chain = self.ensure_filter_chain_unit()?;
         self.systemctl(&["daemon-reload"]);
-        self.systemctl(&["restart", "pipewire", "pipewire-pulse"]);
+        // Running calls lose their microphone when PipeWire restarts: Discord
+        // and Vesktop only find it again once started again themselves.
+        if self.pipewire_changed {
+            self.systemctl(&["restart", "pipewire", "pipewire-pulse"]);
+        } else {
+            self.systemctl(&["restart", filter_chain]);
+        }
         for unit in [
             "arctis-manager.service", "arctis-video-router.service", "arctis-stream-guard.service", filter_chain,
         ] {

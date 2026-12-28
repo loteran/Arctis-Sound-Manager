@@ -58,7 +58,7 @@ impl Setup<'_> {
                 self.dinitctl("reload", name, "continuing");
             }
         }
-        if self.dinitctl("restart", "pipewire", "continuing").is_some_and(|o| o.ok()) {
+        if self.pipewire_changed && self.dinitctl("restart", "pipewire", "continuing").is_some_and(|o| o.ok()) {
             self.sys.clock.sleep(0.5);
         }
 
