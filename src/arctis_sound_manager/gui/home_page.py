@@ -2975,6 +2975,7 @@ class HomePage(QWidget):
         from arctis_sound_manager.gamepad import gamepad_sink
         try:
             pad = self._gamepad_sink = gamepad_sink(sinks)
+            self.profile_bar.gamepad_present = pad is not None
             if pad is not None and self._gamepad_wanted:
                 self._gamepad_card.update_levels(pad)
                 self._gamepad_card.show_apps(

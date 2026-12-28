@@ -177,3 +177,25 @@ def test_the_card_follows_the_controller(monkeypatch):
     page._poll_gamepad(pulse, [])
     assert card.isHidden()
     app.processEvents()
+
+
+def test_the_channels_menu_has_it_only_for_those_who_have_one(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    widgets = pytest.importorskip("PySide6.QtWidgets")
+    app = widgets.QApplication.instance() or widgets.QApplication([])
+    from arctis_sound_manager.gui.profile_bar import ProfileBar
+    bar = ProfileBar()
+    hidden = set()
+    monkeypatch.setattr(bar, "_read_hidden", lambda: hidden)
+
+    def rows():
+        return [a.defaultWidget().property("channel") for a in bar._build_channels_menu().actions()]
+
+    assert "gamepad" not in rows()
+    bar.gamepad_present = True
+    assert rows()[-1] == "gamepad" and len(rows()) == 8
+    # Unplugged but hidden: the way to show it again stays.
+    bar.gamepad_present = False
+    hidden.add("gamepad")
+    assert rows()[-1] == "gamepad"
+    app.processEvents()

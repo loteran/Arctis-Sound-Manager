@@ -178,8 +178,9 @@ class ProfileBar(QWidget):
     # own settings and signals; the others share hidden_channels.
     _CHANNEL_ROWS = (("mic", "mic"), ("master", "master"), ("game", "game"),
                      ("chat", "chat"), ("media", "media"),
-                     ("aux", "aux_channel"), ("output", "output_channel"),
-                     ("gamepad", "gamepad"))
+                     ("aux", "aux_channel"), ("output", "output_channel"))
+    # Whether a DualSense is plugged in: set by the page.
+    gamepad_present = False
 
     @staticmethod
     def _read_hidden() -> set[str]:
@@ -233,7 +234,10 @@ class ProfileBar(QWidget):
         # the menu's close-on-trigger behaviour, so the menu stays open and
         # both can be flipped in the same pass.
         hidden = self._read_hidden()
-        for channel, label_key in self._CHANNEL_ROWS:
+        rows = self._CHANNEL_ROWS
+        if self.gamepad_present or "gamepad" in hidden:
+            rows += (("gamepad", "gamepad"),)
+        for channel, label_key in rows:
             cb = QCheckBox(I18n.translate('ui', label_key))
             cb.setStyleSheet(cb_style)
             cb.setProperty("channel", channel)
