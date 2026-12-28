@@ -269,12 +269,24 @@ ensure_hidraw_dir() {
 # ---------------------------------------------------------------------------
 # Install ASM inside container via Fedora COPR
 # ---------------------------------------------------------------------------
+# _rust.sh, next to this script or, when it came through a pipe, downloaded.
+rust_library() {
+    local lib
+    lib="$(dirname "${BASH_SOURCE[0]:-}")/_rust.sh"
+    if [[ ! -f $lib ]]; then
+        lib="$(mktemp)"
+        curl -fsSL -o "$lib" \
+            https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/rust/scripts/distrobox/_rust.sh || return 1
+    fi
+    echo "$lib"
+}
+
 install_asm() {
     # Found before the container is touched: it may not be there.
     local RUST_TAG="" RUST_PACKAGE=""
     if [[ $USE_RUST -eq 1 ]]; then
         # shellcheck source=scripts/distrobox/_rust.sh
-        source "$(dirname "${BASH_SOURCE[0]}")/_rust.sh"
+        source "$(rust_library)" || return 1
         rust_find_package 'arctis-sound-manager-rs-.*\.x86_64\.rpm' || return 1
     fi
     log_step "Installing ASM inside container (Fedora / COPR)..."

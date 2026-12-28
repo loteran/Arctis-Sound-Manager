@@ -223,12 +223,24 @@ ensure_hidraw_dir() {
 # ---------------------------------------------------------------------------
 # Install ASM inside container via AUR
 # ---------------------------------------------------------------------------
+# _rust.sh, next to this script or, when it came through a pipe, downloaded.
+rust_library() {
+    local lib
+    lib="$(dirname "${BASH_SOURCE[0]:-}")/_rust.sh"
+    if [[ ! -f $lib ]]; then
+        lib="$(mktemp)"
+        curl -fsSL -o "$lib" \
+            https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/rust/scripts/distrobox/_rust.sh || return 1
+    fi
+    echo "$lib"
+}
+
 install_asm() {
     # Found before the container is touched: it may not be there.
     local RUST_TAG="" RUST_PACKAGE=""
     if [[ $USE_RUST -eq 1 ]]; then
         # shellcheck source=scripts/distrobox/_rust.sh
-        source "$(dirname "${BASH_SOURCE[0]}")/_rust.sh"
+        source "$(rust_library)" || return 1
         rust_find_package 'arctis-sound-manager-rs-.*\.pkg\.tar\.zst' || return 1
     fi
     log_step "Installing ASM inside container (Arch / AUR)..."
@@ -558,11 +570,12 @@ install_decky_plugin() {
         log_info "and run this script again."
         return 0
     fi
-    local name ver tmp
+    local installed name ver tmp
     # Either version: "arctis-sound-manager 1.7.25-1" (tag v1.7.25) or
     # "arctis-sound-manager-rs 0.1-1" (tag V.R.0.1).
-    read -r name ver < <(distrobox enter "$_CONTAINER" -- pacman -Q 2>/dev/null \
-        | grep -E '^arctis-sound-manager(-rs)? ') || true
+    installed="$(distrobox enter "$_CONTAINER" -- pacman -Q 2>/dev/null \
+        | grep -E '^arctis-sound-manager(-rs)? ')" || true
+    name="${installed%% *}" ver="${installed#* }"
     ver="${ver%-*}"
     if [[ -n $ver ]]; then
         [[ $name == *-rs ]] && ver="V.R.$ver" || ver="v$ver"
