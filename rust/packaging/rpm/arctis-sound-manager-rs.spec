@@ -40,12 +40,17 @@ strip --strip-unneeded %{buildroot}/usr/bin/*
 
 %post
 # $1 is 1 for a first installation.
-[ "$1" = 1 ] && mode= || mode=upgrade
-/usr/lib/arctis-sound-manager/post-install.sh $mode || :
+[ "$1" = 1 ] || /usr/lib/arctis-sound-manager/post-install.sh upgrade || :
+
+%posttrans
+# Not in %%post: the Python version this one replaces is removed after that,
+# and its cleanup would undo the setup. $1 is 1 for a first installation.
+[ "$1" = 1 ] && /usr/lib/arctis-sound-manager/post-install.sh || :
 
 %preun
-# Before the files go: the script is one of them. Not on an update.
-if [ "$1" = 0 ]; then
+# Before the files go: the script is one of them. Not on an update, nor when
+# the Python version takes over: it is set up by now.
+if [ "$1" = 0 ] && ! ls -d /usr/lib/python3*/site-packages/arctis_sound_manager >/dev/null 2>&1; then
     /usr/lib/arctis-sound-manager/cleanup-user-session.sh || :
 fi
 
