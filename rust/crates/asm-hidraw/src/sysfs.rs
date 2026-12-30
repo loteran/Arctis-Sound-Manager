@@ -121,6 +121,9 @@ pub fn without_node(interface_of: impl Fn(i64, i64) -> Option<i64>) -> Option<St
     without_node_in(Path::new("/sys/bus/usb/devices"), interface_of)
 }
 
+const DRIVER_BLOCKED: &str = " — the kernel keeps this headset for its hid_steelseries_arctis driver, which is not \
+running: remove any blacklist of it from /etc/modprobe.d or the kernel command line, then reboot";
+
 fn without_node_in(devices: &Path, interface_of: impl Fn(i64, i64) -> Option<i64>) -> Option<String> {
     let entries = |dir: &Path| -> Vec<PathBuf> {
         let mut all: Vec<_> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
@@ -149,11 +152,15 @@ fn without_node_in(devices: &Path, interface_of: impl Fn(i64, i64) -> Option<i64
         if hid.iter().any(|h| h.join("hidraw").exists()) {
             return None;
         }
+        let untaken = !hid.is_empty() && hid.iter().all(|h| !h.join("driver").exists());
         let hid: Vec<_> = hid.iter().map(|h| format!("{} driver={}", name(h), driver(h))).collect();
         let hid = if hid.is_empty() { "none".into() } else { hid.join(", ") };
         let usb = driver(interface);
+        // hid-generic refuses the headsets hid-steelseries-arctis supports
+        // (Linux 7.3+), even with that driver blacklisted (#479).
+        let hint = if usb == "usbhid" && untaken { DRIVER_BLOCKED } else { "" };
         Some(format!(
-            "{vid:04x}:{pid:04x} on {unit} has no hidraw node for interface {wanted} (USB driver={usb}, HID device: {hid})"
+            "{vid:04x}:{pid:04x} on {unit} has no hidraw node for interface {wanted} (USB driver={usb}, HID device: {hid}){hint}"
         ))
     })
 }
@@ -259,6 +266,13 @@ mod tests {
         symlink("/sys/bus/usb/drivers/usbfs", t.path().join("1-6.1:1.4/driver")).unwrap();
         let held = "1038:12e0 on 1-6.1 has no hidraw node for interface 4 (USB driver=usbfs, HID device: none)";
         assert_eq!(ask().unwrap(), held);
+
+        let driver = t.path().join("1-6.1:1.4/driver");
+        fs::remove_file(&driver).unwrap();
+        symlink("/sys/bus/usb/drivers/usbhid", &driver).unwrap();
+        assert!(!ask().unwrap().contains("blacklist"), "no HID device yet");
+        fs::create_dir_all(t.path().join("1-6.1:1.4/0003:1038:12E0.0005")).unwrap();
+        assert!(ask().unwrap().ends_with(DRIVER_BLOCKED));
         fs::create_dir_all(t.path().join("1-6.1:1.4/0003:1038:12E0.0005/hidraw/hidraw3")).unwrap();
         assert_eq!(ask(), None);
     }

@@ -11,6 +11,11 @@ This port is the work of [Denkiyaa](https://github.com/Denkiyaa) ([#485](https:/
 The headset is driven through hidraw only; unlike the Python version there is no
 libusb mode. Its nodes need the udev rules (`asm-cli udev write-rules`).
 
+On Linux 7.3+, do not blacklist the kernel's `hid_steelseries_arctis` driver: the headsets it
+supports (Arctis 7 2018/2019, Arctis 9, Nova 5X, Nova 7…) then have no hidraw node at all, and this
+version cannot reach them. If you need that blacklist, use the Python version, which falls back to
+libusb.
+
 ## What changes from the usual version
 
 **Different**
