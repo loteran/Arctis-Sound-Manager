@@ -1478,6 +1478,7 @@ Thanks to everyone who has contributed code, fixes, or community support:
 | [Azykle](https://github.com/Azykle) | Traced Auto Spatial Audio flipping to virtual surround on a Cloudflare challenge page's short 8-channel audio probe, measured it, and fixed it with a 10 s source dwell (PR [#397](https://github.com/loteran/Arctis-Sound-Manager/pull/397)) |
 | [DMLatrofa](https://github.com/DMLatrofa) | Added the device shortcuts: one key or `asm-cli cycle` switches the mic or a channel to the next device, with Hyprland support ([#488](https://github.com/loteran/Arctis-Sound-Manager/pull/488)) |
 | [TwinCypher](https://github.com/TwinCypher) | Diagnosed the ~15 s logout/shutdown hang: the tray waiting on a daemon stop that systemd held until the tray itself was gone ([#478](https://github.com/loteran/Arctis-Sound-Manager/issues/478)) |
+| [samu112](https://github.com/samu112) | Found that the Arctis Nova 7 Gen 2's Bluetooth status was read backwards, and mapped its live Bluetooth state on real hardware ([#497](https://github.com/loteran/Arctis-Sound-Manager/issues/497)) |
 
 ---
 

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.27] - 31 December 2026
+
+### Fixed
+- **Aux has its own Spatial Audio settings, and they apply.** The controls on the Aux tab did nothing for Aux and were saved over Media's settings. If you moved them, check your Media settings (#499).
+- **Volume Boost and Smart Volume changed on the Aux tab apply too.** They are shared by all channels, and every tab now shows their current value instead of the one it was opened with.
+- **Bluetooth on/off is no longer reversed on the Arctis Nova 7 Gen 2 and 7P Gen 2** (#497, diagnosed by @samu112).
+- **ASM explains why hidraw is unavailable when the kernel's Arctis driver is blacklisted.** On Linux 7.3+ the headsets that driver supports then have no hidraw node at all, and ASM uses libusb. The log and the bug report now say to remove the blacklist (#479).
+
 ## [1.7.26] - 28 December 2026
 
 ### Added
