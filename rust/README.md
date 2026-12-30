@@ -60,20 +60,20 @@ pipx uninstall arctis-sound-manager
 
 ## Install
 
-The packages are on the [V.R.0.1 release page](https://github.com/loteran/Arctis-Sound-Manager/releases/tag/V.R.0.1).
+The packages are on the [V.R.0.2 release page](https://github.com/loteran/Arctis-Sound-Manager/releases/tag/V.R.0.2).
 
 ### Arch Linux, CachyOS, Manjaro, EndeavourOS
 
 ```bash
-curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.1/arctis-sound-manager-rs-0.1-1-x86_64.pkg.tar.zst
-sudo pacman -U ./arctis-sound-manager-rs-0.1-1-x86_64.pkg.tar.zst
+curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.2/arctis-sound-manager-rs-0.2-1-x86_64.pkg.tar.zst
+sudo pacman -U ./arctis-sound-manager-rs-0.2-1-x86_64.pkg.tar.zst
 ```
 
 ### Ubuntu 24.04+, Linux Mint 22+, Debian 13+
 
 ```bash
-curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.1/arctis-sound-manager-rs_0.1-1_amd64.deb
-sudo apt install ./arctis-sound-manager-rs_0.1-1_amd64.deb
+curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.2/arctis-sound-manager-rs_0.2-1_amd64.deb
+sudo apt install ./arctis-sound-manager-rs_0.2-1_amd64.deb
 ```
 
 Ubuntu 22.04 and Debian 12 are too old: their system libraries do not have the versions it needs.
@@ -81,8 +81,8 @@ Ubuntu 22.04 and Debian 12 are too old: their system libraries do not have the v
 ### Fedora 43+
 
 ```bash
-curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.1/arctis-sound-manager-rs-0.1-1.fc43.x86_64.rpm
-sudo dnf install --allowerasing ./arctis-sound-manager-rs-0.1-1.fc43.x86_64.rpm
+curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.2/arctis-sound-manager-rs-0.2-1.fc43.x86_64.rpm
+sudo dnf install --allowerasing ./arctis-sound-manager-rs-0.2-1.fc43.x86_64.rpm
 ```
 
 ### openSUSE Tumbleweed
@@ -90,8 +90,8 @@ sudo dnf install --allowerasing ./arctis-sound-manager-rs-0.1-1.fc43.x86_64.rpm
 The Fedora package works there too. It is not signed, hence the option:
 
 ```bash
-curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.1/arctis-sound-manager-rs-0.1-1.fc43.x86_64.rpm
-sudo zypper install --allow-unsigned-rpm ./arctis-sound-manager-rs-0.1-1.fc43.x86_64.rpm
+curl -fLO https://github.com/loteran/Arctis-Sound-Manager/releases/download/V.R.0.2/arctis-sound-manager-rs-0.2-1.fc43.x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./arctis-sound-manager-rs-0.2-1.fc43.x86_64.rpm
 ```
 
 ### SteamOS, Bazzite, Silverblue
@@ -149,7 +149,7 @@ systemctl --user restart arctis-manager      # restart ASM's service
 journalctl --user -u arctis-manager -n 100   # what it says
 ```
 
-Please say **V.R.0.1** in your bug reports.
+Please say **V.R.0.2** in your bug reports.
 
 ## Go back to the usual version
 
@@ -166,8 +166,8 @@ that does not help either, the same pages open in the browser.
 
 ## Versions
 
-This build has its own numbers: `V.R.0.1` is workspace version `0.1.0` in
-`Cargo.toml` and `pkgver=0.1` in the PKGBUILD. Pushing the tag `V.R.0.1` builds
+This build has its own numbers: `V.R.0.2` is workspace version `0.2.0` in
+`Cargo.toml` and `pkgver=0.2` in the PKGBUILD. Pushing the tag `V.R.0.2` builds
 the package and publishes it as a GitHub pre-release with `RELEASE_NOTES.md`; it
 touches no channel of the Python version. The app looks for `V.R.*` releases only.
 

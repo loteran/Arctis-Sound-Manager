@@ -4,7 +4,7 @@
 # Not `arctis-sound-manager`: that is the Python version, whose updates must
 # not replace this one, nor the reverse.
 pkgname=arctis-sound-manager-rs
-pkgver=0.1
+pkgver=0.2
 pkgrel=1
 pkgdesc="Linux app for SteelSeries Arctis headsets — mixer, Sonar EQ, ANC, mic processing, surround (Rust build)"
 arch=('x86_64')

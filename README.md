@@ -18,7 +18,7 @@
 
 > [!IMPORTANT]
 > ## 🦀 You are on the `rust` branch
-> This is the **Rust preview** of ASM (`V.R.0.1`), for testing. It keeps your settings and takes the place of the usual version. To install it on Arch, CachyOS and derivatives:
+> This is the **Rust preview** of ASM (`V.R.0.2`), for testing. It keeps your settings and takes the place of the usual version. To install it on Arch, CachyOS and derivatives:
 >
 > ```bash
 > git clone --branch rust --depth 1 https://github.com/loteran/Arctis-Sound-Manager.git
