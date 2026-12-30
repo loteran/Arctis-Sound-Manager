@@ -351,6 +351,12 @@ def _load_spatial_tuning_store(channel: str = "game") -> dict:
     """
     store: dict = {"default": None, "presets": {}}
     f = _spatial_tuning_file(channel)
+    if channel == "aux" and not f.exists():
+        # Aux used to share Media's file: take over what was saved for its
+        # presets there, but not Media's common tuning (#499).
+        shared = _load_spatial_tuning_store("media")["presets"]
+        store["presets"] = {k: v for k, v in shared.items() if k.startswith("aux/")}
+        return store
     try:
         data = json.loads(f.read_text()) if f.exists() else {}
     except Exception:
@@ -368,7 +374,7 @@ def _save_spatial_tuning_store(store: dict, channel: str = "game") -> None:
 
 
 def _spatial_preset_key(sonar_channel: str, preset: str) -> str:
-    # Media and Aux share one Spatial file; the key keeps their presets apart.
+    # The channel stays in the key from when Media and Aux shared one file.
     return f"{sonar_channel}/{preset}"
 
 
@@ -421,8 +427,8 @@ def _strip_preset_spatial_tuning(channel: str, name: str) -> None:
 
 
 def _spatial_channel_for(sonar_channel: str) -> str | None:
-    """The Spatial state file a Sonar channel uses (Aux shares Media's)."""
-    return {"game": "game", "media": "media", "aux": "media"}.get(sonar_channel)
+    """The Spatial state file a Sonar channel uses, None without Spatial Audio."""
+    return sonar_channel if sonar_channel in ("game", "media", "aux") else None
 
 
 def apply_preset_spatial_tuning(sonar_channel: str, preset: str) -> bool:
@@ -950,7 +956,7 @@ def _snapshot_live_confs() -> dict[str, tuple[Path, str | None]]:
         _hesuvi_conf_name, _hesuvi_input_node, spatial_channels)
     conf_dir = Path.home() / ".config" / "pipewire" / "filter-chain.conf.d"
     paths = {f"effect_input.sonar-{ch}-eq": conf_dir / f"sonar-{ch}-eq.conf"
-             for ch in ("game", "media", "chat", "output", "micro")}
+             for ch in ("game", "media", "aux", "chat", "output", "micro")}
     for ch in spatial_channels():
         paths[_hesuvi_input_node(ch)] = conf_dir / _hesuvi_conf_name(ch)
     return {node: (path, path.read_text() if path.exists() else None)
@@ -1008,12 +1014,16 @@ class _ApplyAllWorker(QThread):
                 smart_state = {"enabled": False, "level": 0.0, "loudness": "balanced"}
             game_spatial = _load_spatial_audio("game")
             media_spatial = _load_spatial_audio("media")
+            from arctis_sound_manager.sonar_to_pipewire import spatial_channels
+            # Game and Media, plus Aux while it is switched on (#499): writing
+            # its conf when it is off would bring its EQ back.
+            spatial_chs = spatial_channels()
             before = _snapshot_live_confs()
 
             # Generate conf for each channel. "output" is included so its EQ
             # profile is (re)applied on every global apply and its config never
             # goes stale/missing (it also adapts 2.0–7.1 to the external sink).
-            for channel in ("game", "media", "chat", "output"):
+            for channel in (*spatial_chs, "chat", "output"):
                 game_sp_on = game_spatial["enabled"]
                 media_sp_on = media_spatial["enabled"]
                 # Output passthrough: bypass the EQ profile (empty bands/macros).
@@ -1112,9 +1122,7 @@ class _ApplyAllWorker(QThread):
                     self.done.emit(False)
                     return
 
-                for node in ("effect_input.sonar-game-eq",
-                             "effect_input.sonar-media-eq",
-                             "effect_input.sonar-chat-eq"):
+                for node in (f"effect_input.sonar-{ch}-eq" for ch in (*spatial_chs, "chat")):
                     if not _ApplyWorker._wait_for_node(node, timeout_ms=8000):
                         log.warning("%s did not appear", node)
 
@@ -1125,7 +1133,7 @@ class _ApplyAllWorker(QThread):
             # node.autoconnect=false (Phase 3, issue #100/#88) — establish
             # their EQ→target link now that they are up.
             from arctis_sound_manager.sonar_to_pipewire import ensure_spatial_eq_links
-            ensure_spatial_eq_links(("game", "media"))
+            ensure_spatial_eq_links(spatial_chs)
 
             # Same "ASM owns this link" pattern applied to the micro EQ
             # capture side (issue #127): this restart also recreated
@@ -1894,7 +1902,7 @@ class SonarChannelWidget(QWidget):
             elif channel in ("media", "aux"):
                 from arctis_sound_manager import device_state as _ds
                 _has_spatial = _ds.get_spatial_engine() != "none"
-                self._spatial = SpatialAudioWidget(channel="media")
+                self._spatial = SpatialAudioWidget(channel=channel)
                 self._spatial.bind_presets(channel, self._active_preset)
                 self._spatial.setVisible(_has_spatial)
                 scl.addWidget(self._spatial)
@@ -2562,8 +2570,7 @@ class SpatialAudioWidget(QWidget):
         self._save_status.setStyleSheet(f"color: {ACCENT}; font-size: 9pt;")
         row1.addWidget(self._save_status)
 
-        note_key = "game_channel" if channel == "game" else "media_channel"
-        note = QLabel(_t(note_key))
+        note = QLabel(_t(f"{channel}_channel"))
         note.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 9pt;")
         row1.addWidget(note)
 
@@ -3102,6 +3109,13 @@ class BoostVolumeWidget(QWidget):
         self._db_label.setText(self._fmt(db))
         self.state_changed.emit()
 
+    def showEvent(self, event):
+        # One setting for every channel, one widget per tab: another tab, a
+        # preset or a profile may have changed it. Showing the old value also
+        # meant writing it back on the next touch.
+        super().showEvent(event)
+        self.set_state(_load_boost(), emit=False)
+
     def get_state(self) -> dict:
         return dict(self._state)
 
@@ -3260,6 +3274,13 @@ class SmartVolumeWidget(QWidget):
         _save_smart_volume(self._state)
         self._level_val.setText(str(value))
         self.state_changed.emit()
+
+    def showEvent(self, event):
+        # One setting for every channel, one widget per tab: another tab, a
+        # preset or a profile may have changed it. Showing the old value also
+        # meant writing it back on the next touch.
+        super().showEvent(event)
+        self.set_state(_load_smart_volume(), emit=False)
 
     def get_state(self) -> dict:
         return dict(self._state)
@@ -4431,6 +4452,9 @@ class SonarPage(QWidget):
         self._game_widget._boost.state_changed.connect(self._on_boost_changed)
         self._game_widget._smart.state_changed.connect(self._on_smart_changed)
         self._media_widget._spatial.state_changed.connect(self._on_media_spatial_changed)
+        self._aux_widget._spatial.state_changed.connect(self._on_aux_spatial_changed)
+        self._aux_widget._boost.state_changed.connect(self._on_boost_changed)
+        self._aux_widget._smart.state_changed.connect(self._on_smart_changed)
         self._media_widget._boost.state_changed.connect(self._on_boost_changed)
         self._media_widget._smart.state_changed.connect(self._on_smart_changed)
         self._chat_widget._boost.state_changed.connect(self._on_boost_changed)
@@ -4676,6 +4700,11 @@ class SonarPage(QWidget):
     def _on_media_spatial_changed(self):
         """Media Spatial Audio changed — same as game, on the media chain (#169)."""
         self._media_widget._schedule_apply()
+        self._spatial_apply_timer.start()
+
+    def _on_aux_spatial_changed(self):
+        """Aux Spatial Audio changed — same as media, on the aux chain (#499)."""
+        self._aux_widget._schedule_apply()
         self._spatial_apply_timer.start()
 
     def _apply_spatial_audio_daemon(self):

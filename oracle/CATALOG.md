@@ -70,7 +70,7 @@ state, and the action sequence that led there (shrunk by the explorer).
 | D2 | The reported online state matches the headset: no false offline, no false online. | Compare against the emulated device's state. | H | #67 #198 #124 · 1.2.0 |
 | D3 | Only commands from the profile are sent, to the right interface, at the profile's pace; status polling stays within its budget. | Count and check every HID write per minute against the profile. | H | #348 #364 #271 #337 #216 #217 #59 |
 | D4 | A setting changed on the device itself (base station, knob, GG) is not overwritten by ASM. | Emulated device changes a value; ASM must adopt it, not write back. | H | #359 #376 #433 |
-| D5 | Every control the UI shows has an effect on the device; controls the device lacks are not shown. | Toggle each control; the emulated device must receive the matching command. | H/U | #146 #201 #161 #70 · 1.2.19 EQ sliders did nothing · 1.1.72 |
+| D5 | Every control the UI shows has an effect on the device or the sound of its own channel; controls the device lacks are not shown. | Toggle each control; the emulated device must receive the matching command. | H/U | #146 #201 #161 #70 #499 · 1.2.19 EQ sliders did nothing · 1.1.72 |
 | D6 | ChatMix and dials are read in the right direction and over their whole range. | Sweep the emulated dial; ASM's mix must follow monotonically. | H | #352 #211 #220 #213 #388 |
 
 ## Y — System hygiene

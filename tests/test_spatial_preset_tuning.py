@@ -115,3 +115,60 @@ def test_widget_save_for_preset_all_and_forget(cfg, monkeypatch):
     store = sp._load_spatial_tuning_store("game")
     assert store["default"]["immersion"] == 80 and store["presets"] == {}
     app.processEvents()
+
+
+def test_aux_has_its_own_spatial_settings(cfg):
+    """#499: Aux wrote Media's file, which the daemon never reads for Aux."""
+    from arctis_sound_manager.sonar_pw_settings import _load_spatial_pct
+    sp._save_spatial_audio({"immersion": 11, "distance": 100}, "media")
+    sp._save_spatial_tuning_store(
+        {"default": _tuning(50, 50), "presets": {"aux/A": _tuning(70, 20)}}, "aux")
+    assert sp.apply_preset_spatial_tuning("aux", "A")
+    assert _load_spatial_pct("aux") == (70, 20)
+    assert _load_spatial_pct("media") == (11, 100)
+
+
+def test_aux_takes_over_its_presets_from_the_shared_file(cfg):
+    sp._save_spatial_tuning_store({"default": _tuning(11, 100), "presets": {
+        "aux/A": _tuning(70, 20), "media/B": _tuning(1, 2)}}, "media")
+    assert sp._load_spatial_tuning_store("aux") == {
+        "default": None, "presets": {"aux/A": _tuning(70, 20)}}
+    # Once Aux has its own file, Media's no longer counts.
+    sp._save_spatial_tuning_store({"default": None, "presets": {}}, "aux")
+    assert sp._load_spatial_tuning_store("aux")["presets"] == {}
+
+
+def test_every_spatial_widget_is_wired(cfg, monkeypatch):
+    """Moving a slider schedules that channel's apply and the daemon's (#499)."""
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    page = sp.SonarPage()
+    for ch in ("game", "media", "aux"):
+        widget = getattr(page, f"_{ch}_widget")
+        calls = []
+        widget._schedule_apply = lambda calls=calls: calls.append(1)
+        page._spatial_apply_timer.stop()
+        widget._spatial._on_slider("distance", 80)
+        assert calls and page._spatial_apply_timer.isActive(), ch
+        page._spatial_apply_timer.stop()
+        assert sp._load_spatial_audio(ch)["distance"] == 80
+        sp._spatial_file_for_channel(ch).unlink()
+    # Boost and Smart Volume: wired on Aux too, and common to every tab.
+    monkeypatch.setattr(sp, "_BOOST_FILE", cfg / "boost.json")
+    monkeypatch.setattr(sp, "_SMART_FILE", cfg / "smart.json")
+    applied = []
+    page._schedule_apply_all = lambda: applied.append(1)
+    page._aux_widget._boost._on_slider(35)
+    page._aux_widget._smart._on_level(70)
+    assert len(applied) == 2
+    from PySide6.QtGui import QShowEvent
+    page._game_widget._boost.showEvent(QShowEvent())
+    page._game_widget._smart.showEvent(QShowEvent())
+    assert page._game_widget._boost._slider.value() == 35
+    assert page._game_widget._smart.get_state()["level"] == 70
+    assert len(applied) == 2
+    # Let the queued zero-delay timers run while the widgets still exist.
+    app.processEvents()
+    page.deleteLater()
+    app.processEvents()

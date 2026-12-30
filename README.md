@@ -144,7 +144,7 @@ The SteelSeries GG and Sonar alternative for Linux: manage your **SteelSeries Ar
 #### Spatial Audio (Game, Media and Aux)
 
 - **Virtual 7.1** — HeSuVi surround fed with the game's real surround channels.
-- **Immersion and Distance** — 0–12 dB of immersion and a reverb slider.
+- **Immersion and Distance** — 0–12 dB of immersion and a reverb slider. Game, Media and Aux each keep their own settings.
 - **Virtual speakers** — Sonar-style speakers around the head; click one to set its level.
 - **Only for surround sources** — an option that leaves stereo audio alone.
 

@@ -65,3 +65,30 @@ def test_multi_line_ladspa_node():
                            f'  control = {{ "Ratio (1:n)" = {level} }} }}'])
     assert diff_filter_conf(conf("2.0"), conf("3.0"), ladspa=True) == {
         "compressor": {"Ratio (1:n)": 3.0}}
+
+
+def _apply_all_channels(monkeypatch, spatial):
+    """The channels one Apply-All writes, with *spatial* channels on."""
+    from arctis_sound_manager import sonar_to_pipewire as s2p
+    from arctis_sound_manager.gui import sonar_page
+    from arctis_sound_manager.gui.dbus_wrapper import DbusWrapper
+    written = {}
+    monkeypatch.setattr(s2p, "spatial_channels", lambda: spatial)
+    monkeypatch.setattr(sonar_page, "generate_sonar_eq_conf",
+                        lambda ch, *a, **kw: written.setdefault(ch, kw))
+    monkeypatch.setattr(sonar_page, "generate_sonar_micro_conf", lambda *a, **kw: None)
+    monkeypatch.setattr(s2p, "ensure_micro_capture_link", lambda *a, **kw: None)
+    monkeypatch.setattr(sonar_page, "_load_boost", lambda: {"enabled": True, "db": 4.0})
+    monkeypatch.setattr(sonar_page, "_load_output_passthrough", lambda: False)
+    monkeypatch.setattr(sonar_page, "_live_apply_conf_changes", lambda before: True)
+    monkeypatch.setattr(DbusWrapper, "regenerate_hesuvi_sync", staticmethod(lambda: True))
+    monkeypatch.setattr(DbusWrapper, "apply_spatial_audio", staticmethod(lambda: None))
+    sonar_page._ApplyAllWorker().run()
+    return written
+
+
+def test_apply_all_reaches_aux_only_while_it_is_on(monkeypatch):
+    """Boost and Smart Volume are common to every channel, Aux included (#499)."""
+    on = _apply_all_channels(monkeypatch, ("game", "media", "aux"))
+    assert on["aux"]["boost_db"] == 4.0
+    assert "aux" not in _apply_all_channels(monkeypatch, ("game", "media"))
