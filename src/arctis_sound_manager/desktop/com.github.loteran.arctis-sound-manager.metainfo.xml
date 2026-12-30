@@ -56,6 +56,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.7.27" date="2026-12-31">
+      <description>
+        <p>Aux has its own Spatial Audio settings, and they apply. The controls on the Aux tab did nothing for Aux and were saved over Media's settings. If you moved them, check your Media settings (#499). Volume Boost and Smart Volume changed on the Aux tab apply too. They are shared by all channels, and every tab now shows their current value instead of the one it was opened with. Bluetooth on/off is no longer reversed on the Arctis Nova 7 Gen 2 and 7P Gen 2 (#497, diagnosed by @samu112).</p>
+      </description>
+    </release>
     <release version="1.7.26" date="2026-12-28">
       <description>
         <p>DualSense card on the Channels page. It shows while a DualSense or DualSense Edge is plugged in as a sound card, with one level and mute for its speaker (or headphone jack) and one for its vibrations. The levels come back after unplugging, and the *Channels* menu can hide the card. Sounds a game sends to the DualSense stay on the controller. When the game was pinned to a channel, or after an audio effects restart, they could move to the headset with the rest of its sound.</p>
@@ -199,11 +204,6 @@
     <release version="1.6.5" date="2026-10-27">
       <description>
         <p>Arctis GameBuds: choose the audio source, the 2.4 GHz dongle or Bluetooth, the switch GG makes when its EQ panel changes tab. On Bluetooth, this computer's audio through the dongle no longer reaches the earbuds. Not yet tried on real GameBuds. Arctis 7 / 7 2019 and Arctis 1 Wireless / 1X / 7X / 7P: microphone volume, as GG offers it (0-100). Not yet tried on hardware: if you own one, please tell us on #331 whether it works. Arctis Nova Pro Wired: line out, stream mix and screen dimming. Line out to speakers or streaming, the main / aux / mic stream mix, and when the GameDAC's screen dims, as GG offers them. Not yet tried on a real one: if you own one, please tell us on #331 whether each control works.</p>
-      </description>
-    </release>
-    <release version="1.6.4" date="2026-10-23">
-      <description>
-        <p>Nix: the package builds again on recent nixpkgs (#344). nixpkgs switched Python packages to structured attributes in October, which passed each grouped wrapper option as a single argument that makeWrapper rejected. Each argument now stands on its own. Contributed by @jgopel. Apps go back to their channel when the dongle or headset comes back (#343). When the channels disappear (dongle unplugged, headset off), every app falls back to another output, and on reconnect only the apps you had pinned to a channel came back; a game left on Game stayed on the monitor speakers. ASM now remembers which channel each app was on and puts it back, without touching an app you have since moved to another ASM channel. Thanks @Fabi0699. Nova Pro Omni: the base station's own screen flashed over ASM's custom display (#330). ASM drew all 64 rows, over the 12-row status strip at the top that the base keeps for itself; each time its charging indicator changed, the Omni redrew its whole screen for up to a second. ASM now draws 128x52 below that strip, as GG does on this family (the Nova Elite too). Thanks @FrDrebin for tracking it down to the charging battery.</p>
       </description>
     </release>
   </releases>
