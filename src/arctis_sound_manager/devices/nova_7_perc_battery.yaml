@@ -292,10 +292,12 @@ device:
       type: percentage
       perc_min: 0
       perc_max: 100
+    # bt_power_default: 1 = on, like the 0xb2 command that writes it. Seen on a
+    # Nova 7 Gen 2 (#497, thanks samu112).
     bluetooth_power_status:
       type: on_off
-      off: 0x01
-      on: 0x00
+      off: 0x00
+      on: 0x01
     bluetooth_auto_mute:
       type: int_str_mapping
       values:

@@ -89,3 +89,13 @@ def test_percentage_battery_is_reported_to_the_point():
 
     assert parsed_status({"headset_battery_charge": 64}, config)[
         "headset_battery_charge"] == 64
+
+
+@pytest.mark.parametrize("profile", ["nova_7_perc_battery", "nova_7p_perc_battery"])
+@pytest.mark.parametrize("raw, shown", [(0x00, "off"), (0x01, "on")])
+def test_nova_7_gen2_bluetooth_is_not_reversed(profile, raw, shown):
+    """#497: byte 7 of the 0xb0 reply is what the 0xb2 command wrote (1 = on)."""
+    data = YAML(typ="safe").load((DEVICES / f"{profile}.yaml").read_text())
+    config = DeviceConfiguration(data)
+    status = parsed_status({"bluetooth_power_status": raw}, config)
+    assert status["bluetooth_power_status"] == shown
