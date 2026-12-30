@@ -288,17 +288,17 @@ On Linux 7.3+, the kernel's `hid-steelseries-arctis` driver already polls the Ar
 | Arctis 5 (2018) | ✅ |  | $\color{royalblue}{\textbf{12aa}}$ |
 | Arctis 7 / 7 2019 / Pro GameDAC | ✅ | 66 | $\color{royalblue}{\textbf{1260}}$, $\color{royalblue}{\textbf{12ad}}$, $\color{royalblue}{\textbf{1280}}$ |
 | Arctis Pro 2019 (wired, audio only) | ✅ |  | $\color{royalblue}{\textbf{1252}}$ |
-| Arctis 7+ / PS5 / Xbox / Destiny | ✅ | 69 | $\color{royalblue}{\textbf{220e}}$, $\color{royalblue}{\textbf{2212}}$, $\color{royalblue}{\textbf{2216}}$, 2236 |
+| Arctis 7+ / PS5 / Xbox / Destiny | ✅ | 70 | $\color{royalblue}{\textbf{220e}}$, $\color{royalblue}{\textbf{2212}}$, $\color{royalblue}{\textbf{2216}}$, 2236 |
 | Arctis 9 Wireless | ✅ | 34 | $\color{royalblue}{\textbf{12c2}}$ |
-| Arctis Pro Wireless | ✅ | 83 | $\color{royalblue}{\textbf{1290}}$, $\color{royalblue}{\textbf{1294}}$ |
-| Arctis Nova Pro Wireless / X | ✅ | 718 | $\color{royalblue}{\textbf{12e0}}$, $\color{royalblue}{\textbf{12e5}}$, $\color{royalblue}{\textbf{225d}}$ |
+| Arctis Pro Wireless | ✅ | 84 | $\color{royalblue}{\textbf{1290}}$, $\color{royalblue}{\textbf{1294}}$ |
+| Arctis Nova Pro Wireless / X | ✅ | 725 | $\color{royalblue}{\textbf{12e0}}$, $\color{royalblue}{\textbf{12e5}}$, $\color{royalblue}{\textbf{225d}}$ |
 | Arctis Nova Pro Wired / Xbox Wired | ✅ | 88 | $\color{royalblue}{\textbf{12cb}}$, $\color{royalblue}{\textbf{12cd}}$ |
-| Arctis Nova Pro Omni | ✅ | 129 | $\color{royalblue}{\textbf{2290}}$ |
+| Arctis Nova Pro Omni | ✅ | 130 | $\color{royalblue}{\textbf{2290}}$ |
 | Arctis Nova 3 | ✅ | 21 | $\color{royalblue}{\textbf{12ec}}$ |
 | Arctis Nova 3P / 3X Wireless | ✅ | 87 | $\color{royalblue}{\textbf{2269}}$, $\color{royalblue}{\textbf{226d}}$ |
-| Arctis Nova 5 / 5X | ✅ | 212 | $\color{royalblue}{\textbf{2232}}$, $\color{royalblue}{\textbf{2253}}$, $\color{royalblue}{\textbf{2255}}$, $\color{royalblue}{\textbf{2264}}$ |
+| Arctis Nova 5 / 5X | ✅ | 214 | $\color{royalblue}{\textbf{2232}}$, $\color{royalblue}{\textbf{2253}}$, $\color{royalblue}{\textbf{2255}}$, $\color{royalblue}{\textbf{2264}}$ |
 | Arctis Nova 7 Gen 1 | ✅ | 89 | $\color{royalblue}{\textbf{2202}}$, $\color{royalblue}{\textbf{2206}}$, $\color{royalblue}{\textbf{223a}}$, $\color{royalblue}{\textbf{227a}}$, $\color{royalblue}{\textbf{22a4}}$ |
-| Arctis Nova 7 Gen 2 | ✅ | 355 | $\color{royalblue}{\textbf{22a1}}$, $\color{royalblue}{\textbf{227e}}$, $\color{royalblue}{\textbf{2258}}$, $\color{royalblue}{\textbf{229e}}$, $\color{royalblue}{\textbf{22a9}}$, $\color{royalblue}{\textbf{22a5}}$, $\color{royalblue}{\textbf{22ab}}$ |
+| Arctis Nova 7 Gen 2 | ✅ | 358 | $\color{royalblue}{\textbf{22a1}}$, $\color{royalblue}{\textbf{227e}}$, $\color{royalblue}{\textbf{2258}}$, $\color{royalblue}{\textbf{229e}}$, $\color{royalblue}{\textbf{22a9}}$, $\color{royalblue}{\textbf{22a5}}$, $\color{royalblue}{\textbf{22ab}}$ |
 | Arctis Nova 7P | ✅ | 25 | $\color{royalblue}{\textbf{220a}}$, $\color{royalblue}{\textbf{22a7}}$ |
 | Arctis Nova Elite | ✅ | 75 | $\color{royalblue}{\textbf{2244}}$, 2249, $\color{royalblue}{\textbf{2270}}$ |
 | Arctis GameBuds / GameBuds X | ✅ | 51 | $\color{royalblue}{\textbf{230a}}$, $\color{royalblue}{\textbf{2317}}$ |
@@ -1046,7 +1046,7 @@ To request a new language, open a [GitHub issue](https://github.com/loteran/Arct
 ## Community stats
 
 <!-- STATS:META:START -->
-_Based on **2204** unique users (**91186** anonymous data points) — last updated 2026-12-29_
+_Based on **2219** unique users (**91746** anonymous data points) — last updated 2026-12-30_
 <!-- STATS:META:END -->
 
 > Anonymous usage data shared voluntarily by opted-in users.
@@ -1058,15 +1058,15 @@ _Based on **2204** unique users (**91186** anonymous data points) — last updat
 <!-- STATS:TESTED_DISTROS:START -->
 | Distribution | Install method | Users |
 |---|---|---|
-| CachyOS | 🎯 AUR | 👥 876 |
-| Arch Linux | 🎯 AUR | 👥 462 |
+| CachyOS | 🎯 AUR | 👥 882 |
+| Arch Linux | 🎯 AUR | 👥 466 |
 | Linux Mint 22.3 | 🎯 PPA | 👥 99 |
 | Ubuntu 26.04.1 LTS | 🎯 PPA | 👥 93 |
-| Nobara Linux 44 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 71 |
+| Nobara Linux 44 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 70 |
 | Fedora Linux 44 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 68 |
-| Fedora Linux 45 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 62 |
-| Nobara | 🎯 COPR | 👥 57 |
-| Omarchy | 🎯 AUR | 👥 43 |
+| Fedora Linux 45 (KDE Plasma Desktop Edition) | 🎯 COPR | 👥 63 |
+| Nobara | 🎯 COPR | 👥 60 |
+| Omarchy | 🎯 AUR | 👥 44 |
 | Pop!_OS 24.04 LTS | 🎯 PPA | 👥 42 |
 | EndeavourOS | 🎯 AUR | 👥 39 |
 | Fedora Linux 44 (Workstation Edition) | 🎯 COPR | 👥 24 |
@@ -1086,8 +1086,8 @@ _Based on **2204** unique users (**91186** anonymous data points) — last updat
 | PikaOS 4 | 📦 Source | 👥 8 |
 | Zorin OS 18.2 | 🎯 PPA | 👥 6 |
 | Zorin OS 18.1 | 🎯 PPA | 👥 6 |
-| NixOS 27.05 (Axolotl) | 📦 Source | 👥 6 |
 | NixOS 26.05 (Yarara) | 📦 Source | 👥 6 |
+| Fedora Linux 44 (Forty Four) | 🎯 COPR | 👥 6 |
 <!-- STATS:TESTED_DISTROS:END -->
 </details>
 
@@ -1097,16 +1097,16 @@ _Based on **2204** unique users (**91186** anonymous data points) — last updat
 <!-- STATS:HEADSETS:START -->
 | Headset | Installs |
 |---|---|
-| Arctis Nova Pro Wireless | 718 |
-| Arctis Nova 7 (Gen 2) | 355 |
-| Arctis Nova 5 Wireless | 212 |
-| Arctis Nova Pro Omni | 129 |
+| Arctis Nova Pro Wireless | 725 |
+| Arctis Nova 7 (Gen 2) | 358 |
+| Arctis Nova 5 Wireless | 214 |
+| Arctis Nova Pro Omni | 130 |
 | Arctis Nova 7 (Gen 1) | 89 |
 | Arctis Nova Pro Wired | 88 |
 | Arctis Nova 3 Wireless | 87 |
-| Arctis Pro Wireless | 83 |
+| Arctis Pro Wireless | 84 |
 | Arctis Nova Elite | 75 |
-| Arctis 7+ | 69 |
+| Arctis 7+ | 70 |
 | Arctis 7/Pro Gaming | 53 |
 | Arctis GameBuds | 51 |
 | Arctis Nova 7P (Gen 2) | 35 |
@@ -1119,15 +1119,15 @@ _Based on **2204** unique users (**91186** anonymous data points) — last updat
 <!-- STATS:DISTROS:START -->
 | Distribution | Installs |
 |---|---|
-| CachyOS | 876 |
-| Arch Linux | 462 |
+| CachyOS | 882 |
+| Arch Linux | 466 |
 | Linux Mint 22.3 | 99 |
 | Ubuntu 26.04.1 LTS | 93 |
-| Nobara Linux 44 (KDE Plasma Desktop Edition) | 71 |
+| Nobara Linux 44 (KDE Plasma Desktop Edition) | 70 |
 | Fedora Linux 44 (KDE Plasma Desktop Edition) | 68 |
-| Fedora Linux 45 (KDE Plasma Desktop Edition) | 62 |
-| Nobara | 57 |
-| Omarchy | 43 |
+| Fedora Linux 45 (KDE Plasma Desktop Edition) | 63 |
+| Nobara | 60 |
+| Omarchy | 44 |
 | Pop!_OS 24.04 LTS | 42 |
 | EndeavourOS | 39 |
 | Fedora Linux 44 (Workstation Edition) | 24 |
