@@ -221,7 +221,7 @@ ASM talks to the headset through **hidraw** by default: the kernel keeps the hea
 
 udev rules written before 1.7.0 lack the hidraw lines; the setup dialog offers to rewrite them (`asm-cli udev write-rules --force --reload` does the same).
 
-On Linux 7.3+, the kernel's `hid-steelseries-arctis` driver already polls the Arctis 1 Xbox, Arctis 7 (2018/2019) and Arctis 9 battery every 3 s. With hidraw, ASM reads those replies instead of sending the same request again.
+On Linux 7.3+, the kernel's `hid-steelseries-arctis` driver already polls the Arctis 1 Xbox, Arctis 7 (2018/2019) and Arctis 9 battery every 3 s. With hidraw, ASM reads those replies instead of sending the same request again. Blacklisting that driver (`hid_steelseries_arctis`) leaves the headsets it supports without any hidraw node, so ASM then uses libusb.
 </details>
 
 ### ⚙️ App & system

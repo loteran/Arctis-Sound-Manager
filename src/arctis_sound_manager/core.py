@@ -31,7 +31,8 @@ from arctis_sound_manager.constants import (PULSE_AUX_NODE_NAME,
                                             PULSE_MEDIA_NODE_NAME,
                                             STEELSERIES_VENDOR_ID)
 from arctis_sound_manager.hidraw_transport import (USB_TRANSPORT_STATE_FILE, HidrawTransport,
-                                                   describe_interface_binding, find_hidraw_nodes)
+                                                   KERNEL_DRIVER_BLOCKED, describe_interface_binding,
+                                                   find_hidraw_nodes, kernel_driver_blocked)
 from arctis_sound_manager.loopback_manager import (LoopbackManager, make_specs, OPTIONAL_CHANNELS,
                                                    current_pipewire_socket_signature)
 from arctis_sound_manager.channel_volumes import load_channel_volumes
@@ -3384,11 +3385,13 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
             time.sleep(0.1)
         if command not in nodes:
             self._hidraw_failure = f"no hidraw node for command interface {command}"
+            where = (getattr(usb_device, 'bus', None), getattr(usb_device, 'port_numbers', None), command)
             self.logger.warning("hidraw: no node for command interface %d (found: %s; %s)",
                                 command, ", ".join(f"{i}→{n}" for i, n in sorted(nodes.items())) or "none",
-                                describe_interface_binding(
-                                    getattr(usb_device, 'bus', None),
-                                    getattr(usb_device, 'port_numbers', None), command))
+                                describe_interface_binding(*where))
+            if kernel_driver_blocked(*where):
+                self._hidraw_failure += f" ({KERNEL_DRIVER_BLOCKED})"
+                self.logger.warning("hidraw: %s", KERNEL_DRIVER_BLOCKED)
             return False
         if self._hidraw is None:
             self._hidraw_failure = f"cannot open {error.filename}: {error.strerror}"

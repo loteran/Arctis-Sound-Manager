@@ -26,7 +26,8 @@ also reports the battery level of some wireless models (Arctis 1 Xbox, Arctis 7
 2018, Arctis 9, Nova 5X and the Nova 7 family) — the battery only, not ChatMix
 or any setting. ASM runs alongside it: with its default hidraw access the driver
 stays bound, and on the models it polls ASM reads its replies instead of asking
-the headset the same question a second time.
+the headset the same question a second time. If you blacklist that
+driver, hidraw is not available for these models and ASM uses libusb instead.
 
 **Does not:** anything GG does. The headset's settings are sent over USB HID in
 a protocol of its own, and the Game / Chat split, the equalizer and ChatMix are

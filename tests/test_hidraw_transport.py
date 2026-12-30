@@ -140,6 +140,19 @@ def test_hidraw_falls_back_to_libusb_without_a_command_node(monkeypatch):
     assert active == "libusb" and "no hidraw node" in reason
 
 
+def test_the_fallback_reason_names_a_blocked_kernel_driver(monkeypatch):
+    engine, config, usb_device = _engine(1)
+    monkeypatch.setattr(core, "_HIDRAW_NODE_WAIT_S", 0.0)
+    monkeypatch.setattr(core, "find_hidraw_nodes", lambda bus, ports, ifaces: {})
+    monkeypatch.setattr(core, "kernel_driver_blocked", lambda bus, ports, iface: True)
+    monkeypatch.setattr(core.usb.util, "claim_interface", lambda dev, iface: None)
+
+    assert CoreEngine.kernel_detach(engine, usb_device, config)
+
+    active, reason = engine._record_usb_transport.call_args.args
+    assert active == "libusb" and "hid_steelseries_arctis" in reason
+
+
 def test_commands_go_through_hidraw_when_it_is_active():
     engine, config, usb_device = _engine(1)
     engine._hidraw = MagicMock(spec=HidrawTransport)

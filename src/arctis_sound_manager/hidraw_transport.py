@@ -137,6 +137,31 @@ def describe_interface_binding(bus: int | None, port_numbers: Iterable[int] | No
     return "interface not in sysfs"
 
 
+#: For the log and the bug report, after "no hidraw node".
+KERNEL_DRIVER_BLOCKED = (
+    "the kernel keeps this headset for its hid_steelseries_arctis driver, which is not "
+    "running: remove any blacklist of it from /etc/modprobe.d or the kernel command line, then reboot")
+
+
+def kernel_driver_blocked(bus: int | None, port_numbers: Iterable[int] | None,
+                          iface: int, sys_root: Path = _SYS_USB) -> bool:
+    """True when usbhid holds the interface but no HID driver took the device.
+
+    hid-generic refuses the headsets hid-steelseries-arctis supports
+    (hid_have_special_driver, Linux 7.3+), even with that driver blacklisted:
+    nothing binds, so there is never a hidraw node (#479).
+    """
+    if not bus or not port_numbers:
+        return False
+    device = f"{bus}-" + ".".join(str(p) for p in port_numbers)
+    for path in sorted(sys_root.glob(f"{device}:*.{iface}")):
+        link = path / "driver"
+        hid = list(path.glob("0003:*"))
+        return (link.exists() and link.resolve().name == "usbhid" and bool(hid)
+                and not any((d / "driver").exists() for d in hid))
+    return False
+
+
 def _sysfs_hid_dir(node: Path) -> Path:
     return Path('/sys/class/hidraw') / node.name / 'device'
 
