@@ -350,7 +350,7 @@ impl Ctx {
             if !self.restart_filter_chain(15.0) {
                 return Err("filter-chain could not be restarted".to_string());
             }
-            for ch in ["game", "media", "chat"] {
+            for ch in env.spatial_channels().iter().copied().chain(["chat"]) {
                 self.wait_for_node(&input_node(ch));
             }
             self.ask_daemon("Config", "RecreateLoopbacksGameMedia", 120.0, &[]);

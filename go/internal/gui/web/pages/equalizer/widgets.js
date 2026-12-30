@@ -139,7 +139,7 @@ class SpeakerDisc {
   }
 }
 
-// SpatialAudioWidget(channel "game" | "media") bound to a Sonar channel tab.
+// SpatialAudioWidget(channel "game" | "media" | "aux") bound to a Sonar channel tab.
 // onChange() is state_changed.
 export class SpatialAudio {
   constructor(asm, { channel, sonarChannel, state, activePreset, onChange }) {
@@ -182,7 +182,7 @@ export class SpatialAudio {
     this.el = h('div', { class: 'eq-setting' },
       h('div', { class: 'eq-row' }, this.toggle, h('span', { class: 'eq-setting-title' }, t('spatial_audio')),
         h('span', { class: 'eq-stretch' }), this.saveStatus,
-        h('span', { class: 'eq-note' }, t(channel === 'game' ? 'game_channel' : 'media_channel')), modeBox, this.menuBtn),
+        h('span', { class: 'eq-note' }, t(`${channel}_channel`)), modeBox, this.menuBtn),
       this.detail);
     this.render();
   }

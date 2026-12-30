@@ -126,9 +126,8 @@ class ChannelTab {
     } else if (['game', 'chat', 'media', 'aux'].includes(this.channel)) {
       const card = h('div', { class: 'eq-card eq-settings-card' });
       if (this.channel !== 'chat') {
-        const sp = this.channel === 'game' ? 'game' : 'media';
         this.spatial = new SpatialAudio(A, {
-          channel: sp, sonarChannel: this.channel, state: st.spatial,
+          channel: this.channel, sonarChannel: this.channel, state: st.spatial,
           activePreset: () => this.active, onChange: () => page.onSpatialChanged(this.channel),
         });
         this.spatial.el.hidden = !ctx.hasSpatial;
@@ -457,17 +456,18 @@ export class SonarPage {
 
   // ── cross-channel signals ────────────────────────────────────────────────
   onSpatialChanged(channel) {
-    // Only the Game and Media sections were wired in SonarPage (Aux's
-    // Spatial section saves its state without applying it).
-    if (channel !== 'game' && channel !== 'media') return;
     this.tabs[channel].scheduleApply();
     clearTimeout(this.spatialTimer);
     this.spatialTimer = setTimeout(() => this.A.dbus('Config', 'ApplySpatialAudio')
       .catch(e => console.error('Error in apply_spatial_audio:', e)), SPATIAL_APPLY_DELAY);
   }
   onBoostChanged(channel) {
-    // Game, Media and Chat Boost/Smart Volume are wired; Aux's only save.
-    if (channel === 'aux') return;
+    // Common to every channel: the other tabs show the change too.
+    const { boost, smart } = this.tabs[channel];
+    for (const tab of Object.values(this.tabs)) {
+      if (tab.boost && tab.boost !== boost) tab.boost.setState(boost.state);
+      if (tab.smart && tab.smart !== smart) tab.smart.setState(smart.state);
+    }
     this.scheduleApplyAll();
   }
   async scheduleApplyAll() {

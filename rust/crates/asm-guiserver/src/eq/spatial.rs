@@ -1,4 +1,4 @@
-//! Spatial Audio: how Game and Media (with Aux) sound around the listener,
+//! Spatial Audio: how Game, Media and Aux sound around the listener,
 //! and the tuning kept for single presets.
 
 use super::{number, presets, text};
@@ -14,7 +14,8 @@ const SPEAKERS: [&str; 7] = ["FC", "FL", "FR", "SL", "SR", "RL", "RR"];
 pub(super) fn of_channel(channel: &str) -> Option<&'static str> {
     match channel {
         "game" => Some("game"),
-        "media" | "aux" => Some("media"),
+        "media" => Some("media"),
+        "aux" => Some("aux"),
         _ => None,
     }
 }
@@ -46,7 +47,7 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// The tunings of Game or Media.
+/// The tunings of one channel.
 struct Tunings {
     /// For presets without their own.
     default: Option<Dict>,
@@ -74,6 +75,13 @@ impl Ctx {
 
     fn tunings(&self, channel: &str) -> Tunings {
         let file = self.config.join(format!("sonar_spatial_tuning{}.json", suffix(channel)));
+        if channel == "aux" && !file.exists() {
+            // Aux used to share Media's file: take over what was saved for its
+            // presets there, but not Media's common tuning (#499).
+            let mut presets = self.tunings("media").presets;
+            presets.retain(|k, _| k.starts_with("aux/"));
+            return Tunings { default: None, presets };
+        }
         let saved = Value::from(store::read_dict(&file));
         let mut presets = saved.get("presets").as_dict().cloned().unwrap_or_default();
         presets.retain(|_, v| v.as_dict().is_some());
@@ -88,7 +96,7 @@ impl Ctx {
 
     /// At the first start, what is set counts for all presets.
     pub(super) fn init_tunings(&self) {
-        for channel in ["game", "media"] {
+        for channel in ["game", "media", "aux"] {
             let mut t = self.tunings(channel);
             if t.default.is_none() {
                 t.default = Some(tuning(&self.spatial(channel)));
@@ -146,11 +154,7 @@ impl Ctx {
 }
 
 fn spatial_channel(a: &Value) -> Result<&'static str, String> {
-    match text(a, "channel") {
-        "game" => Ok("game"),
-        "media" => Ok("media"),
-        _ => Err("spatial: channel must be game or media".into()),
-    }
+    of_channel(text(a, "channel")).ok_or_else(|| "spatial: channel must be game, media or aux".into())
 }
 
 /// `{channel, key, value, speaker}` -> `{state, changed}`
@@ -267,13 +271,32 @@ mod tests {
         assert_eq!(put(&t, "reset_gains", Value::Null).get("changed"), &true.into());
         assert_eq!(put(&t, "reset_gains", Value::Null).get("changed"), &false.into());
         for bad in [
-            dict! {"channel" => "aux", "key" => "enabled", "value" => true},
+            dict! {"channel" => "chat", "key" => "enabled", "value" => true},
             dict! {"channel" => "game", "key" => "enabled", "value" => 1},
             dict! {"channel" => "game", "key" => "other", "value" => 1},
         ] {
             assert!(t.call("equalizer.spatial.set", bad).is_err());
         }
         assert_eq!(t.config("sonar_spatial_audio.json"), "");
+    }
+
+    /// #499: Aux wrote Media's file, which the daemon never reads for Aux.
+    #[test]
+    fn aux_has_its_own() {
+        let t = testing::ctx();
+        let shared = r#"{"default": {"immersion": 11}, "presets": {"aux/A": {"immersion": 70}, "media/B": {"immersion": 1}}}"#;
+        t.write_config("sonar_spatial_tuning_media.json", shared);
+        put(&t, "immersion", 11);
+        t.ctx.init_tunings();
+        let own = t.ctx.tunings("aux");
+        assert_eq!(own.presets.keys().collect::<Vec<_>>(), ["aux/A"]);
+        assert_eq!(own.default.unwrap()["immersion"], 50.into());
+        assert!(t.ctx.load_preset_tuning("aux", "aux", "A"));
+        assert_eq!(t.ctx.spatial("aux")["immersion"], 70.into());
+        assert_eq!(t.ctx.spatial("media")["immersion"], 11.into());
+        let args = dict! {"channel" => "aux", "key" => "distance", "value" => 80};
+        t.call("equalizer.spatial.set", args).unwrap();
+        assert!(t.config("sonar_spatial_audio_aux.json").contains("\"distance\": 80"));
     }
 
     #[test]
