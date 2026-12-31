@@ -856,7 +856,8 @@ class EqualizerPage(QWidget):
         presets = _load_presets()
         presets[name.strip()] = list(self._band_values)
         _save_presets(presets)
-        self._preset_status.setText(f"Saved: {name.strip()}")
+        self._preset_status.setText(
+            I18n.translate('ui', 'preset_saved_as').format(name=name.strip()))
 
     def _on_load_preset(self):
         presets = _load_presets()

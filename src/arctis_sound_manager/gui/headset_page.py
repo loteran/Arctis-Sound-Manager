@@ -382,8 +382,8 @@ class HeadsetPage(QWidget):
             self._device_name_label.setText(device_name)
             from arctis_sound_manager.telemetry import maybe_send
             maybe_send(device_name, str(product_id))
-            self._vendor_label.setText(f"Vendor ID:   {vendor_id}" if vendor_id else "")
-            self._product_label.setText(f"Product ID:  {product_id}" if product_id else "")
+            self._vendor_label.setText(f"{I18n.translate('ui', 'vendor_id')}:  {vendor_id}" if vendor_id else "")
+            self._product_label.setText(f"{I18n.translate('ui', 'product_id')}:  {product_id}" if product_id else "")
         else:
             # Unplugged: the last headset's name stayed, reading as connected.
             self._device_name_label.setText(I18n.translate("ui", "no_device"))

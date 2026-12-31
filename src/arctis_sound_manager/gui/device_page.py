@@ -663,7 +663,8 @@ class DevicePage(QWidget):
             self._update_status_lbl.setStyleSheet(
                 f"color: {ACCENT}; font-size: 10pt; background: transparent; text-decoration: underline;"
             )
-            self._update_status_lbl.setText(f"v{version} available — click to install")
+            self._update_status_lbl.setText(
+                I18n.translate("ui", "update_click_to_install").format(version=version))
             self._update_status_lbl.mousePressEvent = lambda _: self._do_install_update()
             self._update_status_lbl.setCursor(Qt.CursorShape.PointingHandCursor)
         else:
@@ -706,18 +707,15 @@ class DevicePage(QWidget):
         if cmd:
             terminal_args = build_terminal_cmd(cmd)
             dlg = QDialog(self)
-            dlg.setWindowTitle("Update available")
+            dlg.setWindowTitle(I18n.translate("ui", "update_dialog_title"))
             dlg.setMinimumWidth(480)
             dlg.setStyleSheet(f"background-color: {BG_MAIN}; color: {TEXT_PRIMARY};")
             layout = QVBoxLayout(dlg)
             layout.setContentsMargins(24, 20, 24, 20)
             layout.setSpacing(12)
 
-            msg = ("ASM was installed via your package manager.\n"
-                   "Click \"Update now\" to open a terminal and run the update:"
-                   if terminal_args else
-                   "ASM was installed via your package manager.\n"
-                   "Run this command in a terminal to update:")
+            msg = I18n.translate("ui", "update_pkg_intro") + "\n" + I18n.translate(
+                "ui", "update_pkg_click" if terminal_args else "update_pkg_run")
             lbl = QLabel(msg)
             lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10pt; background: transparent;")
             lbl.setWordWrap(True)
@@ -734,7 +732,7 @@ class DevicePage(QWidget):
             btn_row = QHBoxLayout()
             btn_row.addStretch()
             if terminal_args:
-                open_btn = QPushButton("Update now")
+                open_btn = QPushButton(I18n.translate("ui", "install_update"))
                 open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
                 open_btn.setStyleSheet(
                     f"QPushButton {{ background-color: {ACCENT}; color: #fff; border: none; "
@@ -748,7 +746,7 @@ class DevicePage(QWidget):
                 open_btn.clicked.connect(_open_terminal)
                 btn_row.addWidget(open_btn)
 
-            copy_btn = QPushButton("Copy command")
+            copy_btn = QPushButton(I18n.translate("ui", "copy_command"))
             copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             copy_btn.setStyleSheet(
                 f"QPushButton {{ background-color: {'transparent' if terminal_args else ACCENT}; "
@@ -768,7 +766,7 @@ class DevicePage(QWidget):
             copy_btn.clicked.connect(_copy)
             btn_row.addWidget(copy_btn)
 
-            close_btn = QPushButton("Close")
+            close_btn = QPushButton(I18n.translate("ui", "close"))
             close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             close_btn.setStyleSheet(
                 f"QPushButton {{ background-color: {BG_BUTTON}; color: {TEXT_PRIMARY}; border: none; "
@@ -813,4 +811,4 @@ class DevicePage(QWidget):
             self._update_status_lbl.setStyleSheet(
                 "color: #FF5555; font-size: 10pt; background: transparent;"
             )
-            self._update_status_lbl.setText(f"Update failed: {error_msg}")
+            self._update_status_lbl.setText(I18n.translate("ui", "update_failed").format(error=error_msg))

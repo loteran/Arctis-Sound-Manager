@@ -117,7 +117,7 @@ class QAncWidget(QWidget):
         level_layout.setContentsMargins(4, 0, 0, 0)
         level_layout.setSpacing(10)
 
-        self._level_title = QLabel("Level:")
+        self._level_title = QLabel(f"{I18n.translate('ui', 'level')}:")
         level_layout.addWidget(self._level_title)
 
         self._level_slider = NoWheelSlider(Qt.Orientation.Horizontal)
