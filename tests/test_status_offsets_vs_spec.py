@@ -61,7 +61,8 @@ def _mapping(config: DeviceConfiguration, starts_with: int):
 UNUSED_BYTE_OFFSET = {
     # base_arctis_nova_7_gen2_tx.device: unused sits between chat_chatmix_level
     # and bt_power_default.
-    "nova_7_perc_battery.yaml": 0x06,
+    # nova_7_perc_battery.yaml shares that struct but is not listed: the byte was
+    # recorded carrying the Bluetooth state on 0x22a1 (test_bluetooth_status.py).
     "nova_7p_perc_battery.yaml": 0x06,
     # base_arctis_nova_5_tx.device: unused sits between connection_status and
     # battery_status.
@@ -73,7 +74,7 @@ UNUSED_BYTE_OFFSET = {
 def test_no_status_variable_reads_the_spec_s_unused_byte(profile, offset):
     """Nothing may be read from a byte the spec declares as padding.
 
-    All three profiles read it as `bluetooth_connection`, so the Bluetooth
+    Three profiles read it as `bluetooth_connection`, so the Bluetooth
     indicator reported a link state the frame never carried — and on the Nova
     5, which has no Bluetooth at all.
     """

@@ -63,7 +63,7 @@ device:
     - [0x10]
     - ['status.request']
     - [0xa3, 'settings.pm_shutdown']
-    - [0xb2, 0x00]
+    - [0xb2, 'settings.bluetooth_power_status']  # BT on at power-up
     - [0x3a, 'settings.volume_limiter']
     - [0xae, 'settings.mic_mute_led_brightness']
     - [0x37, 'settings.mic_volume']
@@ -92,19 +92,18 @@ device:
       # bt_power_default 8→0x07, bt_call_default 9→0x08, mic_mute 10→0x09.
       # See `(struct headset_status)` in base_arctis_nova_7_gen2_tx.device.
       #
-      # 0x06 is missing from that list on purpose: the spec declares
-      # `(field unused bytearray (size 1))` there. It was read as
-      # bluetooth_connection, so the indicator showed padding — plausible,
-      # never real. The headset does report its Bluetooth link, but through
-      # the 0xB5 push on the sync interface, not in this frame; mapping that
-      # needs an observed frame first, as the offsets in this family's push
-      # frames have already proven not to match the spec elsewhere.
+      # 0x06 is declared `(field unused bytearray (size 1))` in the spec, but
+      # the firmware fills it with the live Bluetooth state. Recorded on 0x22a1
+      # while switching Bluetooth and connecting a phone, twice over: 0 off,
+      # 3 on with nothing connected, 2 connected. The 0xB5 push on interface 5
+      # changed at the same moments (01 02 / 04 02 / 04 01).
       - starts_with: 0xb0
         headset_power_status: 0x01
         headset_battery_charge: 0x02
         cable_charging: 0x03
         media_mix: 0x04
         chat_mix: 0x05
+        bluetooth_connection: 0x06
         bluetooth_power_status: 0x07
         bluetooth_auto_mute: 0x08
         mic_status: 0x09
@@ -119,7 +118,7 @@ device:
       mic:
         - mic_status
       bluetooth:
-        - bluetooth_power_status
+        - bluetooth_connection
         - bluetooth_auto_mute
 
   # On-device parametric EQ (parametric_eq, opcode 0xA7). Unlike the Nova Pro
@@ -285,8 +284,15 @@ device:
       type: percentage
       perc_min: 0
       perc_max: 100
-    # bt_power_default: 1 = on, like the 0xb2 command that writes it. Seen on a
-    # Nova 7 Gen 2 (#497, thanks samu112).
+    bluetooth_connection:
+      type: int_str_mapping
+      values:
+        0x00: "off"
+        0x02: connected
+        0x03: "on"
+    # bt_power_default: the "on at power-up" setting, not the live state. 1 = on,
+    # like the 0xb2 command that writes it. Seen on a Nova 7 Gen 2 (#497, thanks
+    # samu112).
     bluetooth_power_status:
       type: on_off
       off: 0x00
