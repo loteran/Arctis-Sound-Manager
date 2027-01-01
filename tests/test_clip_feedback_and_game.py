@@ -266,6 +266,13 @@ def test_the_steam_client_is_not_a_game(monkeypatch):
     assert _detect(SINKS, [_stream(3, "FMOD Ex App", pid="42")], strict=True) == "FMOD Ex App"
 
 
+def test_a_remote_desktop_client_is_not_a_game():
+    """RustDesk routed to the Game channel armed the capture with no game
+    running, and its clips were named after it."""
+    assert _detect(SINKS, [_stream(3, "RustDesk")], strict=True) is None
+    assert _detect(SINKS, [_stream(3, "RustDesk")]) is None
+
+
 def test_an_unlisted_app_is_still_taken_as_the_game():
     """The blocklist is a list of exceptions; anything not on it still counts,
     or every native game would need to be known in advance."""
