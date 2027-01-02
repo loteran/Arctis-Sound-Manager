@@ -1640,7 +1640,7 @@ class _DeviceStatusBar(QWidget):
                     [(_EARBUD_ICON, side == "right", reading) for side, reading in buds],
                     bat_color)
             else:
-                self._headset_bat_pill.set_value(f"Headset  {headset_bat}%", bat_color)
+                self._headset_bat_pill.set_value(f"{I18n.translate('ui', 'headset')}  {headset_bat}%", bat_color)
             self._headset_bat_pill.set_visible(True)
         else:
             self._headset_bat_pill.set_visible(False)
@@ -1844,6 +1844,11 @@ class HomePage(QWidget):
         )
         self._dismiss_btn.clicked.connect(self._update_banner.hide)
         banner_layout.addWidget(self._dismiss_btn)
+
+        # (label key, version, action button key): what the banner says, kept so
+        # a language change can say it again.
+        self._update_banner_keys = ("", "", "install_update")
+        I18n.on_language_changed(self._retranslate_update_banner)
 
         self._update_banner.hide()
         root.addWidget(self._update_banner)
@@ -2426,6 +2431,19 @@ class HomePage(QWidget):
 
     # ── Update notification ────────────────────────────────────────────────────
 
+    def _set_update_banner(self, label_key: str, version: str = "",
+                           button_key: str = "install_update") -> None:
+        self._update_banner_keys = (label_key, version, button_key)
+        self._retranslate_update_banner()
+
+    def _retranslate_update_banner(self) -> None:
+        label_key, version, button_key = self._update_banner_keys
+        if label_key:
+            self._update_label.setText(
+                I18n.translate("ui", label_key).replace("{version}", version))
+        self._update_link_btn.setText(I18n.translate("ui", "view_release"))
+        self._update_install_btn.setText(I18n.translate("ui", button_key))
+
     @Slot(str, str, str)
     def on_update_available(self, version: str, url: str, wheel_url: str = ""):
         if not version:
@@ -2440,7 +2458,7 @@ class HomePage(QWidget):
         from arctis_sound_manager.update_checker import detect_all_install_methods
         _all_methods = detect_all_install_methods()
         if len(_all_methods) > 1:
-            self._update_label.setText(I18n.translate("ui", "update_multi_install"))
+            self._set_update_banner("update_multi_install")
             self._update_link_btn.clicked.connect(
                 lambda: QDesktopServices.openUrl(QUrl(url))
             )
@@ -2450,9 +2468,7 @@ class HomePage(QWidget):
             self._update_banner.show()
             return
 
-        self._update_label.setText(
-            I18n.translate("ui", "update_available").replace("{version}", version)
-        )
+        self._set_update_banner("update_available", version)
         self._update_link_btn.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl(url))
         )
@@ -2472,9 +2488,7 @@ class HomePage(QWidget):
         if not version:
             return
 
-        self._update_label.setText(
-            I18n.translate("ui", "restart_required").replace("{version}", version)
-        )
+        self._set_update_banner("restart_required", version, "restart_now")
         self._update_link_btn.hide()
 
         # The banner's action button is reused rather than added to: a second
@@ -2484,7 +2498,6 @@ class HomePage(QWidget):
             self._update_install_btn.clicked.disconnect()
         except (RuntimeError, TypeError):
             pass
-        self._update_install_btn.setText(I18n.translate("ui", "restart_now"))
         self._update_install_btn.clicked.connect(self._do_restart)
         self._update_install_btn.show()
         self._update_banner.show()
@@ -2548,7 +2561,7 @@ class HomePage(QWidget):
             terminal_args = build_terminal_cmd(cmd)
 
             dlg = QDialog(self)
-            dlg.setWindowTitle("Update available")
+            dlg.setWindowTitle(I18n.translate("ui", "update_dialog_title"))
             dlg.setMinimumWidth(480)
             dlg.setStyleSheet(f"background-color: {BG_MAIN}; color: {TEXT_PRIMARY};")
             layout = QVBoxLayout(dlg)
@@ -2556,9 +2569,9 @@ class HomePage(QWidget):
             layout.setSpacing(12)
 
             if terminal_args:
-                lbl = QLabel("ASM was installed via your package manager.\nClick \"Update now\" to open a terminal and run the update:")
+                lbl = QLabel(I18n.translate("ui", "update_pkg_intro") + "\n" + I18n.translate("ui", "update_pkg_click"))
             else:
-                lbl = QLabel("ASM was installed via your package manager.\nRun this command in a terminal to update:")
+                lbl = QLabel(I18n.translate("ui", "update_pkg_intro") + "\n" + I18n.translate("ui", "update_pkg_run"))
             lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10pt; background: transparent;")
             lbl.setWordWrap(True)
             layout.addWidget(lbl)
@@ -2575,7 +2588,7 @@ class HomePage(QWidget):
             btn_row.addStretch()
 
             if terminal_args:
-                open_btn = QPushButton("Update now")
+                open_btn = QPushButton(I18n.translate("ui", "install_update"))
                 open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
                 open_btn.setStyleSheet(
                     f"QPushButton {{ background-color: {ACCENT}; color: #fff; border: none; "
@@ -2589,7 +2602,7 @@ class HomePage(QWidget):
                 open_btn.clicked.connect(_open_terminal)
                 btn_row.addWidget(open_btn)
 
-            copy_btn = QPushButton("Copy command")
+            copy_btn = QPushButton(I18n.translate("ui", "copy_command"))
             copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             copy_btn.setStyleSheet(
                 f"QPushButton {{ background-color: {'transparent' if terminal_args else ACCENT}; "
@@ -2605,16 +2618,16 @@ class HomePage(QWidget):
                 # (same fix as system_deps_dialog.py:427).
                 dlg.activateWindow()
                 QApplication.clipboard().setText(cmd, QClipboard.Mode.Clipboard)
-                copy_btn.setText("Copied!")
+                copy_btn.setText(I18n.translate("ui", "copied"))
                 copy_btn.setEnabled(False)
                 # context=copy_btn: the timer is cancelled if the dialog (and its
                 # button) is closed before it fires, avoiding a shiboken
                 # use-after-free on the deleted C++ object (issue #100).
-                QTimer.singleShot(2000, copy_btn, lambda: (copy_btn.setText("Copy command"), copy_btn.setEnabled(True)))
+                QTimer.singleShot(2000, copy_btn, lambda: (copy_btn.setText(I18n.translate("ui", "copy_command")), copy_btn.setEnabled(True)))
             copy_btn.clicked.connect(_copy_cmd)
             btn_row.addWidget(copy_btn)
 
-            close_btn = QPushButton("Close")
+            close_btn = QPushButton(I18n.translate("ui", "close"))
             close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             close_btn.setStyleSheet(
                 f"QPushButton {{ background-color: {BG_BUTTON}; color: {TEXT_PRIMARY}; border: none; "
@@ -2651,7 +2664,7 @@ class HomePage(QWidget):
         releases_url = "https://github.com/loteran/Arctis-Sound-Manager/releases/latest"
 
         dlg = QDialog(self)
-        dlg.setWindowTitle("Update available")
+        dlg.setWindowTitle(I18n.translate("ui", "update_dialog_title"))
         dlg.setMinimumWidth(520)
         dlg.setStyleSheet(f"background-color: {BG_MAIN}; color: {TEXT_PRIMARY};")
         layout = QVBoxLayout(dlg)
@@ -2659,16 +2672,14 @@ class HomePage(QWidget):
         layout.setSpacing(12)
 
         msg = QLabel(
-            "ASM was installed from a package you downloaded by hand, so it isn't "
-            "tracked by any repository — an automatic update has nowhere to fetch "
-            "the new version from, which is why running it changes nothing.\n\n"
-            "Two ways to update:")
+            I18n.translate("ui", "update_hand_intro") + "\n\n"
+            + I18n.translate("ui", "update_hand_ways"))
         msg.setWordWrap(True)
         msg.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10pt; background: transparent;")
         layout.addWidget(msg)
 
         if setup_cmd:
-            opt1 = QLabel("1. Add the repository (recommended) — updates then apply automatically:")
+            opt1 = QLabel(I18n.translate("ui", "update_hand_opt_repo"))
             opt1.setWordWrap(True)
             opt1.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 10pt; background: transparent;")
             layout.addWidget(opt1)
@@ -2681,7 +2692,7 @@ class HomePage(QWidget):
             cmd_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             layout.addWidget(cmd_lbl)
 
-        opt2 = QLabel("2. Or download the latest release and install it the same way you did before:")
+        opt2 = QLabel(I18n.translate("ui", "update_hand_opt_download"))
         opt2.setWordWrap(True)
         opt2.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 10pt; background: transparent;")
         layout.addWidget(opt2)
@@ -2690,7 +2701,7 @@ class HomePage(QWidget):
         btn_row.addStretch()
 
         if setup_cmd:
-            copy_btn = QPushButton("Copy command")
+            copy_btn = QPushButton(I18n.translate("ui", "copy_command"))
             copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             copy_btn.setStyleSheet(
                 f"QPushButton {{ background-color: transparent; color: {TEXT_PRIMARY}; "
@@ -2699,14 +2710,14 @@ class HomePage(QWidget):
 
             def _copy():
                 QApplication.clipboard().setText(setup_cmd, QClipboard.Mode.Clipboard)
-                copy_btn.setText("Copied!")
+                copy_btn.setText(I18n.translate("ui", "copied"))
                 copy_btn.setEnabled(False)
                 QTimer.singleShot(2000, copy_btn, lambda: (
-                    copy_btn.setText("Copy command"), copy_btn.setEnabled(True)))
+                    copy_btn.setText(I18n.translate("ui", "copy_command")), copy_btn.setEnabled(True)))
             copy_btn.clicked.connect(_copy)
             btn_row.addWidget(copy_btn)
 
-        dl_btn = QPushButton("Download latest release")
+        dl_btn = QPushButton(I18n.translate("ui", "download_latest_release"))
         dl_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         dl_btn.setStyleSheet(
             f"QPushButton {{ background-color: {ACCENT}; color: #fff; border: none; "
@@ -2715,7 +2726,7 @@ class HomePage(QWidget):
         dl_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(releases_url)))
         btn_row.addWidget(dl_btn)
 
-        close_btn = QPushButton("Close")
+        close_btn = QPushButton(I18n.translate("ui", "close"))
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.setStyleSheet(
             f"QPushButton {{ background-color: {BG_BUTTON}; color: {TEXT_PRIMARY}; border: none; "
@@ -2747,7 +2758,7 @@ class HomePage(QWidget):
         else:
             self._update_install_btn.setText(I18n.translate("ui", "install_update"))
             self._update_install_btn.setEnabled(True)
-            self._update_label.setText(f"Update failed: {error_msg}")
+            self._update_label.setText(I18n.translate("ui", "update_failed").format(error=error_msg))
 
     # ── PulseAudio polling ────────────────────────────────────────────────────
 

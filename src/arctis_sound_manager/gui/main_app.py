@@ -581,7 +581,7 @@ class QMainApp(QBaseDesktopApp):
             _bottom_layout.addWidget(logo_lbl, alignment=Qt.AlignmentFlag.AlignHCenter)
 
         # Support label
-        support_lbl = QLabel("You like it ? Support me !")
+        support_lbl = QLabel(I18n.translate('ui', 'support_me'))
         support_lbl.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         support_lbl.setStyleSheet("color: #aaaaaa; font-size: 7pt; background: transparent;")
         _bottom_layout.addWidget(support_lbl, alignment=Qt.AlignmentFlag.AlignHCenter)
@@ -590,7 +590,7 @@ class QMainApp(QBaseDesktopApp):
         kofi_btn = QPushButton("☕ Ko-fi")
         kofi_btn.setObjectName("kofiBtn")
         kofi_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        kofi_btn.setToolTip("Support me on Ko-fi")
+        kofi_btn.setToolTip(I18n.translate('ui', 'support_me_kofi'))
         kofi_btn.setStyleSheet("""
             QPushButton#kofiBtn {
                 background-color: #FF5E5B;
