@@ -115,7 +115,8 @@ class Explorer:
 
     # ---- small helpers -------------------------------------------------------
 
-    def run(self, argv: list[str], timeout: float = 60.0, env_extra: dict | None = None) -> str:
+    def run(self, argv: list[str], timeout: float = 60.0, env_extra: dict | None = None,
+            limit: int | None = 240) -> str:
         env = dict(self.env)
         env.update(env_extra or {})
         env["ORACLE_ROLE"] = "bench"
@@ -125,7 +126,7 @@ class Explorer:
         except subprocess.TimeoutExpired:
             return f"TIMEOUT after {timeout:.0f}s: {' '.join(argv)[:80]}"
         out = (r.stdout + r.stderr).strip().replace("\n", " | ")
-        return out[:240] + ("" if r.returncode == 0 else f" [rc={r.returncode}]")
+        return out[:limit] + ("" if r.returncode == 0 else f" [rc={r.returncode}]")
 
     def busctl(self, path: str, iface: str, method: str, *args: str, timeout: float = 60.0) -> str:
         return self.run(["busctl", "--user", "call", BUS, f"{BASE}/{path}", f"{BUS}.{iface}",
@@ -202,9 +203,9 @@ class Explorer:
 
     def do_preset(self, channel: str, pick: float) -> str:
         listing = self.run([self.py, "-c", _PRESETS_SNIPPET, channel], timeout=60.0,
-                           env_extra={"QT_QPA_PLATFORM": "offscreen"})
+                           env_extra={"QT_QPA_PLATFORM": "offscreen"}, limit=None)
         try:
-            names = json.loads(listing[listing.index("["):])
+            names, _ = json.JSONDecoder().raw_decode(listing[listing.index("["):])
         except ValueError:
             return f"no preset list: {listing[:120]}"
         if not names:

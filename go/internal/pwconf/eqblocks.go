@@ -42,7 +42,12 @@ const (
 	gainStage    = "gainStage"
 )
 
-var rackTypes = []string{"peakingEQ", "lowShelving", "highShelving"}
+var rackTypes = []string{"peakingEQ", "lowShelving", "highShelving", "highPass", "lowPass"}
+
+// parkedFreq is _PARKED_FREQ: where an unused pass filter lets everything
+// through.
+var parkedFreq = map[string]float64{"highPass": 0, "lowPass": 192000}
+
 
 type smartPreset struct{ threshold, ratio, makeup, attack, release, knee float64 }
 
@@ -65,7 +70,13 @@ var ladspaAudioPorts = map[string][2]string{"dfn": {"Audio In", "Audio Out"}}
 
 func isActive(b EqBand) bool { return b.Enabled && b.Type != "byPass" }
 
-func unityBand(t string) EqBand { return EqBand{1000.0, 0.0, 0.7071, t, true} }
+func unityBand(t string) EqBand {
+	freq := 1000.0
+	if f, ok := parkedFreq[t]; ok {
+		freq = f
+	}
+	return EqBand{freq, 0.0, 0.7071, t, true}
+}
 
 // BandSlotRack is _band_slot_rack.
 func BandSlotRack(active []EqBand) []EqBand {
@@ -83,6 +94,8 @@ func BandSlotRack(active []EqBand) []EqBand {
 			for size < len(used) {
 				size += bandSlotStep
 			}
+		} else if bt == "highShelving" {
+			size = max(2, len(used))
 		} else {
 			size = max(1, len(used))
 		}
@@ -135,7 +148,9 @@ func nodeBlock(name, lbl string, freq, q, gain float64) string {
 		return "                    { type = builtin  name = " + name + "  label = linear\n" +
 			"                      control = { Mult = " + pyRepr(mult) + "  Add = 0.0 } }"
 	}
-	freq = clampFinite(freq, 20.0, 20000.0, 1000.0)
+	if !(lbl == "bq_highpass" && freq == parkedFreq["highPass"]) && !(lbl == "bq_lowpass" && freq == parkedFreq["lowPass"]) {
+		freq = clampFinite(freq, 20.0, 20000.0, 1000.0)
+	}
 	q = clampFinite(q, 0.1, 10.0, 0.7071)
 	gain = clampFinite(gain, -12.0, 12.0, 0.0)
 	return "                    { type = builtin  name = " + name + "  label = " + lbl + "\n" +

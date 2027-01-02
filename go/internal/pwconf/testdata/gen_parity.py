@@ -3,6 +3,10 @@ many inputs, for parity_test.go.
 
 Run from the repo root:  python3 go/internal/pwconf/testdata/gen_parity.py
 
+The current parity.json.gz comes from the Python sources of f4c287d3 plus the
+pass-filter slots of the rack (#493); later sources differ in other ways, which
+the Rust test accounts for one by one.
+
 Everything runs against a throwaway HOME (set before import, so every
 module-level Path.home() constant points into it); subprocess is disabled so
 nothing can reach PipeWire, WirePlumber or systemd.

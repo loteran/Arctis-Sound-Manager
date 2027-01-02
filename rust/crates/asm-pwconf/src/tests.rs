@@ -605,6 +605,28 @@ fn a_flat_curve_needs_no_filters() {
     assert_eq!(env.check_and_fix_stale_configs(), (false, false));
 }
 
+/// #493: every filter of the next preset has its place already, so only values
+/// change and nothing restarts.
+#[test]
+fn a_preset_with_a_pass_filter_has_the_same_chain() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = sonar_home(dir.path());
+    let text = |kind: &str| {
+        let mut bands = vec![eq_band(100.0, 3.0), eq_band(30.0, 3.0)];
+        bands[1].kind = kind.into();
+        env.generate_sonar_eq_conf("game", &EqParams { bands, ..Default::default() }).unwrap()
+    };
+    let chain = |t: &str| t.lines().filter(|l| !l.contains("control = {")).map(String::from).collect::<Vec<_>>();
+    let plain = text("peakingEQ");
+    for kind in ["highPass", "lowPass", "highShelving"] {
+        let t = text(kind);
+        assert_eq!(chain(&t), chain(&plain), "{kind}");
+        // The unused pass filters are not bands of the curve.
+        let kinds: Vec<String> = parse::recover_eq(&t).unwrap().bands.into_iter().map(|b| b.kind).collect();
+        assert_eq!(kinds.iter().filter(|k| k.ends_with("Pass")).count(), usize::from(kind.ends_with("Pass")), "{kind}");
+    }
+}
+
 #[test]
 fn chains_without_a_use_are_not_loaded() {
     let dir = tempfile::tempdir().unwrap();

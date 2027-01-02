@@ -1,7 +1,7 @@
 //! Reading generated files back, to see whether they still say what they
 //! would say if written now.
 
-use crate::eq::{Layout, kind_of};
+use crate::eq::{Layout, is_parked, kind_of};
 use crate::files::{read_text, write_conf};
 use crate::hesuvi::{Gains, gains_segment};
 use crate::text::CONF_VERSION;
@@ -102,7 +102,10 @@ pub fn recover_eq(text: &str) -> Option<EqState> {
             }
         } else if name.strip_prefix("bq").is_some_and(|n| n.parse::<u32>().is_ok()) {
             any = true;
-            bands.push(EqBand { freq, gain, q, kind: kind_of(&c[2]).into(), enabled: true });
+            let band = EqBand { freq, gain, q, kind: kind_of(&c[2]).into(), enabled: true };
+            if !is_parked(&band) {
+                bands.push(band);
+            }
         }
     }
     let [basses_db, voix_db, aigus_db] = macros;

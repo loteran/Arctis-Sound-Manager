@@ -39,7 +39,23 @@ pub struct EqParams {
 /// Follows a bandPassPeakQ, whose peak gain is its Q.
 const GAIN_STAGE: &str = "gainStage";
 
-const RACK: [&str; 3] = ["peakingEQ", "lowShelving", "highShelving"];
+const RACK: [&str; 5] = ["peakingEQ", "lowShelving", "highShelving", "highPass", "lowPass"];
+
+/// Where an unused filter of a type waits: at 0 dB, or for a pass filter at
+/// the end of its range, where PipeWire lets everything through unchanged
+/// (biquad.c). The low-pass is above half of any sample rate.
+fn parked_freq(kind: &str) -> f64 {
+    match kind {
+        "highPass" => 0.0,
+        "lowPass" => 192000.0,
+        _ => 1000.0,
+    }
+}
+
+/// Whether the band is the unused slot of a pass filter.
+pub(crate) fn is_parked(band: &EqBand) -> bool {
+    matches!(band.kind.as_str(), "highPass" | "lowPass") && band.freq == parked_freq(&band.kind)
+}
 
 fn silent(gain: f64) -> bool {
     gain.abs() < 0.01
@@ -47,26 +63,29 @@ fn silent(gain: f64) -> bool {
 
 /// Whether the band leaves the sound as it is.
 fn is_neutral(band: &EqBand) -> bool {
-    RACK.contains(&band.kind.as_str()) && silent(band.gain)
+    RACK[..3].contains(&band.kind.as_str()) && silent(band.gain)
 }
 
 fn smart_volume_on(settings: &Value) -> bool {
     settings.get("enabled").truthy()
 }
 
-/// The slots of the EQ. Unused ones are there at 0 dB, so that changing a
-/// band changes values only and needs no restart of the chain.
+/// The slots of the EQ. Unused ones are there without effect, so that changing
+/// a band or the preset changes values only and needs no restart of the chain
+/// (#493).
 fn band_rack(active: &[EqBand]) -> Vec<EqBand> {
     let mut rack = Vec::new();
     for kind in RACK {
         let used: Vec<_> = active.iter().filter(|b| b.kind == kind).cloned().collect();
         let size = match kind {
             "peakingEQ" => 16 + used.len().saturating_sub(16).div_ceil(8) * 8,
+            // Some presets have two.
+            "highShelving" => used.len().max(2),
             _ => used.len().max(1),
         };
         let spare = size - used.len();
         rack.extend(used);
-        let unity = EqBand { freq: 1000.0, gain: 0.0, q: 0.7071, kind: kind.into(), enabled: true };
+        let unity = EqBand { freq: parked_freq(kind), gain: 0.0, q: 0.7071, kind: kind.into(), enabled: true };
         rack.extend(std::iter::repeat_n(unity, spare));
     }
     for band in active.iter().filter(|b| !RACK.contains(&b.kind.as_str())) {
@@ -172,7 +191,7 @@ fn filter_node(graph: &mut Graph, name: &str, band: &EqBand) {
     } else {
         format!(
             "Freq = {}  Q = {}  Gain = {}",
-            limit(band.freq, 20.0, 20000.0, 1000.0),
+            if is_parked(band) { pyfmt::float(band.freq) } else { limit(band.freq, 20.0, 20000.0, 1000.0) },
             limit(band.q, 0.1, 10.0, 0.7071),
             limit(band.gain, -12.0, 12.0, 0.0)
         )
