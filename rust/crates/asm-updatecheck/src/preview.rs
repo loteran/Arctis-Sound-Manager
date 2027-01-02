@@ -12,8 +12,19 @@ fn parse(tag: &str) -> Option<(u32, u32)> {
     Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
-/// The Arch package among a release's files; "" without one.
-fn package(release: &Value) -> String {
+/// A package manager: its program, the end of its packages' names, and what
+/// installs the file `$f`. Ours are not signed.
+struct Manager(&'static str, &'static str, &'static str);
+
+const MANAGERS: [Manager; 4] = [
+    Manager("pacman", ".pkg.tar.zst", "pacman -U"),
+    Manager("zypper", ".rpm", "zypper install --allow-unsigned-rpm"),
+    Manager("dnf", ".rpm", "dnf install --allowerasing"),
+    Manager("apt", ".deb", "apt install"),
+];
+
+/// The package ending in `suffix` among a release's files; "" without one.
+fn package(release: &Value, suffix: &str) -> String {
     let assets = release.get("assets").as_list().unwrap_or_default().iter();
     let mut urls = assets.filter_map(|a| a.get("browser_download_url").as_str());
     // It ends up in a shell command.
@@ -21,14 +32,18 @@ fn package(release: &Value) -> String {
     let ours = |u: &&str| {
         let name = u.rsplit('/').next().unwrap_or_default();
         u.starts_with(ASSETS)
-            && name.starts_with("arctis-sound-manager-rs-")
-            && name.ends_with(".pkg.tar.zst")
+            && (name.starts_with("arctis-sound-manager-rs-") || name.starts_with("arctis-sound-manager-rs_"))
+            && name.ends_with(suffix)
             && u.chars().all(plain)
     };
     urls.find(ours).unwrap_or_default().into()
 }
 
 impl Checker {
+    fn manager(&self) -> Option<&'static Manager> {
+        MANAGERS.iter().find(|m| (self.which)(m.0).is_some())
+    }
+
     /// The newer release of this build, if any; its `wheel_url` is the
     /// package. `force` ignores what GitHub said today.
     pub fn check_preview(&self, current: &str, force: bool) -> Option<Offer> {
@@ -57,20 +72,18 @@ impl Checker {
         Ok(newest.map(|(_, r)| Offer {
             version: r.get("tag_name").as_str().unwrap_or_default().into(),
             url: r.get("html_url").as_str().unwrap_or_default().into(),
-            wheel_url: package(r),
+            wheel_url: self.manager().map(|m| package(r, m.1)).unwrap_or_default(),
         }))
     }
 
     /// The command that installs what [`Self::check_preview`] found last; None
     /// where there is no package for this system.
     pub fn preview_command(&self) -> Option<String> {
-        (self.which)("pacman")?;
+        let Manager(_, suffix, install) = self.manager()?;
         let url = self.read_cache()?.offer.wheel_url;
         // Downloaded first: pacman wants a signature for a remote file.
-        (!url.is_empty()).then(|| {
-            format!(
-                "f=$(mktemp -d)/asm.pkg.tar.zst && curl -fL -o \"$f\" '{url}' && sudo pacman -U \"$f\" && asm-setup"
-            )
+        url.ends_with(suffix).then(|| {
+            format!("f=$(mktemp -d)/asm{suffix} && curl -fL -o \"$f\" '{url}' && sudo {install} \"$f\" && asm-setup")
         })
     }
 }
@@ -83,7 +96,12 @@ mod tests {
 
     fn release(tag: &str, draft: bool) -> Value {
         let asset = |name: &str| Value::from(dict! {"browser_download_url" => format!("{ASSETS}{tag}/{name}")});
-        let assets = vec![asset("notes.txt"), asset("arctis-sound-manager-rs-0.2-1-x86_64.pkg.tar.zst")];
+        let assets = vec![
+            asset("notes.txt"),
+            asset("arctis-sound-manager-rs-0.2-1-x86_64.pkg.tar.zst"),
+            asset("arctis-sound-manager-rs-0.2-1.fc43.x86_64.rpm"),
+            asset("arctis-sound-manager-rs_0.2-1_amd64.deb"),
+        ];
         dict! {"tag_name" => tag, "html_url" => format!("https://x/{tag}"), "draft" => draft, "assets" => assets}.into()
     }
 
@@ -121,7 +139,27 @@ mod tests {
         assert!(cmd.contains("V.R.0.2/arctis-sound-manager-rs-0.2-1-x86_64.pkg.tar.zst'"), "{cmd}");
         let evil = dict! {"assets" => vec![Value::from(dict! {
             "browser_download_url" => format!("{ASSETS}arctis-sound-manager-rs-';id;'.pkg.tar.zst")})]};
-        assert_eq!(package(&evil.into()), "");
+        assert_eq!(package(&evil.into(), ".pkg.tar.zst"), "");
+    }
+
+    /// Only Arch had a command: elsewhere the button did nothing (#493).
+    #[test]
+    fn every_packaged_system_gets_its_command() {
+        for (program, file, install) in [
+            ("apt", "arctis-sound-manager-rs_0.2-1_amd64.deb", "sudo apt install \"$f\""),
+            ("dnf", "arctis-sound-manager-rs-0.2-1.fc43.x86_64.rpm", "sudo dnf install --allowerasing \"$f\""),
+            ("zypper", "arctis-sound-manager-rs-0.2-1.fc43.x86_64.rpm", "sudo zypper install --allow-unsigned-rpm \"$f\""),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let c = checker(dir.path(), vec![release("V.R.0.2", false)]);
+            // What the previous version left in the cache is no use here.
+            c.check_preview("V.R.0.1", false).unwrap();
+            let c = Checker { which: Arc::new(move |p: &str| (p == program).then(|| program.into())), ..c };
+            assert_eq!(c.preview_command(), None, "{program}");
+            c.check_preview("V.R.0.1", true).unwrap();
+            let cmd = c.preview_command().unwrap();
+            assert!(cmd.contains(&format!("/{file}'")) && cmd.contains(install), "{cmd}");
+        }
     }
 
     #[test]

@@ -276,7 +276,9 @@ button.app-tag:hover { background: var(--tag); border-color: var(--tag); }
 .card-level { min-height: 22px; gap: 6px; }
 /* Two thirds of the height left to them; the rest stays free around the mixer. */
 .card-sliders { flex: 0 1 calc((100vh - 345px) * 2 / 3); min-height: 50px; gap: 8px; }
-.fader.v { min-height: 50px; }
+/* Stretched, not 100%: some WebKitGTK find no height to take it from and
+   leaves the slider at its minimum (#493). */
+.fader.v { height: auto; min-height: 50px; }
 /* What the labels leave, not the whole height on top of them. */
 .hw-gauge .fader.v { flex: 1; height: auto; min-height: 0; }
 .hw-pct { font-size: 8pt; }

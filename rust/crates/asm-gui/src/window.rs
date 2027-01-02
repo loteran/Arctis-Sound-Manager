@@ -105,6 +105,9 @@ fn new(served: &Served) -> gtk::Window {
         // A game can fill the graphics card. WebKit then gets no buffer to
         // draw into and the window stays empty.
         s.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
+        // A link opened after an answer from the server no longer counts as a
+        // click, and was blocked; `decide` hands them all to the browser.
+        s.set_javascript_can_open_windows_automatically(true);
     }
     let origin = served.origin.clone();
     view.connect_decide_policy(move |_, decision, kind| decide(&origin, decision, kind));
