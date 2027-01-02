@@ -27,6 +27,7 @@ import os
 import shutil
 import subprocess
 import time
+import traceback
 from pathlib import Path
 from typing import Literal
 
@@ -354,6 +355,12 @@ def restart(*services: str, timeout: float | None = None, capture: bool = False,
                 return True
         except Exception as exc:  # never let coalescing bookkeeping block a restart
             logger.warning("service_control: filter-chain coalescing check failed: %s", exc)
+    if "filter-chain" in services:
+        # A chain that keeps restarting looks the same from outside whatever
+        # asks for it (#490).
+        callers = [f.name for f in traceback.extract_stack(limit=5)[:-1]]
+        logger.info("service_control: restarting %s (asked by %s)",
+                    ", ".join(services), " > ".join(callers))
     if "filter-chain" in services and manager_available():
         try:
             from arctis_sound_manager.pw_utils import quiesce_filter_chain
