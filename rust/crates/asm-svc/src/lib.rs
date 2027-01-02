@@ -241,7 +241,14 @@ impl Controller {
     /// Restarts services, warning the other processes when that rebuilds the
     /// graph. A lone filter-chain restart just after another one is skipped
     /// (and counts as done) unless forced.
+    #[track_caller]
     pub fn restart(&self, opts: Opts, services: &[&str]) -> bool {
+        if services.contains(&"filter-chain") {
+            // A chain that keeps restarting looks the same from outside
+            // whatever asks for it (#490).
+            let by = std::panic::Location::caller();
+            log::info!("service_control: restarting {} (asked by {}:{})", services.join(", "), by.file(), by.line());
+        }
         self.restart_if(opts, services, || {
             coalesce::should_restart(&self.runtime_dir, self.clock.as_ref())
         })
