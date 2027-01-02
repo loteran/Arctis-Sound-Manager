@@ -789,6 +789,57 @@ def ensure_card_profile(pulse: pulsectl.Pulse, sinks: list) -> bool:
     return True
 
 
+def _with_input(card) -> str | None:
+    """The profile of *card* that adds a microphone to the outputs of the
+    active one, when there is exactly one and the active one has none."""
+    active = card.profile_active.name if card.profile_active else ""
+    outputs = active.split("+")
+    if not all(part.startswith("output:") for part in outputs):
+        return None  # has an input already, or "off", "pro-audio"
+    found = []
+    for profile in card.profile_list:
+        parts = profile.name.split("+")
+        if (getattr(profile, "available", 1)
+                and any(part.startswith("input:") for part in parts)
+                and [part for part in parts if part.startswith("output:")] == outputs):
+            found.append(profile.name)
+    return found[0] if len(found) == 1 else None
+
+
+# One attempt per (card, profile) for the life of the process: whoever puts the
+# card back on an output-only profile afterwards means it.
+_mic_profile_attempts: set[tuple[str, str]] = set()
+_MIC_PROFILE_CHECK_S = 30.0
+_last_mic_profile_check = float("-inf")
+
+
+def ensure_card_microphone(pulse: pulsectl.Pulse) -> bool:
+    """Give the Arctis card its microphone back when its profile is an
+    output-only one ("Analog Stereo Output").
+
+    The headset then has no source in PipeWire: Sonar Micro EQ is there, but
+    nothing feeds it and applications record silence (#509). Only when ASM is
+    the one choosing the microphone. True when the profile was changed.
+    """
+    global _last_mic_profile_check
+    now = time.monotonic()
+    if now - _last_mic_profile_check < _MIC_PROFILE_CHECK_S:
+        return False
+    _last_mic_profile_check = now
+    cards = [c for c in pulse.card_list() if "SteelSeries_Arctis" in c.name]
+    wanted = _with_input(cards[0]) if len(cards) == 1 else None
+    if wanted is None or (cards[0].name, wanted) in _mic_profile_attempts:
+        return False
+    from arctis_sound_manager.sonar_pw_settings import _get_micro_input_source_setting
+    if _get_micro_input_source_setting() != "__auto__":
+        return False
+    _mic_profile_attempts.add((cards[0].name, wanted))
+    log.warning("Arctis card '%s' is on '%s', which has no microphone — switching to '%s'.",
+                cards[0].name, cards[0].profile_active.name, wanted)
+    pulse.card_profile_set(cards[0], wanted)
+    return True
+
+
 def _dont_reconnect(props: dict) -> bool:
     """Whether a stream carries node.dont-reconnect (PipeWire's "leave my
     target alone" flag), in any of the spellings pw-dump hands back."""
@@ -1067,7 +1118,8 @@ def _process_tick(pulse: pulsectl.Pulse) -> None:
     # can't get a straight answer from ASM about the headset's state either —
     # same "don't act on a state we can't reason about" posture as R3, so it
     # gets the same gate rather than being treated as exempt.
-    if headset_power != HeadsetPower.UNKNOWN and ensure_card_profile(pulse, sinks):
+    if headset_power != HeadsetPower.UNKNOWN and (
+            ensure_card_profile(pulse, sinks) or ensure_card_microphone(pulse)):
         sinks = pulse.sink_list()
 
     server_info = pulse.server_info()

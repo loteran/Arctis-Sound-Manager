@@ -1014,6 +1014,15 @@ def collect_system_info() -> dict:
         info['pw_cards'] = r.stdout.strip() if r.returncode == 0 else ''
     except Exception:
         info['pw_cards'] = ''
+    # Without its profile, a headset with no microphone cannot be told from a
+    # card set to "output only" (#509).
+    try:
+        r = subprocess.run(['pactl', '--format=json', 'list', 'cards'],
+                           capture_output=True, text=True, timeout=5)
+        profiles = [f"{c['name']}: {c['active_profile']}" for c in json.loads(r.stdout)]
+        info['pw_cards'] += '\n\nActive profiles:\n' + '\n'.join(profiles)
+    except Exception:  # noqa: BLE001 — the list above is still worth having
+        pass
 
     # Full sink list — useful when troubleshooting multi-device routing (issue #20).
     try:

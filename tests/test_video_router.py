@@ -1406,3 +1406,47 @@ def test_moving_an_existing_stream_is_still_a_manual_move():
 
     assert si.sink == media.index
     assert overrides["Warframe.x64.exe"] == "Arctis_Media"
+
+
+# ── a card left on an output-only profile: no microphone (#509) ───────────
+
+_OUT = "output:analog-stereo"
+_DUPLEX = "output:analog-stereo+input:mono-fallback"
+
+
+@pytest.fixture
+def _mic_check(monkeypatch):
+    from arctis_sound_manager import sonar_pw_settings
+    monkeypatch.setattr(video_router, "_mic_profile_attempts", set())
+    monkeypatch.setattr(video_router, "_MIC_PROFILE_CHECK_S", 0.0)
+    monkeypatch.setattr(sonar_pw_settings, "_get_micro_input_source_setting", lambda: "__auto__")
+
+
+def _mic_pulse(active, profiles=("off", _OUT, _DUPLEX, "input:mono-fallback", "pro-audio")):
+    return _FakePulse([], [], default_sink_name="",
+                      cards=[_FakeCard(_OMNI_CARD_NAME, active, list(profiles))])
+
+
+def test_an_output_only_card_gets_its_microphone_back_once(_mic_check):
+    pulse = _mic_pulse(_OUT)
+    assert video_router.ensure_card_microphone(pulse) is True
+    assert pulse.profile_sets == [(_OMNI_CARD_NAME, _DUPLEX)]
+    # Put back by hand: that is a choice, not fought.
+    pulse._cards[0].profile_active = _FakeCardProfile(_OUT)
+    assert video_router.ensure_card_microphone(pulse) is False
+
+
+@pytest.mark.parametrize("active", [_DUPLEX, "off", "pro-audio", "input:mono-fallback", None])
+def test_other_profiles_are_left_alone(_mic_check, active):
+    assert video_router.ensure_card_microphone(_mic_pulse(active)) is False
+
+
+def test_an_ambiguous_microphone_is_not_guessed(_mic_check):
+    pulse = _mic_pulse(_OUT, (_OUT, _DUPLEX, _OUT + "+input:iec958-stereo"))
+    assert video_router.ensure_card_microphone(pulse) is False
+
+
+def test_another_microphone_chosen_in_asm_keeps_the_profile(_mic_check, monkeypatch):
+    from arctis_sound_manager import sonar_pw_settings
+    monkeypatch.setattr(sonar_pw_settings, "_get_micro_input_source_setting", lambda: "alsa_input.other")
+    assert video_router.ensure_card_microphone(_mic_pulse(_OUT)) is False
