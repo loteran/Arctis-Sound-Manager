@@ -17,6 +17,7 @@ import re
 from arctis_sound_manager.eq_types import EqBand
 from pathlib import Path
 from arctis_sound_manager.sonar_pw_eq_blocks import (
+    _is_parked,
     _CONF_VERSION,
     _link_fallback_path,
     link_permission_fallback_channels,
@@ -391,11 +392,13 @@ def _recover_eq_state_from_conf(content: str) -> dict | None:
                     macros[key] = gain
                 continue
             if re.fullmatch(r"bq\d+", name):
-                bands.append(EqBand(
+                band = EqBand(
                     freq=freq, gain=gain, q=q,
                     type=_LABEL_TO_BAND_TYPE.get(m.group("label"), "peakingEQ"),
                     enabled=True,
-                ))
+                )
+                if not _is_parked(band):
+                    bands.append(band)
     except ValueError:
         return None
     if not bands and not any(m.group("name").startswith("macro_")

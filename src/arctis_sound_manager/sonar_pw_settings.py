@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 import re
-from arctis_sound_manager.eq_types import EqBand
+from arctis_sound_manager.eq_types import EqBand, PARKED_FREQ
 from pathlib import Path
 from arctis_sound_manager.sonar_pw_hesuvi_graph import (
     _HESUVI_CHANNELS,
@@ -258,7 +258,8 @@ def _node_block(name: str, label: str, freq: float, q: float, gain: float) -> st
             f"                    {{ type = builtin  name = {name}  label = linear\n"
             f"                      control = {{ Mult = {mult}  Add = 0.0 }} }}"
         )
-    freq = _clamp_finite(freq, *_BAND_FREQ_RANGE, 1000.0)
+    if freq != PARKED_FREQ.get(label):
+        freq = _clamp_finite(freq, *_BAND_FREQ_RANGE, 1000.0)
     q = _clamp_finite(q, *_BAND_Q_RANGE, 0.7071)
     gain = _clamp_finite(gain, *_BAND_GAIN_RANGE, 0.0)
     return (

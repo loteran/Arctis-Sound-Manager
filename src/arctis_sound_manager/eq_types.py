@@ -30,6 +30,11 @@ PW_LABEL: dict[str, str] = {
     "bandPassPeakQ":   "bq_bandpass",
 }
 
+# Where an unused pass filter lets everything through: the one frequency out of
+# the 20-20000 Hz range it may have. Above half of any sample rate for the
+# low-pass.
+PARKED_FREQ: dict[str, float] = {"bq_highpass": 0.0, "bq_lowpass": 192000.0}
+
 # ── EQ band dataclass ─────────────────────────────────────────────────────────
 
 

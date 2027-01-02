@@ -14,7 +14,7 @@ import json
 import math
 from arctis_sound_manager import device_state
 from arctis_sound_manager.eq_types import EqBand
-from arctis_sound_manager.eq_types import PW_LABEL
+from arctis_sound_manager.eq_types import PARKED_FREQ, PW_LABEL
 from pathlib import Path
 
 
@@ -216,18 +216,32 @@ _BAND_SLOT_STEP = 8
 # made *every* delete on that channel restart, and the stock Flat preset has
 # one at each end.
 #
-# Only these three are pre-allocated: Gain=0.0 makes each of them a true unity
-# passthrough, so an unused slot costs nothing but the arithmetic. A high- or
-# low-pass filters at any gain and cannot be parked as unity, so those are
-# emitted only while in use — adding or removing one stays structural.
-_RACK_TYPES = ("peakingEQ", "lowShelving", "highShelving")
+# Gain=0.0 makes the first three a true unity passthrough, so an unused slot
+# costs nothing but the arithmetic. A high- or low-pass filters at any gain,
+# but PipeWire gives both a z-transform of exactly 1 at the far end of their
+# range (spa biquad.c: a high-pass at 0 Hz, a low-pass at half the sample rate
+# or above), so those are parked there. One stock preset in five carries one,
+# nearly always a single high-pass: without a slot, switching to or from it
+# restarted filter-chain and cut the sound (#493). A band-pass or a notch has
+# no such setting, and is emitted only while in use.
+_GAIN_TYPES = ("peakingEQ", "lowShelving", "highShelving")
+_RACK_TYPES = (*_GAIN_TYPES, "highPass", "lowPass")
+
+# Slots reserved for the other types than peakingEQ. Seven stock presets have
+# a second high shelf.
+_RESERVED_SLOTS = {"highShelving": 2}
+
 
 # Internal to the rack, never stored in a curve: see _band_slot_rack.
 _GAIN_STAGE = "gainStage"
 
 def _unity_band(band_type: str = "peakingEQ") -> EqBand:
-    """An empty rack slot: any of the _RACK_TYPES at Gain=0.0 is a passthrough."""
-    return EqBand(freq=1000.0, gain=0.0, q=0.7071, type=band_type, enabled=True)
+    """An empty rack slot: a passthrough, whichever of the _RACK_TYPES."""
+    return EqBand(freq=PARKED_FREQ.get(PW_LABEL[band_type], 1000.0), gain=0.0, q=0.7071, type=band_type, enabled=True)
+
+def _is_parked(band: EqBand) -> bool:
+    """Whether *band* is the empty slot of a pass filter."""
+    return band.freq == PARKED_FREQ.get(PW_LABEL.get(band.type))
 
 def _band_slot_rack(active_bands: list[EqBand]) -> list[EqBand]:
     """The channel's active bands, laid into a rack of a stable shape."""
@@ -239,9 +253,7 @@ def _band_slot_rack(active_bands: list[EqBand]) -> list[EqBand]:
             while size < len(used):
                 size += _BAND_SLOT_STEP
         else:
-            # Presets carry at most one of each shelf, so one spare slot is
-            # the whole of the headroom worth reserving here.
-            size = max(1, len(used))
+            size = max(_RESERVED_SLOTS.get(band_type, 1), len(used))
         rack += used + [_unity_band(band_type) for _ in range(size - len(used))]
 
     # Filter types gain cannot neutralise, in a stable order so that a curve

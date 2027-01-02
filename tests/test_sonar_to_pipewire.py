@@ -1749,7 +1749,7 @@ def test_stable_graph_across_band_count():
 def test_empty_rack_slots_are_unity_passthroughs():
     """A slot no band occupies must be a bq_peaking at Gain=0.0 — anything
     else would colour the audio of a curve the user never drew."""
-    from arctis_sound_manager.sonar_to_pipewire import _BAND_SLOTS, _RACK_TYPES
+    from arctis_sound_manager.sonar_to_pipewire import _BAND_SLOTS
 
     one = [EqBand(freq=100, gain=2.0, q=0.7, type="peakingEQ", enabled=True)]
     text = generate_sonar_eq_conf("game", one, 0.0, 0.0, 0.0,
@@ -1757,8 +1757,9 @@ def test_empty_rack_slots_are_unity_passthroughs():
     for slot in range(1, _BAND_SLOTS):
         assert f"name = bq{slot}  label = bq_peaking" in text
     # Every slot but the one the band occupies: the rest of the peaking pool
-    # plus a spare slot for each shelf type.
-    empty = _BAND_SLOTS - 1 + (len(_RACK_TYPES) - 1)
+    # plus a low shelf
+    # and two high shelves; the pass filters are parked elsewhere.
+    empty = _BAND_SLOTS - 1 + 1 + 2
     assert text.count("control = { Freq = 1000.0  Q = 0.7071  Gain = 0.0 }") == empty
 
 
@@ -1824,14 +1825,50 @@ def test_an_empty_shelf_slot_is_a_unity_shelf_not_a_peaking_filter():
     assert "Gain = 1.0" not in text
 
 
-def test_a_pass_filter_is_not_parked_in_the_rack():
-    """Gain cannot neutralise a high/low-pass, so an unused one must not be
-    emitted — it would filter the audio of a curve that does not use it."""
+def test_an_unused_pass_filter_lets_everything_through():
+    """Gain cannot neutralise a high/low-pass; the end of its range does:
+    PipeWire's biquad.c makes both exactly 1 there."""
     peaking_only = [EqBand(freq=500, gain=2.0, q=0.7, type="peakingEQ", enabled=True)]
     text = generate_sonar_eq_conf("game", peaking_only, 0.0, 0.0, 0.0,
                                    output_path=Path("/dev/null"))
-    assert "bq_highpass" not in text
-    assert "bq_lowpass" not in text
+    parked = dict(re.findall(r"label = (bq_(?:high|low)pass)\s+control = \{ Freq = (\S+)", text))
+    assert parked == {"bq_highpass": "0.0", "bq_lowpass": "192000.0"}
+
+
+@pytest.mark.parametrize("extra", [
+    EqBand(freq=30, gain=0.0, q=0.7, type="highPass", enabled=True),
+    EqBand(freq=15000, gain=0.0, q=0.7, type="lowPass", enabled=True),
+    EqBand(freq=9000, gain=2.0, q=0.7, type="highShelving", enabled=True),
+])
+def test_switching_to_a_preset_with_a_pass_filter_stays_live(extra):
+    """One stock preset in five has one: switching to or from it restarted
+    filter-chain and cut the sound (#493)."""
+    plain = [EqBand(freq=500, gain=2.0, q=0.7, type="peakingEQ", enabled=True),
+             EqBand(freq=8000, gain=1.0, q=0.7, type="highShelving", enabled=True)]
+
+    def conf(bands):
+        return generate_sonar_eq_conf("game", bands, 0.0, 0.0, 0.0, output_path=Path("/dev/null"))
+
+    there = diff_filter_conf(conf(plain), conf([*plain, extra]))
+    back = diff_filter_conf(conf([*plain, extra]), conf(plain))
+    assert there and back
+    assert any(c.get("Freq") == extra.freq for c in there.values())
+
+
+def test_a_pass_filter_at_0_db_is_still_a_filter():
+    """It works at any gain, so it never makes a curve flat."""
+    from arctis_sound_manager.sonar_to_pipewire import _is_neutral_band
+    assert not _is_neutral_band(EqBand(freq=30, gain=0.0, q=0.7, type="highPass", enabled=True))
+
+
+def test_parked_pass_filters_are_not_recovered_as_bands():
+    from arctis_sound_manager.sonar_pw_confparse import _recover_eq_state_from_conf
+    bands = [EqBand(freq=500, gain=2.0, q=0.7, type="peakingEQ", enabled=True),
+             EqBand(freq=30, gain=0.0, q=0.7, type="highPass", enabled=True)]
+    text = generate_sonar_eq_conf("game", bands, 0.0, 0.0, 0.0, output_path=Path("/dev/null"))
+    kinds = [(b.type, b.freq) for b in _recover_eq_state_from_conf(text)["bands"]
+             if b.type in ("highPass", "lowPass")]
+    assert kinds == [("highPass", 30.0)]
 
 
 def test_the_rack_grows_a_step_at_a_time_not_a_band_at_a_time():
@@ -1956,13 +1993,13 @@ def test_diff_filter_conf_returns_none_past_the_rack_size():
 
 
 def test_diff_filter_conf_returns_none_on_band_type_change():
-    """A band changing filter type (e.g. peakingEQ -> highPass) changes the
+    """A band changing filter type to one without a slot of its own changes the
     node's label, not just its control literals -> must restart."""
     band_peaking = [EqBand(freq=100, gain=2.0, q=0.7, type="peakingEQ", enabled=True)]
-    band_highpass = [EqBand(freq=100, gain=2.0, q=0.7, type="highPass", enabled=True)]
+    band_notch = [EqBand(freq=100, gain=2.0, q=0.7, type="notchFilter", enabled=True)]
     old_text = generate_sonar_eq_conf("chat", band_peaking, 0.0, 0.0, 0.0,
                                        output_path=Path("/dev/null"))
-    new_text = generate_sonar_eq_conf("chat", band_highpass, 0.0, 0.0, 0.0,
+    new_text = generate_sonar_eq_conf("chat", band_notch, 0.0, 0.0, 0.0,
                                        output_path=Path("/dev/null"))
     assert diff_filter_conf(old_text, new_text) is None
 

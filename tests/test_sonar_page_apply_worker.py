@@ -192,7 +192,7 @@ def test_apply_worker_structural_change_still_restarts(monkeypatch, tmp_path):
     _stub_settings(monkeypatch)
 
     band_one = [EqBand(freq=100, gain=2.0, q=0.7, type="peakingEQ", enabled=True)]
-    band_two = [EqBand(freq=100, gain=2.0, q=0.7, type="highPass", enabled=True)]
+    band_two = [EqBand(freq=100, gain=2.0, q=0.7, type="notchFilter", enabled=True)]
 
     stp.generate_sonar_eq_conf("chat", band_one, 0.0, 0.0, 0.0)
 

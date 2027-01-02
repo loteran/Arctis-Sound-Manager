@@ -67,6 +67,7 @@ from arctis_sound_manager.sonar_pw_eq_blocks import (  # noqa: F401
     _sc4m_node,
     _BAND_SLOTS,
     _BAND_SLOT_STEP,
+    _GAIN_TYPES,
     _RACK_TYPES,
     _GAIN_STAGE,
     _unity_band,
@@ -1024,8 +1025,8 @@ def _is_neutral_band(band: EqBand) -> bool:
     """A band that is an exact identity: a gain-controlled filter at 0 dB (#460).
 
     Low/high-pass, notch and band-pass types filter at any gain and are never
-    neutral — the same split the rack uses (_RACK_TYPES)."""
-    return band.type in _RACK_TYPES and abs(float(band.gain)) < 0.01
+    neutral."""
+    return band.type in _GAIN_TYPES and abs(float(band.gain)) < 0.01
 
 
 def _conf_is_flat_bypass(path: Path) -> bool:
