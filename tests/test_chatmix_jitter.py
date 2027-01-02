@@ -64,6 +64,18 @@ def test_single_point_wobble_is_not_applied(monkeypatch):
     assert (engine.media_mix, engine.chat_mix) == (100, 100)
 
 
+@pytest.mark.parametrize("first", [True, False])
+def test_an_all_zero_report_is_not_applied(monkeypatch, first):
+    """A balance never turns both sides off: applied, it muted everything."""
+    engine = _engine()
+    engine._mix_applied = not first
+
+    _feed(engine, monkeypatch, 0, 0)
+
+    engine.pa_audio_manager.set_mix.assert_not_called()
+    assert (engine.media_mix, engine.chat_mix) == (100, 100)
+
+
 def test_wobble_on_both_channels_is_not_applied(monkeypatch):
     engine = _engine()
 

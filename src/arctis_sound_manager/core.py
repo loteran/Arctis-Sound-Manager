@@ -1017,6 +1017,12 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
         new_media_mix = parsed_status({'media_mix': new_media_mix}, self.device_config).get('media_mix', self.media_mix)
         new_chat_mix = parsed_status({'chat_mix': new_chat_mix}, self.device_config).get('chat_mix', self.chat_mix)
 
+        # The dial never turns both sides off: 0/0 is a headset with nothing to
+        # report (seen on a Nova 5), and applying it would mute everything.
+        if new_media_mix == 0 and new_chat_mix == 0:
+            self.logger.debug('Ignoring an all-zero ChatMix report')
+            return
+
         # The first reading is always written: the mix streams come back at
         # whatever level WirePlumber remembered, which need not be where the
         # dial sits now.
@@ -1121,7 +1127,8 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                 # opcode; None for an unsolicited frame.
                 answers = None
                 if self.device_config.status.untagged_requests and self._untagged_requests_pending:
-                    answers = self._untagged_requests_pending.popleft()
+                    answers = kernel_status_poll.pop_answered(
+                        self._untagged_requests_pending, usb_device.idProduct, read_input)
                 elif (self.device_config.status.request in self.device_config.status.untagged_requests
                       and interface_id == self.kernel_status_interface()):
                     # Nothing asked from here: the kernel driver did (Arctis 9).
@@ -2807,6 +2814,13 @@ class CoreEngine(WatchdogMixin, HealthMixin, RedirectMixin, LoopbacksMixin,
                     wIndex = self._command_interface_number()
                     self.usb_device.ctrl_transfer(bmRequestType, 0x09, wValue, wIndex, command_lst)
         except usb.core.USBError as e:
+            # No reply will come: left queued, this request would take the
+            # next one's (#507). Absent when it was not queued, or already
+            # taken off by the listen thread.
+            try:
+                self._untagged_requests_pending.remove(untagged_request)
+            except ValueError:
+                pass
             # ENOENT means the interface this profile names does not exist on
             # this device, and no retry on the same number will ever work. The
             # USB layout is in no SteelSeries specification — the sync-interface

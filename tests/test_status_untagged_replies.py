@@ -18,6 +18,7 @@ from collections import deque
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import usb.core
 from ruamel.yaml import YAML
 
 from arctis_sound_manager.config import DeviceConfiguration, parsed_status
@@ -110,3 +111,58 @@ def test_tagged_profiles_queue_nothing():
     _send(engine, 0x0618)
 
     assert not engine._untagged_requests_pending
+
+
+def _real_pro_wireless_engine() -> MagicMock:
+    engine = _make_engine(_pro_wireless())
+    engine.usb_device.idProduct = 0x1290
+    engine._status_left_to_kernel.return_value = False
+    return engine
+
+
+def test_a_request_that_could_not_be_sent_does_not_shift_the_replies():
+    """EPROTO on the rf_status request left it queued: the battery reply was
+    read as the link state, and 50% (raw 2) is the code for offline (#507)."""
+    engine = _real_pro_wireless_engine()
+    write = engine.usb_device.ctrl_transfer
+    write.side_effect = usb.core.USBError("Protocol error", -1, 71)
+    _send(engine, 0x41aa)
+    write.side_effect = None
+    _send(engine, 0x40aa)
+    _send(engine, 0x42aa)
+
+    _read(engine, [0x02])
+    _read(engine, [0x00])
+
+    assert engine.device_status == {"headset_battery_charge": 0x02,
+                                    "charge_slot_battery": 0x00}
+
+
+def test_a_request_the_base_dropped_does_not_shift_the_replies():
+    """The base may drop a request without any error on this side."""
+    engine = _real_pro_wireless_engine()
+    for request in (0x41aa, 0x40aa, 0x42aa):
+        _send(engine, request)
+
+    _read(engine, [0x02])  # the battery: nothing came for 0x41aa
+    _read(engine, [0x00])
+
+    assert engine.device_status == {"headset_battery_charge": 0x02,
+                                    "charge_slot_battery": 0x00}
+
+
+def test_the_link_state_is_not_read_as_battery():
+    engine = _real_pro_wireless_engine()
+    _send(engine, 0x40aa)
+    _read(engine, [0x04, 0x02, 0x00])
+    _read(engine, [0x01])
+    assert engine.device_status == {"headset_battery_charge": 0x01}
+
+
+def test_a_headset_switched_off_is_still_seen():
+    engine = _real_pro_wireless_engine()
+    for request in (0x41aa, 0x40aa, 0x42aa):
+        _send(engine, request)
+    _read(engine, [0x02, 0x02, 0x00])
+    parsed = parsed_status(engine.device_status, engine.device_config)
+    assert parsed["headset_power_status"] == "offline"

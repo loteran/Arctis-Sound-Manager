@@ -13,6 +13,7 @@ push, so there is nothing to share there.
 """
 from __future__ import annotations
 
+from collections import deque
 from pathlib import Path
 
 KERNEL_DRIVER = "hid-steelseries-arctis"
@@ -45,6 +46,25 @@ def request_answered(product_id: int, frame: list[int], main_request: int) -> in
     if len(frame) < 2:
         return None
     return {0x02: 0x41aa, 0x00: 0x40aa}.get(frame[1])
+
+
+def pop_answered(pending: deque[int], product_id: int, frame: list[int]) -> int | None:
+    """Which of ASM's own *pending* requests, oldest first, *frame* answers;
+    it is taken off the queue. Replies come in order, but the Arctis Pro
+    Wireless base may drop a request, and its battery reply then read as the
+    link state: a battery at 50% is the code for "offline" (#507). Its link
+    state is told by the second byte, so that one is never guessed.
+    """
+    if product_id != 0x1290 or len(frame) < 2:
+        return pending.popleft()
+    link_state = request_answered(product_id, frame, 0) == 0x41aa
+    if link_state and 0x41aa not in pending:
+        return None
+    while pending:
+        request = pending.popleft()
+        if (request == 0x41aa) == link_state:
+            return request
+    return None
 
 
 #: Without a status reply for this long, ASM asks again itself: the driver
