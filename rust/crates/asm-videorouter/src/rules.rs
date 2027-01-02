@@ -164,6 +164,19 @@ pub fn expected_card_profile(card: &Card) -> Option<&str> {
     only(duplex).or_else(|| only(names()))
 }
 
+/// The profile that adds a microphone to the outputs of the active one, when
+/// there is exactly one and the active one has none.
+pub fn profile_with_input(card: &Card) -> Option<&str> {
+    let outputs: Vec<&str> = card.active_profile.split('+').collect();
+    if !outputs.iter().all(|p| p.starts_with("output:")) {
+        return None; // has an input already, or "off", "pro-audio"
+    }
+    only(card.profiles.iter().filter(|p| p.available).map(|p| p.name.as_str()).filter(|name| {
+        let has_input = name.split('+').any(|p| p.starts_with("input:"));
+        has_input && name.split('+').filter(|p| p.starts_with("output:")).eq(outputs.iter().copied())
+    }))
+}
+
 /// The item, if there is just one.
 fn only<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
     items.next().filter(|_| items.next().is_none())
@@ -195,6 +208,26 @@ pub fn live_channels(file: &Path, sinks: &[Sink]) -> HashSet<&'static str> {
 mod tests {
     use super::*;
     use asm_base::dict;
+
+    /// #509: the card on "Analog Stereo Output", so without a microphone.
+    #[test]
+    fn a_card_gets_its_microphone_back() {
+        let with = |active: &str, profiles: &[&str]| {
+            let profiles = profiles.iter().map(|n| asm_pw::CardProfile { name: n.to_string(), available: true });
+            let card = Card { active_profile: active.into(), profiles: profiles.collect(), ..Card::default() };
+            profile_with_input(&card).map(String::from)
+        };
+        let (out, duplex) = ("output:analog-stereo", "output:analog-stereo+input:mono-fallback");
+        let all = ["off", out, duplex, "input:mono-fallback", "pro-audio"];
+        assert_eq!(with(out, &all).as_deref(), Some(duplex));
+        for active in [duplex, "off", "pro-audio", "input:mono-fallback", ""] {
+            assert_eq!(with(active, &all), None, "{active}");
+        }
+        assert_eq!(with(out, &[out, duplex, "output:analog-stereo+input:iec958-stereo"]), None, "no telling which");
+        let pro = "output:stereo-game+output:mono-chat";
+        let pro_duplex = "output:stereo-game+output:mono-chat+input:mono-chat";
+        assert_eq!(with(pro, &["output:stereo-game+input:mono-chat", pro_duplex]).as_deref(), Some(pro_duplex));
+    }
 
     /// Without DS5Dongle's rule the controller is an alsa_output like any
     /// sound card, whose streams are ours to move.

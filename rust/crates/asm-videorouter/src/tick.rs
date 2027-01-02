@@ -13,6 +13,9 @@ use std::collections::HashSet;
 /// How often the native streams are looked at, at most.
 const NATIVE_INTERVAL_S: f64 = 5.0;
 
+/// How often the headset's card is checked for a microphone, at most.
+const MIC_CHECK_INTERVAL_S: f64 = 30.0;
+
 /// Where a stream can be, and what decides where it should.
 struct World {
     sinks: Vec<Sink>,
@@ -180,6 +183,37 @@ impl Router {
         );
         self.tools.set_card_profile(card.index, expected)?;
         Ok(true)
+    }
+
+    /// Gives the headset's card its microphone back when its profile is an
+    /// output-only one: nothing then feeds Sonar Micro EQ, and applications
+    /// record silence (#509). Only when ASM chooses the microphone.
+    pub fn restore_microphone(&mut self) -> Result<()> {
+        let now = self.tools.clock.monotonic();
+        if self.last_mic_check.is_some_and(|at| now - at < MIC_CHECK_INTERVAL_S)
+            || self.headset_power() == HeadsetPower::Unknown
+        {
+            return Ok(());
+        }
+        self.last_mic_check = Some(now);
+        let mut cards = self.tools.pulse_cards()?;
+        cards.retain(|c| c.name.contains("SteelSeries_Arctis"));
+        let [card] = &cards[..] else { return Ok(()) };
+        let Some(wanted) = profile_with_input(card) else { return Ok(()) };
+        let settings = self.tools.config_dir.join("settings/general_settings.yaml");
+        let settings = std::fs::read_to_string(settings).ok().and_then(|t| asm_yaml::load(&t).ok());
+        let source = settings.as_ref().and_then(|s| s.get("micro_input_source").as_str()).unwrap_or_default();
+        if !(source.is_empty() || source == asm_pw::MICRO_SOURCE_AUTO)
+            || !self.mic_profiles.insert((card.name.clone(), wanted.into()))
+        {
+            return Ok(());
+        }
+        log::warn!(
+            "Arctis card '{}' is on '{}', which has no microphone — switching to '{wanted}'.",
+            card.name,
+            card.active_profile
+        );
+        Ok(self.tools.set_card_profile(card.index, wanted)?)
     }
 
     /// The headset is off and nothing else plays the channels: their streams

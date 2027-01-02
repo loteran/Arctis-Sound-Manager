@@ -131,6 +131,7 @@ impl World {
         let mut r = Router::new(tools, power, self.home.path().join("proc"), self.path("reconfig"));
         // Python took each move for done; `lost_moves` tests the repeating.
         r.move_tries = 0;
+        r.restore_mic = false;
         r
     }
     fn path(&self, key: &str) -> PathBuf {

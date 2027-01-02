@@ -58,6 +58,8 @@ pub struct Router {
     /// How often a stream is sent somewhere before one that stays counts as
     /// moved back by the user; 0 believes every move worked.
     pub move_tries: u32,
+    /// Whether a card on an output-only profile gets its microphone back.
+    pub restore_mic: bool,
     ask_power: AskPower,
     /// `/proc`.
     proc_root: PathBuf,
@@ -85,6 +87,10 @@ pub struct Router {
     power: Option<(f64, HeadsetPower)>,
     /// The controller whose levels were put back.
     gamepad: Option<i64>,
+    last_mic_check: Option<f64>,
+    /// The cards and profiles tried: once each. Whoever puts the card back on
+    /// an output-only profile afterwards means it.
+    mic_profiles: HashSet<(String, String)>,
 }
 
 impl Router {
@@ -96,6 +102,7 @@ impl Router {
         Router {
             tools,
             move_tries: 3,
+            restore_mic: true,
             ask_power: Box::new(ask_power),
             proc_root,
             reconfig_marker,
@@ -111,6 +118,8 @@ impl Router {
             last_native_check: None,
             power: None,
             gamepad: None,
+            last_mic_check: None,
+            mic_profiles: HashSet::new(),
         }
     }
 

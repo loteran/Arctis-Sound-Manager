@@ -3,7 +3,7 @@
 use crate::machine::{file_name, last_lines, or};
 use crate::redact::Redactor;
 use crate::{Machine, collect, graph, os_error};
-use asm_base::pyfmt;
+use asm_base::{Value, pyfmt};
 use asm_udevcheck::{RULES_PATHS, UACCESS_RULES_PATHS};
 use std::io;
 
@@ -273,6 +273,12 @@ impl Machine {
             let list = self.output(&["pactl", "list", what, "short"], 5.0);
             out.section(&format!("PipeWire {title}"), "", &list);
         }
+        // Without it, a headset with no microphone cannot be told from a card
+        // set to "output only" (#509).
+        let cards = Value::loads(&self.output(&["pactl", "--format=json", "list", "cards"], 5.0)).unwrap_or_default();
+        let active = |c: &Value| Some(format!("{}: {}", c.get("name").as_str()?, c.get("active_profile").as_str()?));
+        let active: Vec<String> = cards.as_list().into_iter().flatten().filter_map(active).collect();
+        out.section("PipeWire audio cards — active profile", "", &active.join("\n"));
         let objects = self.pw_objects();
         let ours = match &objects {
             Some(objects) => graph::arctis_nodes(objects),

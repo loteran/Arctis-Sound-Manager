@@ -47,6 +47,9 @@ impl Router {
                 }
                 Wake::Tick => {
                     self.tools.clock.sleep(EVENT_DEBOUNCE_S);
+                    if self.restore_mic && let Err(e) = self.restore_microphone() {
+                        log::debug!("The headset's microphone was not checked: {e}");
+                    }
                     if let Err(e) = self.process_tick() {
                         log::error!("Error: {e}");
                         self.tools.clock.sleep(1.0);
