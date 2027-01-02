@@ -38,7 +38,7 @@ jobs:
         # and sat in this matrix for fifteen releases, uploading into a void,
         # with the PPA quietly serving 1.2.8 to anyone still on it. Check
         # https://api.launchpad.net/1.0/ubuntu/<series> before adding one back.
-        series: [noble, resolute]
+        series: [noble, resolute, stonking]
 
     steps:
       - uses: actions/checkout@v4
