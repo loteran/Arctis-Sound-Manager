@@ -1,0 +1,25 @@
+[package]
+name = "asm-videorouter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "asm-video-router"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+asm-base.workspace = true
+asm-gamepresets.workspace = true
+asm-outputprofiles.workspace = true
+asm-pulselive.workspace = true
+asm-pw.workspace = true
+asm-session.workspace = true
+asm-yaml.workspace = true
+libc.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+tempfile.workspace = true

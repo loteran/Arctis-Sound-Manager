@@ -1,0 +1,20 @@
+[package]
+name = "asm-bugreport"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+asm-base.workspace = true
+asm-general.workspace = true
+asm-hidraw.workspace = true
+asm-svc.workspace = true
+asm-udevcheck.workspace = true
+asm-yaml.workspace = true
+libc.workspace = true
+log.workspace = true
+regex.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

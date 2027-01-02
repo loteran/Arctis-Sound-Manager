@@ -1,0 +1,12 @@
+[package]
+name = "asm-devoverride"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+log.workspace = true
+
+[dev-dependencies]
+asm-base.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,228 @@
+{
+ "parse": [
+  {
+   "in": {
+    "parametricEQ": {
+     "filter1": {
+      "enabled": true,
+      "qFactor": 0.707,
+      "frequency": 100,
+      "gain": 3.5,
+      "type": "peakingEQ"
+     },
+     "filter2": {
+      "enabled": false,
+      "qFactor": 2,
+      "frequency": 4000.5,
+      "gain": -20,
+      "type": "highShelving"
+     },
+     "filter10": {
+      "enabled": true,
+      "qFactor": 1,
+      "frequency": 30000,
+      "gain": 1,
+      "type": "lowPass"
+     }
+    }
+   },
+   "out": [
+    {
+     "freq": 100.0,
+     "gain": 3.5,
+     "q": 0.707,
+     "type": "peakingEQ",
+     "enabled": true
+    },
+    {
+     "freq": 4000.5,
+     "gain": -12.0,
+     "q": 2.0,
+     "type": "highShelving",
+     "enabled": false
+    },
+    {
+     "freq": 20000.0,
+     "gain": 1.0,
+     "q": 1.0,
+     "type": "lowPass",
+     "enabled": true
+    }
+   ]
+  },
+  {
+   "in": {
+    "parametricEQ": {
+     "filter1": {
+      "frequency": "abc",
+      "gain": null
+     },
+     "enabled": true
+    }
+   },
+   "out": [
+    {
+     "freq": 1000.0,
+     "gain": 0.0,
+     "q": 0.707,
+     "type": "peakingEQ",
+     "enabled": true
+    }
+   ]
+  },
+  {
+   "in": {
+    "parametricEQ": {}
+   },
+   "out": []
+  },
+  {
+   "in": {},
+   "out": []
+  },
+  {
+   "in": {
+    "parametricEQ": {
+     "filter3": {
+      "enabled": true,
+      "qFactor": 0.5,
+      "frequency": 250,
+      "gain": 2,
+      "type": "peakingEQ"
+     },
+     "filter1": {
+      "enabled": true,
+      "qFactor": 0.5,
+      "frequency": 50,
+      "gain": -2,
+      "type": "lowShelving"
+     }
+    }
+   },
+   "out": [
+    {
+     "freq": 50.0,
+     "gain": -2.0,
+     "q": 0.5,
+     "type": "lowShelving",
+     "enabled": true
+    },
+    {
+     "freq": 250.0,
+     "gain": 2.0,
+     "q": 0.5,
+     "type": "peakingEQ",
+     "enabled": true
+    }
+   ]
+  }
+ ],
+ "save_custom": {
+  "file": "My∕Préset [Chat].json",
+  "text": "{\n  \"parametricEQ\": {\n    \"filter1\": {\n      \"enabled\": true,\n      \"qFactor\": 0.7071,\n      \"frequency\": 100.12,\n      \"gain\": 3.3333,\n      \"type\": \"peakingEQ\"\n    },\n    \"filter2\": {\n      \"enabled\": false,\n      \"qFactor\": 1.0,\n      \"frequency\": 12000.0,\n      \"gain\": -4.5,\n      \"type\": \"highShelving\"\n    }\n  },\n  \"macros\": {\n    \"basses\": 1.23,\n    \"voix\": 0.0,\n    \"aigus\": -2.0\n  },\n  \"settings\": {\n    \"boost\": {\n      \"enabled\": true,\n      \"db\": 3.0\n    }\n  }\n}"
+ },
+ "share": {
+  "link": "arctis-asm://import?data=eyJuYW1lIjoiTVx1MDBlOSBQcmVzZXQiLCJ2aXJ0dWFsQXVkaW9EZXZpY2UiOiJvdXRwdXQiLCJkYXRhIjp7InBhcmFtZXRyaWNFUSI6eyJmaWx0ZXIxIjp7ImVuYWJsZWQiOnRydWUsInFGYWN0b3IiOjAuNzA3LCJmcmVxdWVuY3kiOjEwMC4wLCJnYWluIjozLjUsInR5cGUiOiJwZWFraW5nRVEifX0sIm5hbWUiOiJcdTAwZGNuXHUwMGVmY29kZSJ9fQ",
+  "decoded": {
+   "name": "Mé Preset",
+   "virtualAudioDevice": "output",
+   "data": {
+    "parametricEQ": {
+     "filter1": {
+      "enabled": true,
+      "qFactor": 0.707,
+      "frequency": 100.0,
+      "gain": 3.5,
+      "type": "peakingEQ"
+     }
+    },
+    "name": "Ünïcode"
+   }
+  },
+  "sanitize": {
+   "a/b\\c:d*e?f\"g<h>i|j": "abcdefghij",
+   "  ok  ": "ok",
+   "\u0001\u0002": "Imported Preset",
+   "": "Imported Preset",
+   "Nice Name": "Nice Name"
+  },
+  "tag": {
+   "game": "[Game]",
+   "MEDIA": "[Game]",
+   "chat": "[Chat]",
+   "Mic": "[Mic]",
+   "micro": "[Mic]",
+   "other": "[Game]"
+  }
+ },
+ "diff": [
+  {
+   "old": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "new": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "ladspa": false,
+   "out": {}
+  },
+  {
+   "old": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "new": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 3.5 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "ladspa": false,
+   "out": {
+    "eq_band_1": {
+     "Gain": 3.5
+    }
+   }
+  },
+  {
+   "old": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "new": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 120.0 Q = 0.5 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = -2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "ladspa": false,
+   "out": {
+    "eq_band_1": {
+     "Freq": 120.0,
+     "Q": 0.5
+    },
+    "eq_band_2": {
+     "Gain": -2.0
+    }
+   }
+  },
+  {
+   "old": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "new": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "ladspa": false,
+   "out": null
+  },
+  {
+   "old": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "new": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_X label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "ladspa": false,
+   "out": null
+  },
+  {
+   "old": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "new": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 80.0 } }\n  ]\n]\n",
+   "ladspa": true,
+   "out": {
+    "rnnoise": {
+     "VAD Threshold (%)": 80.0
+    }
+   }
+  },
+  {
+   "old": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "new": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 80.0 } }\n  ]\n]\n",
+   "ladspa": false,
+   "out": null
+  },
+  {
+   "old": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /x.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "new": "context.modules = [\n  nodes = [\n      { type = builtin name = eq_band_1 label = bq_peaking\n        control = { Freq = 100.0 Q = 0.7 Gain = 0.0 } }\n      { type = builtin name = eq_band_2 label = bq_peaking\n        control = { Freq = 1000.0 Q = 1.0 Gain = 2.0 } }\n      { type = ladspa name = rnnoise plugin = /y.so label = noise control = { \"VAD Threshold (%)\" = 50.0 } }\n  ]\n]\n",
+   "ladspa": true,
+   "out": null
+  }
+ ],
+ "files": {
+  ".sonar_favorites_game.json": "[\"Flat\", \"\\u00dcn\\u00ef\"]",
+  "sonar_macro_game.json": "{\"basses\": 1.5, \"voix\": 0.0, \"aigus\": -12.0}"
+ }
+}

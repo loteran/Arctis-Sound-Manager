@@ -580,6 +580,15 @@ class DeviceConfiguration:
         # over the settings file, as in GG (#359, #331). Off for headsets that
         # may come back from a power cycle with factory values (#221).
         self.settings_readback_wins = bool(raw_config.get('settings_readback_wins', False))
+        # Command that saves the current settings to the headset's flash. When
+        # set, a change made here is saved once it settles, so a headset whose
+        # readback wins (above) comes back from a power cycle with it.
+        save = raw_config.get('save_command', None)
+        self.save_command: list[int] | None = (
+            None if save is None
+            else [int(save)] if isinstance(save, int)
+            else [int(b) for b in save]
+        )
 
         hardware_eq = raw_config.get('hardware_eq', None) or {}
         self.hardware_eq_command = (

@@ -1,0 +1,2185 @@
+{
+ "riff_big_len": 10005,
+ "unit": "[Unit]\nDescription=PipeWire filter-chain\nDocumentation=https://gitlab.freedesktop.org/pipewire/pipewire/-/wikis/Filter-Chain\nAfter=pipewire.service\nRequires=pipewire.service\n\n[Service]\nType=simple\n# A systemd user unit inherits none of the shell's environment, so PipeWire\n# searches only its built-in LADSPA directories. ASM stages plugins the host\n# may not have into ~/.ladspa (issue #100) and writes their absolute path into\n# the generated conf. PipeWire 1.6.8 loads an absolute path directly, but a\n# reporter on PipeWire 1.6.4 (issue #203) had it resolved as a *name* against\n# the built-in directories instead — the plugin was never found, the\n# filter-chain module carries `nofail`, and HeSuVi silently never appeared:\n# the channels then pointed node.target at a node that did not exist, which is\n# audio that stops half a second in. Naming the directory here makes both\n# lookups succeed, on every version.\nEnvironment=LADSPA_PATH=%h/.ladspa:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\nExecStart=/usr/bin/pipewire -c filter-chain.conf\nRestart=on-failure\n\n[Install]\nWantedBy=pipewire-session-manager.service\n",
+ "cases": [
+  {
+   "name": "root",
+   "case": {
+    "name": "root",
+    "euid": 0
+   },
+   "stdout": "",
+   "stderr": "asm-setup: refusing to run as root — this script configures the\ncurrent user's PipeWire / systemd / $HOME, not the system as a\nwhole. Re-run as the regular user that will use the headset:\n  asm-setup\n(or, from the package post-install hook, su -l $REAL_USER -c 'asm-setup').\n",
+   "exit": 2,
+   "calls": [],
+   "sleeps": [],
+   "files": {}
+  },
+  {
+   "name": "systemd_fresh",
+   "case": {
+    "name": "systemd_fresh",
+    "init": "systemd",
+    "which": [
+     "systemctl",
+     "asm-cli",
+     "curl",
+     "wget",
+     "asm-gui"
+    ],
+    "env": {
+     "XDG_CURRENT_DESKTOP": "KDE"
+    },
+    "files": {
+     "/usr/share/arctis-sound-manager/pipewire/sink-virtual-surround-7.1-hesuvi.conf": "context.modules = [ { args = { filename = \"${HRIR_DIR}/hrir.wav\" } } ]\r\n",
+     "/usr/share/arctis-sound-manager/pipewire/10-arctis-virtual-sinks.conf": "sinks\n",
+     "/usr/share/arctis-sound-manager/pipewire/20-other.conf": "other\r\n",
+     "/usr/share/arctis-sound-manager/pipewire/surround-extra.conf": "plain surround\n",
+     "/usr/share/arctis-sound-manager/pipewire/README": "not a conf",
+     "~/.config/pipewire/pipewire.conf.d/10-arctis-virtual-sinks.conf": "old",
+     "~/.config/pipewire/pipewire.conf.d/sink-virtual-surround-7.1-hesuvi.conf": "stale",
+     "~/.config/arctis_manager/crash_report.json": "{}"
+    },
+    "cmds": [
+     {
+      "match": "curl ",
+      "write": "@RIFF_BIG@"
+     }
+    ]
+   },
+   "stdout": "  [ok] surround-extra.conf → ~HOME~/.config/pipewire/filter-chain.conf.d/surround-extra.conf\n  [ok] 20-other.conf → ~HOME~/.config/pipewire/pipewire.conf.d/20-other.conf\n  [skip] 10-arctis-virtual-sinks.conf — loopbacks are now dynamic (managed by daemon)\n  [ok] Removed legacy static loopback config from pipewire.conf.d\n  [ok] sink-virtual-surround-7.1-hesuvi.conf → ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf\n  [ok] Removed stale surround config from pipewire.conf.d\n  [ok] device profiles read from the package\n  Downloading default HRIR file (EAC_Default) from https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav...\n  [ok] HRIR downloaded → ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [ok] udev rules installed (reload+trigger included)\n\n==> Enabling services...\n  [ok] filter-chain.service installed → ~HOME~/.config/systemd/user/filter-chain.service\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user restart pipewire pipewire-pulse\n  [ok] systemctl --user enable --now arctis-manager.service\n  [ok] systemctl --user enable --now arctis-video-router.service\n  [ok] systemctl --user enable --now arctis-stream-guard.service\n  [ok] systemctl --user enable --now filter-chain.service\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "curl",
+      "-fsSL",
+      "-o",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "udev",
+      "write-rules",
+      "--force",
+      "--reload"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "pipewire-filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "restart",
+      "pipewire",
+      "pipewire-pulse"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-manager.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-video-router.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-stream-guard.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "enable",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "enable",
+      "app-ArctisManager"
+     ],
+     "capture": true,
+     "timeout": null
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@",
+    "~/.config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager — System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
+    "~/.config/systemd/user/filter-chain.service": "# ASM-UNIT-VERSION: 2\n[Unit]\nDescription=PipeWire filter-chain\nDocumentation=https://gitlab.freedesktop.org/pipewire/pipewire/-/wikis/Filter-Chain\nAfter=pipewire.service\nRequires=pipewire.service\n\n[Service]\nType=simple\n# A systemd user unit inherits none of the shell's environment, so PipeWire\n# searches only its built-in LADSPA directories. ASM stages plugins the host\n# may not have into ~/.ladspa (issue #100) and writes their absolute path into\n# the generated conf. PipeWire 1.6.8 loads an absolute path directly, but a\n# reporter on PipeWire 1.6.4 (issue #203) had it resolved as a *name* against\n# the built-in directories instead — the plugin was never found, the\n# filter-chain module carries `nofail`, and HeSuVi silently never appeared:\n# the channels then pointed node.target at a node that did not exist, which is\n# audio that stops half a second in. Naming the directory here makes both\n# lookups succeed, on every version.\nEnvironment=LADSPA_PATH=%h/.ladspa:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\nExecStart=/usr/bin/pipewire -c filter-chain.conf\nRestart=on-failure\n\n[Install]\nWantedBy=pipewire-session-manager.service\n",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf": "context.modules = [ { args = { filename = \"~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\" } } ]\n",
+    "~/.config/pipewire/filter-chain.conf.d/surround-extra.conf": "plain surround\n",
+    "~/.config/pipewire/pipewire.conf.d/20-other.conf": "other\r\n",
+    "/usr/share/arctis-sound-manager/pipewire/README": "not a conf",
+    "/usr/share/arctis-sound-manager/pipewire/surround-extra.conf": "plain surround\n",
+    "/usr/share/arctis-sound-manager/pipewire/20-other.conf": "other\r\n",
+    "/usr/share/arctis-sound-manager/pipewire/10-arctis-virtual-sinks.conf": "sinks\n",
+    "/usr/share/arctis-sound-manager/pipewire/sink-virtual-surround-7.1-hesuvi.conf": "context.modules = [ { args = { filename = \"${HRIR_DIR}/hrir.wav\" } } ]\r\n"
+   }
+  },
+  {
+   "name": "systemd_existing_migrate",
+   "case": {
+    "name": "systemd_existing_migrate",
+    "init": "systemd",
+    "which": [
+     "systemctl",
+     "asm-cli",
+     "curl",
+     "wget",
+     "asm-gui",
+     "dinitctl"
+    ],
+    "env": {
+     "XDG_CURRENT_DESKTOP": "GNOME:Unity"
+    },
+    "files": {
+     "/usr/share/arctis-sound-manager/pipewire/sink-virtual-surround-7.1-hesuvi.conf": "context.modules = [ { args = { filename = \"${HRIR_DIR}/hrir.wav\" } } ]\r\n",
+     "/usr/share/arctis-sound-manager/pipewire/10-arctis-virtual-sinks.conf": "sinks\n",
+     "/usr/share/arctis-sound-manager/pipewire/20-other.conf": "other\r\n",
+     "/usr/share/arctis-sound-manager/pipewire/surround-extra.conf": "plain surround\n",
+     "/usr/share/arctis-sound-manager/pipewire/README": "not a conf",
+     "/usr/share/arctis-sound-manager/filter-chain.service": "[Unit]\nDescription=packaged\n",
+     "~/.config/systemd/user/filter-chain.service": "[Unit]\nDescription=old\n[Service]\nExecStart=/usr/bin/pipewire -c filter-chain.conf\n",
+     "~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf": "mine",
+     "~/.config/pipewire/pipewire.conf.d/20-other.conf": "mine too",
+     "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@",
+     "/etc/udev/rules.d/91-steelseries-arctis.rules": "SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"1038\", ATTRS{idProduct}==\"12aa|12bb\", TAG+=\"uaccess\"\n# SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"1038\", ATTRS{idProduct}==\"12cc\", TAG+=\"uaccess\"\n",
+     "~/.config/arctis_manager/devices/a.yaml": "device:\n  name: A\n  vendor_id: 0x1038\n",
+     "~/.config/arctis_manager/devices/b.yaml": "device:\n  name: B\n  edited: true\n",
+     "~/.config/arctis_manager/devices/mine.yaml": "device:\n  name: B\n",
+     "~/.config/arctis_manager/devices/broken.yaml": "device: [\n",
+     "~/.config/arctis_manager/devices/nodevice.yaml": "other: 1\n",
+     "~/.config/arctis_manager/devices/list.yaml": "- device\n",
+     "~/.config/arctis_manager/devices/empty.yaml": "",
+     "~/.config/arctis_manager/devices/multi.yaml": "device: 1\n---\ndevice: 2\n",
+     "~/.config/arctis_manager/devices/notes.txt": "x"
+    },
+    "packaged": {
+     "a.yaml": "device:\n  name: A\n  vendor_id: 0x1038\n",
+     "b.yaml": "device:\n  name: B\n",
+     "c.yaml": "device:\n  name: B\n"
+    },
+    "udev_valid": true,
+    "expected_pids": [
+     4778,
+     4812,
+     4795,
+     4864,
+     4812
+    ],
+    "cmds": [
+     {
+      "match": "systemctl --user list-unit-files filter-chain.service",
+      "stdout": "UNIT FILE STATE\nfilter-chain.service enabled\n"
+     },
+     {
+      "match": "/usr/bin/asm-cli desktop write",
+      "rc": 1
+     },
+     {
+      "match": "/usr/bin/asm-cli udev",
+      "rc": 0
+     },
+     {
+      "match": "systemctl --user restart",
+      "rc": 1,
+      "stderr": " Unit pipewire-pulse.service not found. \n"
+     },
+     {
+      "match": "/usr/bin/systemctl --user is-enabled",
+      "stdout": "enabled\n"
+     }
+    ]
+   },
+   "stdout": "  [ok] surround-extra.conf → ~HOME~/.config/pipewire/filter-chain.conf.d/surround-extra.conf\n  [skip] ~HOME~/.config/pipewire/pipewire.conf.d/20-other.conf already exists\n  [skip] 10-arctis-virtual-sinks.conf — loopbacks are now dynamic (managed by daemon)\n  [skip] ~HOME~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf already exists\n  [ok] removed redundant profile copy a.yaml (ASM uses its own)\n  [!] b.yaml shadowed the packaged profile and was not receiving updates — moved to ~HOME~/.config/arctis_manager/devices-disabled/\n  [ok] keeping your own profile broken.yaml\n  [ok] keeping your own profile empty.yaml\n  [ok] keeping your own profile list.yaml\n  [ok] keeping your own profile mine.yaml\n  [ok] keeping your own profile multi.yaml\n  [ok] keeping your own profile nodevice.yaml\n  [ok] HRIR file already present — skipping download\n\n==> Writing desktop entry and service file...\n  [!] desktop write failed — run manually: asm-cli desktop write\n\n==> Installing udev rules...\n  [ok] udev rules already valid — skipping write (installed by package)\n  [!] Stale /etc udev rules found (missing 0x12cc, 0x1300) — updating in-place...\n  [ok] /etc rules updated and reloaded\n\n==> Enabling services...\n  [ok] filter-chain.service refreshed → ~HOME~/.config/systemd/user/filter-chain.service (old copy: ~HOME~/.config/systemd/user/filter-chain.service.bak)\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user daemon-reload\n  [!] systemctl --user restart pipewire pipewire-pulse failed: Unit pipewire-pulse.service not found.\n  [ok] systemctl --user enable --now arctis-manager.service\n  [ok] systemctl --user enable --now arctis-video-router.service\n  [ok] systemctl --user enable --now arctis-stream-guard.service\n  [ok] systemctl --user enable --now filter-chain.service\n  [!] Invalid device YAMLs in ~HOME~/.config/arctis_manager/devices: ['multi.yaml', 'empty.yaml', 'list.yaml', 'nodevice.yaml', 'broken.yaml'] — daemon will skip them.\n\n==> Setup complete with warnings (see above).\n",
+   "stderr": null,
+   "exit": 1,
+   "calls": [
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "udev",
+      "write-rules",
+      "--force",
+      "--reload"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "restart",
+      "pipewire",
+      "pipewire-pulse"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-manager.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-video-router.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-stream-guard.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "enable",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "enable",
+      "app-ArctisManager"
+     ],
+     "capture": true,
+     "timeout": null
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.config/arctis_manager/devices-disabled/b.yaml": "device:\n  name: B\n  edited: true\n",
+    "~/.config/arctis_manager/devices/notes.txt": "x",
+    "~/.config/arctis_manager/devices/multi.yaml": "device: 1\n---\ndevice: 2\n",
+    "~/.config/arctis_manager/devices/empty.yaml": "",
+    "~/.config/arctis_manager/devices/list.yaml": "- device\n",
+    "~/.config/arctis_manager/devices/nodevice.yaml": "other: 1\n",
+    "~/.config/arctis_manager/devices/broken.yaml": "device: [\n",
+    "~/.config/arctis_manager/devices/mine.yaml": "device:\n  name: B\n",
+    "~/.config/pipewire/pipewire.conf.d/20-other.conf": "mine too",
+    "~/.config/pipewire/filter-chain.conf.d/surround-extra.conf": "plain surround\n",
+    "~/.config/pipewire/filter-chain.conf.d/sink-virtual-surround-7.1-hesuvi.conf": "mine",
+    "~/.config/systemd/user/app-ArctisManager.service": "[Unit]\nDescription=Arctis Sound Manager — System Tray\nAfter=graphical-session.target arctis-manager.service\nWants=arctis-manager.service\n\n[Service]\nType=simple\nExecStart=/usr/bin/asm-gui --systray\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=graphical-session.target\n",
+    "~/.config/systemd/user/filter-chain.service.bak": "[Unit]\nDescription=old\n[Service]\nExecStart=/usr/bin/pipewire -c filter-chain.conf\n",
+    "~/.config/systemd/user/filter-chain.service": "# ASM-UNIT-VERSION: 2\n[Unit]\nDescription=packaged\n",
+    "/etc/udev/rules.d/91-steelseries-arctis.rules": "SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"1038\", ATTRS{idProduct}==\"12aa|12bb\", TAG+=\"uaccess\"\n# SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"1038\", ATTRS{idProduct}==\"12cc\", TAG+=\"uaccess\"\n",
+    "/usr/share/arctis-sound-manager/filter-chain.service": "[Unit]\nDescription=packaged\n",
+    "/usr/share/arctis-sound-manager/pipewire/README": "not a conf",
+    "/usr/share/arctis-sound-manager/pipewire/surround-extra.conf": "plain surround\n",
+    "/usr/share/arctis-sound-manager/pipewire/20-other.conf": "other\r\n",
+    "/usr/share/arctis-sound-manager/pipewire/10-arctis-virtual-sinks.conf": "sinks\n",
+    "/usr/share/arctis-sound-manager/pipewire/sink-virtual-surround-7.1-hesuvi.conf": "context.modules = [ { args = { filename = \"${HRIR_DIR}/hrir.wav\" } } ]\r\n"
+   }
+  },
+  {
+   "name": "systemd_same_version_edited",
+   "case": {
+    "name": "systemd_same_version_edited",
+    "init": "systemd",
+    "which": [
+     "systemctl",
+     "asm-cli"
+    ],
+    "files": {
+     "~/.config/systemd/user/filter-chain.service": "# ASM-UNIT-VERSION: 2\n[Unit]\nmine\n",
+     "/etc/udev/rules.d/91-steelseries-arctis.rules": "SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"1038\", ATTRS{idProduct}==\"12aa|12bb\", TAG+=\"uaccess\"\n# SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"1038\", ATTRS{idProduct}==\"12cc\", TAG+=\"uaccess\"\n"
+    },
+    "udev_valid": true,
+    "expected_pids": [
+     4778,
+     4795
+    ],
+    "hrir_assets": {
+     "b.wav": "@RIFF_SMALL@",
+     "a.wav": "@RIFF_BIG@"
+    },
+    "cmds": [
+     {
+      "match": "systemctl --user list-unit-files filter-chain.service",
+      "stdout": "filter-chain.service static\n"
+     }
+    ]
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] device profiles read from the package\n  [ok] HRIR copied from package → ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [ok] udev rules already valid — skipping write (installed by package)\n\n==> Enabling services...\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user restart pipewire pipewire-pulse\n  [ok] systemctl --user enable --now arctis-manager.service\n  [ok] systemctl --user enable --now arctis-video-router.service\n  [ok] systemctl --user enable --now arctis-stream-guard.service\n  [ok] systemctl --user enable --now filter-chain.service\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "restart",
+      "pipewire",
+      "pipewire-pulse"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-manager.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-video-router.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-stream-guard.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "is-enabled",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": 5
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.xprofile": "#!/bin/sh\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\n",
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@",
+    "~/.config/autostart/arctis-manager.desktop": "[Desktop Entry]\nType=Application\nName=Arctis Sound Manager\nComment=Headset audio control (autostart)\nExec=asm-gui --systray\nIcon=arctis-manager\nTerminal=false\nCategories=AudioVideo;Audio;Utility;\nX-GNOME-Autostart-enabled=true\n",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.config/systemd/user/filter-chain.service": "# ASM-UNIT-VERSION: 2\n[Unit]\nmine\n",
+    "/etc/udev/rules.d/91-steelseries-arctis.rules": "SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"1038\", ATTRS{idProduct}==\"12aa|12bb\", TAG+=\"uaccess\"\n# SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"1038\", ATTRS{idProduct}==\"12cc\", TAG+=\"uaccess\"\n"
+   }
+  },
+  {
+   "name": "systemd_up_to_date_unit",
+   "case": {
+    "name": "systemd_up_to_date_unit",
+    "init": "systemd",
+    "which": [
+     "systemctl",
+     "asm-cli",
+     "asm-gui"
+    ],
+    "env": {
+     "XDG_CURRENT_DESKTOP": "XFCE"
+    },
+    "files": {
+     "~/.config/systemd/user/filter-chain.service": "# ASM-UNIT-VERSION: 2\n@UNIT@"
+    },
+    "hrir_assets": {
+     "a.wav": "@RIFF_SMALL@"
+    },
+    "cmds": [
+     {
+      "match": "systemctl --user list-unit-files filter-chain.service",
+      "stdout": "filter-chain.service\n"
+     },
+     {
+      "match": "curl",
+      "exc": "notfound"
+     },
+     {
+      "match": "wget",
+      "write": "@RIFF_SMALL@"
+     },
+     {
+      "match": "systemctl --user is-system-running",
+      "exc": "timeout"
+     }
+    ],
+    "udev_valid": true
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] device profiles read from the package\n  Downloading default HRIR file (EAC_Default) from https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav...\n  [!] Could not download HRIR. Install curl or wget, then re-run asm-setup\n      Or download manually: https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav\n      Save as: ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [ok] udev rules already valid — skipping write (installed by package)\n\n==> Enabling services...\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user restart pipewire pipewire-pulse\n  [ok] systemctl --user enable --now arctis-manager.service\n  [ok] systemctl --user enable --now arctis-video-router.service\n  [ok] systemctl --user enable --now arctis-stream-guard.service\n  [ok] systemctl --user enable --now filter-chain.service\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "curl",
+      "-fsSL",
+      "-o",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "wget",
+      "-q",
+      "-O",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "restart",
+      "pipewire",
+      "pipewire-pulse"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-manager.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-video-router.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-stream-guard.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.config/autostart/arctis-manager.desktop": "[Desktop Entry]\nType=Application\nName=Arctis Sound Manager\nComment=Headset audio control (autostart)\nExec=/usr/bin/asm-gui --systray\nIcon=arctis-manager\nTerminal=false\nCategories=AudioVideo;Audio;Utility;\nX-GNOME-Autostart-enabled=true\n",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.config/systemd/user/filter-chain.service": "# ASM-UNIT-VERSION: 2\n[Unit]\nDescription=PipeWire filter-chain\nDocumentation=https://gitlab.freedesktop.org/pipewire/pipewire/-/wikis/Filter-Chain\nAfter=pipewire.service\nRequires=pipewire.service\n\n[Service]\nType=simple\n# A systemd user unit inherits none of the shell's environment, so PipeWire\n# searches only its built-in LADSPA directories. ASM stages plugins the host\n# may not have into ~/.ladspa (issue #100) and writes their absolute path into\n# the generated conf. PipeWire 1.6.8 loads an absolute path directly, but a\n# reporter on PipeWire 1.6.4 (issue #203) had it resolved as a *name* against\n# the built-in directories instead — the plugin was never found, the\n# filter-chain module carries `nofail`, and HeSuVi silently never appeared:\n# the channels then pointed node.target at a node that did not exist, which is\n# audio that stops half a second in. Naming the directory here makes both\n# lookups succeed, on every version.\nEnvironment=LADSPA_PATH=%h/.ladspa:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\nExecStart=/usr/bin/pipewire -c filter-chain.conf\nRestart=on-failure\n\n[Install]\nWantedBy=pipewire-session-manager.service\n"
+   }
+  },
+  {
+   "name": "systemd_pipewire_fc_name",
+   "case": {
+    "name": "systemd_pipewire_fc_name",
+    "init": "systemd",
+    "which": [
+     "systemctl",
+     "asm-cli",
+     "wget"
+    ],
+    "files": {
+     "~/.config/systemd/user/arctis-gui.service": "[Service]\n  ExecStart=~HOME~/.local/bin/asm-gui --systray\nExecStart=/x\n"
+    },
+    "cmds": [
+     {
+      "match": "systemctl --user list-unit-files pipewire-filter-chain.service",
+      "stdout": "pipewire-filter-chain.service\n"
+     },
+     {
+      "match": "wget",
+      "rc": 4
+     }
+    ]
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] device profiles read from the package\n  Downloading default HRIR file (EAC_Default) from https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav...\n  [!] Could not download HRIR. Install curl or wget, then re-run asm-setup\n      Or download manually: https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav\n      Save as: ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [ok] udev rules installed (reload+trigger included)\n  [ok] Removed stale arctis-gui.service (ExecStart=~HOME~/.local/bin/asm-gui not found)\n\n==> Enabling services...\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user restart pipewire pipewire-pulse\n  [ok] systemctl --user enable --now arctis-manager.service\n  [ok] systemctl --user enable --now arctis-video-router.service\n  [ok] systemctl --user enable --now arctis-stream-guard.service\n  [ok] systemctl --user enable --now pipewire-filter-chain.service\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "curl",
+      "-fsSL",
+      "-o",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "wget",
+      "-q",
+      "-O",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "udev",
+      "write-rules",
+      "--force",
+      "--reload"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "pipewire-filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "restart",
+      "pipewire",
+      "pipewire-pulse"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-manager.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-video-router.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-stream-guard.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "pipewire-filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "is-enabled",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": 5
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.xprofile": "#!/bin/sh\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\n",
+    "~/.config/autostart/arctis-manager.desktop": "[Desktop Entry]\nType=Application\nName=Arctis Sound Manager\nComment=Headset audio control (autostart)\nExec=asm-gui --systray\nIcon=arctis-manager\nTerminal=false\nCategories=AudioVideo;Audio;Utility;\nX-GNOME-Autostart-enabled=true\n",
+    "~/.config/arctis_manager/.setup_done": ""
+   }
+  },
+  {
+   "name": "gui_service_binary_present",
+   "case": {
+    "name": "gui_service_binary_present",
+    "init": "systemd",
+    "which": [
+     "systemctl"
+    ],
+    "files": {
+     "~/.config/systemd/user/arctis-gui.service": "[Service]\nExecStart=/usr/bin/asm-gui --systray\n",
+     "/usr/bin/asm-gui": "#!/bin/sh\n",
+     "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_SMALL@"
+    },
+    "cmds": [
+     {
+      "match": "curl",
+      "exc": "notfound"
+     },
+     {
+      "match": "wget",
+      "exc": "notfound"
+     }
+    ]
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] device profiles read from the package\n  Downloading default HRIR file (EAC_Default) from https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav...\n  [!] Could not download HRIR. Install curl or wget, then re-run asm-setup\n      Or download manually: https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav\n      Save as: ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [ok] udev rules installed (reload+trigger included)\n\n==> Enabling services...\n  [ok] filter-chain.service installed → ~HOME~/.config/systemd/user/filter-chain.service\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user restart pipewire pipewire-pulse\n  [ok] systemctl --user enable --now arctis-manager.service\n  [ok] systemctl --user enable --now arctis-video-router.service\n  [ok] systemctl --user enable --now arctis-stream-guard.service\n  [ok] systemctl --user enable --now filter-chain.service\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "curl",
+      "-fsSL",
+      "-o",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "wget",
+      "-q",
+      "-O",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "/usr/bin/python3",
+      "-m",
+      "arctis_sound_manager.scripts.cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/python3",
+      "-m",
+      "arctis_sound_manager.scripts.cli",
+      "udev",
+      "write-rules",
+      "--force",
+      "--reload"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "pipewire-filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "restart",
+      "pipewire",
+      "pipewire-pulse"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-manager.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-video-router.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-stream-guard.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "is-enabled",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": 5
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.xprofile": "#!/bin/sh\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\n",
+    "~/.config/autostart/arctis-manager.desktop": "[Desktop Entry]\nType=Application\nName=Arctis Sound Manager\nComment=Headset audio control (autostart)\nExec=asm-gui --systray\nIcon=arctis-manager\nTerminal=false\nCategories=AudioVideo;Audio;Utility;\nX-GNOME-Autostart-enabled=true\n",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.config/systemd/user/filter-chain.service": "# ASM-UNIT-VERSION: 2\n[Unit]\nDescription=PipeWire filter-chain\nDocumentation=https://gitlab.freedesktop.org/pipewire/pipewire/-/wikis/Filter-Chain\nAfter=pipewire.service\nRequires=pipewire.service\n\n[Service]\nType=simple\n# A systemd user unit inherits none of the shell's environment, so PipeWire\n# searches only its built-in LADSPA directories. ASM stages plugins the host\n# may not have into ~/.ladspa (issue #100) and writes their absolute path into\n# the generated conf. PipeWire 1.6.8 loads an absolute path directly, but a\n# reporter on PipeWire 1.6.4 (issue #203) had it resolved as a *name* against\n# the built-in directories instead — the plugin was never found, the\n# filter-chain module carries `nofail`, and HeSuVi silently never appeared:\n# the channels then pointed node.target at a node that did not exist, which is\n# audio that stops half a second in. Naming the directory here makes both\n# lookups succeed, on every version.\nEnvironment=LADSPA_PATH=%h/.ladspa:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\nExecStart=/usr/bin/pipewire -c filter-chain.conf\nRestart=on-failure\n\n[Install]\nWantedBy=pipewire-session-manager.service\n",
+    "~/.config/systemd/user/arctis-gui.service": "[Service]\nExecStart=/usr/bin/asm-gui --systray\n",
+    "/usr/bin/asm-gui": "#!/bin/sh\n"
+   }
+  },
+  {
+   "name": "no_init",
+   "case": {
+    "name": "no_init",
+    "init": "unknown",
+    "which": [
+     "asm-cli",
+     "curl"
+    ],
+    "files": {
+     "~/.xprofile": "xrdb ~/.Xresources"
+    },
+    "cmds": [
+     {
+      "match": "curl",
+      "write": "@RIFF_BIG@"
+     },
+     {
+      "match": "/usr/bin/asm-cli udev",
+      "rc": 2
+     }
+    ]
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] device profiles read from the package\n  Downloading default HRIR file (EAC_Default) from https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav...\n  [ok] HRIR downloaded → ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [!] udev rules failed — run manually: asm-cli udev write-rules --force --reload\n\n==> Enabling services...\n  [skip] systemctl not found — skipping filter-chain service detection (non-systemd init)\n  [skip] systemctl not found (non-systemd init) — skipping: daemon-reload\n  [skip] systemctl not found (non-systemd init) — skipping: restart pipewire pipewire-pulse\n  [skip] systemctl not found (non-systemd init) — skipping: enable --now arctis-manager.service\n  [skip] systemctl not found (non-systemd init) — skipping: enable --now arctis-video-router.service\n  [skip] systemctl not found (non-systemd init) — skipping: enable --now arctis-stream-guard.service\n  [skip] systemctl not found (non-systemd init) — skipping: enable --now filter-chain.service\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "curl",
+      "-fsSL",
+      "-o",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "udev",
+      "write-rules",
+      "--force",
+      "--reload"
+     ],
+     "capture": false,
+     "timeout": null
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.xprofile": "xrdb ~/.Xresources\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\n",
+    "~/.config/autostart/arctis-manager.desktop": "[Desktop Entry]\nType=Application\nName=Arctis Sound Manager\nComment=Headset audio control (autostart)\nExec=asm-gui --systray\nIcon=arctis-manager\nTerminal=false\nCategories=AudioVideo;Audio;Utility;\nX-GNOME-Autostart-enabled=true\n",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@"
+   }
+  },
+  {
+   "name": "dinit_fresh",
+   "case": {
+    "name": "dinit_fresh",
+    "init": "dinit",
+    "which": [
+     "dinitctl",
+     "asm-cli",
+     "asm-daemon",
+     "asm-gui",
+     "pgrep",
+     "curl"
+    ],
+    "files": {
+     "~/.config/dinit.d/arctis-gui": "type = process\n",
+     "/usr/share/pipewire/filter-chain.conf": "# fc\n",
+     "/etc/pipewire/filter-chain.conf": "# fc etc\n"
+    },
+    "cmds": [
+     {
+      "match": "/usr/bin/dinitctl disable arctis-gui",
+      "exc": "oserror"
+     },
+     {
+      "match": "/usr/bin/dinitctl status arctis-video-router",
+      "stdout": "State: STARTED\n"
+     },
+     {
+      "match": "/usr/bin/dinitctl status arctis-stream-guard",
+      "exc": "timeout"
+     },
+     {
+      "match": "/usr/bin/dinitctl status pipewire-filter-chain",
+      "rc": 1,
+      "stdout": "started? no\n"
+     },
+     {
+      "match": "/usr/bin/dinitctl reload",
+      "exc": "notfound"
+     },
+     {
+      "match": "/usr/bin/pgrep -f asm-daemon",
+      "rc": 0
+     },
+     {
+      "match": "/usr/bin/dinitctl enable arctis-video-router",
+      "rc": 1,
+      "stderr": " no boot \n"
+     },
+     {
+      "match": "/usr/bin/dinitctl enable arctis-stream-guard",
+      "rc": 1
+     },
+     {
+      "match": "/usr/bin/dinitctl start pipewire-filter-chain",
+      "rc": 1,
+      "stderr": "boom\n"
+     },
+     {
+      "match": "curl",
+      "write": "@RIFF_BIG@"
+     }
+    ]
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] device profiles read from the package\n  Downloading default HRIR file (EAC_Default) from https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav...\n  [ok] HRIR downloaded → ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [ok] udev rules installed (reload+trigger included)\n\n==> Enabling services...\n  [dinit] service files written to ~HOME~/.config/dinit.d\n  [!] dinitctl disable arctis-gui unavailable — continuing\n  [dinit] removed stale arctis-gui service (replaced by XDG autostart)\n  [dinit] created minimal user boot service at ~HOME~/.config/dinit.d/boot\n  [!] dinitctl status arctis-stream-guard unavailable — skipping reload\n  [dinit] arctis-manager: already running — skipping start\n  [dinit] arctis-video-router: enable failed (no boot)\n  [dinit] arctis-video-router: already running — skipping start\n  [dinit] arctis-stream-guard: enable failed (unknown error)\n  [!] dinitctl status arctis-stream-guard unavailable — skipping start\n  [dinit] pipewire-filter-chain: start failed (boom)\n  [dinit] arctis-gui: XDG autostart entry written (will launch on next login)\n  [dinit] no XDG autostart consumer detected — added asm-gui to ~/.xprofile\n         (re-login or run `asm-gui --systray &` manually for this session)\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "curl",
+      "-fsSL",
+      "-o",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "udev",
+      "write-rules",
+      "--force",
+      "--reload"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "disable",
+      "arctis-gui"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "stop",
+      "arctis-gui"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "restart",
+      "pipewire"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/pgrep",
+      "-f",
+      "asm-daemon"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "enable",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "enable",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "enable",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "enable",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "start",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    }
+   ],
+   "sleeps": [
+    0.5
+   ],
+   "files": {
+    "~/.xprofile": "#!/bin/sh\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\n",
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@",
+    "~/.config/autostart/arctis-gui-autostart.desktop": "[Desktop Entry]\nType=Application\nName=Arctis Sound Manager\nExec=/usr/bin/asm-gui --systray\nHidden=false\nNoDisplay=false\nX-GNOME-Autostart-enabled=true\n",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.config/dinit.d/boot": "type = internal\nwaits-for.d = boot.d\n",
+    "~/.config/dinit.d/pipewire-filter-chain": "type = process\ncommand = /usr/bin/pipewire -c /usr/share/pipewire/filter-chain.conf\nrestart = true\n# Adjust depends-on if PipeWire has a different service name on your distro.\ndepends-on = pipewire\nlogfile = /tmp/pipewire-filter-chain.log\n",
+    "~/.config/dinit.d/arctis-stream-guard": "type = process\ncommand = /usr/bin/asm-stream-guard\nrestart = true\ndepends-on = arctis-manager\nlogfile = /tmp/arctis-stream-guard.log\n",
+    "~/.config/dinit.d/arctis-video-router": "type = process\ncommand = /usr/bin/asm-router\nrestart = true\ndepends-on = arctis-manager\nlogfile = /tmp/arctis-video-router.log\n",
+    "~/.config/dinit.d/arctis-manager": "type = process\ncommand = /usr/bin/asm-daemon\nrestart = true\n# Adjust depends-on if PipeWire has a different service name on your distro.\ndepends-on = pipewire\nlogfile = /tmp/arctis-manager.log\n",
+    "/etc/pipewire/filter-chain.conf": "# fc etc\n",
+    "/usr/share/pipewire/filter-chain.conf": "# fc\n"
+   }
+  },
+  {
+   "name": "dinit_no_dinitctl",
+   "case": {
+    "name": "dinit_no_dinitctl",
+    "init": "dinit",
+    "which": [
+     "asm-cli"
+    ],
+    "env": {
+     "XDG_CURRENT_DESKTOP": "GNOME"
+    },
+    "files": {
+     "~/.config/dinit.d/boot": "type = internal\n",
+     "~/.config/pipewire/filter-chain.conf": "# mine\n",
+     "~/.xprofile": "#!/bin/sh\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\nexport A=1\n",
+     "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@"
+    },
+    "cmds": [
+     {
+      "match": "/usr/bin/asm-cli udev",
+      "rc": 0
+     }
+    ]
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] device profiles read from the package\n  [ok] HRIR file already present — skipping download\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [ok] udev rules installed (reload+trigger included)\n\n==> Enabling services...\n  [dinit] service files written to ~HOME~/.config/dinit.d\n  [!] dinitctl status arctis-video-router unavailable — skipping reload\n  [!] dinitctl status arctis-stream-guard unavailable — skipping reload\n  [!] dinitctl status pipewire-filter-chain unavailable — skipping reload\n  [!] dinitctl restart pipewire unavailable — continuing\n  [!] pgrep asm-daemon unavailable — assuming not running\n  [!] dinitctl enable arctis-manager unavailable — continuing\n  [!] dinitctl status arctis-manager unavailable — skipping start\n  [!] dinitctl enable arctis-video-router unavailable — continuing\n  [!] dinitctl status arctis-video-router unavailable — skipping start\n  [!] dinitctl enable arctis-stream-guard unavailable — continuing\n  [!] dinitctl status arctis-stream-guard unavailable — skipping start\n  [!] dinitctl enable pipewire-filter-chain unavailable — continuing\n  [!] dinitctl status pipewire-filter-chain unavailable — skipping start\n  [dinit] arctis-gui: XDG autostart entry written (will launch on next login)\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "udev",
+      "write-rules",
+      "--force",
+      "--reload"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "status",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "status",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "status",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "restart",
+      "pipewire"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "pgrep",
+      "-f",
+      "asm-daemon"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "enable",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "status",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "enable",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "status",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "enable",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "status",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "enable",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "dinitctl",
+      "status",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.xprofile": "#!/bin/sh\nexport A=1\n",
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@",
+    "~/.config/autostart/arctis-gui-autostart.desktop": "[Desktop Entry]\nType=Application\nName=Arctis Sound Manager\nExec=/usr/bin/asm-gui --systray\nHidden=false\nNoDisplay=false\nX-GNOME-Autostart-enabled=true\n",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.config/pipewire/filter-chain.conf": "# mine\n",
+    "~/.config/dinit.d/pipewire-filter-chain": "type = process\ncommand = /usr/bin/pipewire -c ~HOME~/.config/pipewire/filter-chain.conf\nrestart = true\n# Adjust depends-on if PipeWire has a different service name on your distro.\ndepends-on = pipewire\nlogfile = /tmp/pipewire-filter-chain.log\n",
+    "~/.config/dinit.d/arctis-stream-guard": "type = process\ncommand = /usr/bin/asm-stream-guard\nrestart = true\ndepends-on = arctis-manager\nlogfile = /tmp/arctis-stream-guard.log\n",
+    "~/.config/dinit.d/arctis-video-router": "type = process\ncommand = /usr/bin/asm-router\nrestart = true\ndepends-on = arctis-manager\nlogfile = /tmp/arctis-video-router.log\n",
+    "~/.config/dinit.d/arctis-manager": "type = process\ncommand = /usr/bin/asm-daemon\nrestart = true\n# Adjust depends-on if PipeWire has a different service name on your distro.\ndepends-on = pipewire\nlogfile = /tmp/arctis-manager.log\n",
+    "~/.config/dinit.d/boot": "type = internal\n"
+   }
+  },
+  {
+   "name": "dinit_pgrep_not_running",
+   "case": {
+    "name": "dinit_pgrep_not_running",
+    "init": "dinit",
+    "which": [
+     "dinitctl",
+     "pgrep",
+     "dex"
+    ],
+    "files": {
+     "/usr/share/pipewire/filter-chain.conf": "# fc\n",
+     "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@",
+     "~/.config/arctis_manager/devices/ok.yaml": "device:\n  name: B\n"
+    },
+    "cmds": [
+     {
+      "match": "/usr/bin/pgrep",
+      "rc": 1
+     },
+     {
+      "match": "/usr/bin/dinitctl restart pipewire",
+      "rc": 1
+     },
+     {
+      "match": "/usr/bin/dinitctl status arctis-manager",
+      "stdout": "State: STARTED\n"
+     }
+    ]
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] keeping your own profile ok.yaml\n  [ok] HRIR file already present — skipping download\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [ok] udev rules installed (reload+trigger included)\n\n==> Enabling services...\n  [dinit] service files written to ~HOME~/.config/dinit.d\n  [dinit] created minimal user boot service at ~HOME~/.config/dinit.d/boot\n  [dinit] arctis-manager: already running — skipping start\n  [dinit] arctis-video-router: ok\n  [dinit] arctis-stream-guard: ok\n  [dinit] pipewire-filter-chain: ok\n  [dinit] arctis-gui: XDG autostart entry written (will launch on next login)\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "/usr/bin/python3",
+      "-m",
+      "arctis_sound_manager.scripts.cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/python3",
+      "-m",
+      "arctis_sound_manager.scripts.cli",
+      "udev",
+      "write-rules",
+      "--force",
+      "--reload"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "reload",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "reload",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "reload",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "restart",
+      "pipewire"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/pgrep",
+      "-f",
+      "asm-daemon"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "enable",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "enable",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "start",
+      "arctis-video-router"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "enable",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "start",
+      "arctis-stream-guard"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "enable",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "status",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    },
+    {
+     "argv": [
+      "/usr/bin/dinitctl",
+      "start",
+      "pipewire-filter-chain"
+     ],
+     "capture": true,
+     "timeout": 10.0
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.config/autostart/arctis-gui-autostart.desktop": "[Desktop Entry]\nType=Application\nName=Arctis Sound Manager\nExec=/usr/bin/asm-gui --systray\nHidden=false\nNoDisplay=false\nX-GNOME-Autostart-enabled=true\n",
+    "~/.config/dinit.d/boot": "type = internal\nwaits-for.d = boot.d\n",
+    "~/.config/dinit.d/pipewire-filter-chain": "type = process\ncommand = /usr/bin/pipewire -c /usr/share/pipewire/filter-chain.conf\nrestart = true\n# Adjust depends-on if PipeWire has a different service name on your distro.\ndepends-on = pipewire\nlogfile = /tmp/pipewire-filter-chain.log\n",
+    "~/.config/dinit.d/arctis-stream-guard": "type = process\ncommand = /usr/bin/asm-stream-guard\nrestart = true\ndepends-on = arctis-manager\nlogfile = /tmp/arctis-stream-guard.log\n",
+    "~/.config/dinit.d/arctis-video-router": "type = process\ncommand = /usr/bin/asm-router\nrestart = true\ndepends-on = arctis-manager\nlogfile = /tmp/arctis-video-router.log\n",
+    "~/.config/dinit.d/arctis-manager": "type = process\ncommand = /usr/bin/asm-daemon\nrestart = true\n# Adjust depends-on if PipeWire has a different service name on your distro.\ndepends-on = pipewire\nlogfile = /tmp/arctis-manager.log\n",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.config/arctis_manager/devices/ok.yaml": "device:\n  name: B\n",
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@",
+    "/usr/share/pipewire/filter-chain.conf": "# fc\n"
+   }
+  },
+  {
+   "name": "curl_timeout_crash",
+   "case": {
+    "name": "curl_timeout_crash",
+    "init": "systemd",
+    "which": [
+     "systemctl",
+     "asm-cli",
+     "curl"
+    ],
+    "cmds": [
+     {
+      "match": "curl",
+      "exc": "timeout"
+     }
+    ]
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] device profiles read from the package\n  Downloading default HRIR file (EAC_Default) from https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav...\n",
+   "stderr": null,
+   "exit": 1,
+   "calls": [
+    {
+     "argv": [
+      "curl",
+      "-fsSL",
+      "-o",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    }
+   ],
+   "sleeps": [],
+   "files": {}
+  },
+  {
+   "name": "curl_invalid_then_wget_ok",
+   "case": {
+    "name": "curl_invalid_then_wget_ok",
+    "init": "systemd",
+    "which": [
+     "systemctl",
+     "asm-cli",
+     "curl",
+     "wget"
+    ],
+    "cmds": [
+     {
+      "match": "curl",
+      "write": "not riffxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     },
+     {
+      "match": "wget",
+      "write": "@RIFF_BIG@"
+     }
+    ]
+   },
+   "stdout": "  [info] No PipeWire configs found in /usr/share — using install.sh layout\n  [ok] device profiles read from the package\n  Downloading default HRIR file (EAC_Default) from https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav...\n  [ok] HRIR downloaded → ~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav\n\n==> Writing desktop entry and service file...\n  [ok] desktop entry and service file written\n\n==> Installing udev rules...\n  [ok] udev rules installed (reload+trigger included)\n\n==> Enabling services...\n  [ok] filter-chain.service installed → ~HOME~/.config/systemd/user/filter-chain.service\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user daemon-reload\n  [ok] systemctl --user restart pipewire pipewire-pulse\n  [ok] systemctl --user enable --now arctis-manager.service\n  [ok] systemctl --user enable --now arctis-video-router.service\n  [ok] systemctl --user enable --now arctis-stream-guard.service\n  [ok] systemctl --user enable --now filter-chain.service\n\n==> Setup complete!\n",
+   "stderr": null,
+   "exit": 0,
+   "calls": [
+    {
+     "argv": [
+      "curl",
+      "-fsSL",
+      "-o",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "wget",
+      "-q",
+      "-O",
+      "~HOME~/.local/share/pipewire/hrir_hesuvi/hrir.wav",
+      "https://raw.githubusercontent.com/loteran/Arctis-Sound-Manager/main/hrir/EAC_Default.wav"
+     ],
+     "capture": false,
+     "timeout": 60
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "desktop",
+      "write"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "/usr/bin/asm-cli",
+      "udev",
+      "write-rules",
+      "--force",
+      "--reload"
+     ],
+     "capture": false,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "list-unit-files",
+      "pipewire-filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "daemon-reload"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "restart",
+      "pipewire",
+      "pipewire-pulse"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-manager.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-video-router.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "arctis-stream-guard.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "enable",
+      "--now",
+      "filter-chain.service"
+     ],
+     "capture": true,
+     "timeout": null
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "systemctl",
+      "--user",
+      "is-system-running"
+     ],
+     "capture": true,
+     "timeout": 2
+    },
+    {
+     "argv": [
+      "/usr/bin/systemctl",
+      "--user",
+      "is-enabled",
+      "arctis-manager"
+     ],
+     "capture": true,
+     "timeout": 5
+    }
+   ],
+   "sleeps": [],
+   "files": {
+    "~/.xprofile": "#!/bin/sh\n# arctis-sound-manager-autostart\n[ -x \"/usr/bin/asm-gui\" ] && \"/usr/bin/asm-gui\" --systray &\n",
+    "~/.config/autostart/arctis-manager.desktop": "[Desktop Entry]\nType=Application\nName=Arctis Sound Manager\nComment=Headset audio control (autostart)\nExec=asm-gui --systray\nIcon=arctis-manager\nTerminal=false\nCategories=AudioVideo;Audio;Utility;\nX-GNOME-Autostart-enabled=true\n",
+    "~/.config/systemd/user/filter-chain.service": "# ASM-UNIT-VERSION: 2\n[Unit]\nDescription=PipeWire filter-chain\nDocumentation=https://gitlab.freedesktop.org/pipewire/pipewire/-/wikis/Filter-Chain\nAfter=pipewire.service\nRequires=pipewire.service\n\n[Service]\nType=simple\n# A systemd user unit inherits none of the shell's environment, so PipeWire\n# searches only its built-in LADSPA directories. ASM stages plugins the host\n# may not have into ~/.ladspa (issue #100) and writes their absolute path into\n# the generated conf. PipeWire 1.6.8 loads an absolute path directly, but a\n# reporter on PipeWire 1.6.4 (issue #203) had it resolved as a *name* against\n# the built-in directories instead — the plugin was never found, the\n# filter-chain module carries `nofail`, and HeSuVi silently never appeared:\n# the channels then pointed node.target at a node that did not exist, which is\n# audio that stops half a second in. Naming the directory here makes both\n# lookups succeed, on every version.\nEnvironment=LADSPA_PATH=%h/.ladspa:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\nExecStart=/usr/bin/pipewire -c filter-chain.conf\nRestart=on-failure\n\n[Install]\nWantedBy=pipewire-session-manager.service\n",
+    "~/.config/arctis_manager/.setup_done": "",
+    "~/.local/share/pipewire/hrir_hesuvi/hrir.wav": "@RIFF_BIG@"
+   }
+  }
+ ]
+}

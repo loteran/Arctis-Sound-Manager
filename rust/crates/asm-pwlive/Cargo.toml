@@ -1,0 +1,11 @@
+[package]
+name = "asm-pwlive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc.workspace = true
+asm-base.workspace = true
+log.workspace = true
+pipewire.workspace = true
