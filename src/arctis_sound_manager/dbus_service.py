@@ -16,6 +16,7 @@ from dbus_next.constants import MessageType, RequestNameReply
 from dbus_next.message import Message
 from dbus_next.service import ServiceInterface, method, signal
 
+from arctis_sound_manager.bluetooth_host import BluetoothHostLink
 from arctis_sound_manager.charging_case import status_category
 from arctis_sound_manager.config import parsed_status
 from arctis_sound_manager.constants import (DBUS_BUS_NAME,
@@ -215,6 +216,7 @@ class ArctisManagerDbusStatusService(ServiceInterface):
     def __init__(self, core: CoreEngine):
         super().__init__(DBUS_STATUS_INTERFACE_NAME)
         self.core_engine = core
+        self.bluetooth_host = BluetoothHostLink()
 
     @method('GetStatus')
     def get_status(self) -> 's': # type: ignore
@@ -338,6 +340,16 @@ class ArctisManagerDbusStatusService(ServiceInterface):
                     }
             if not result[category]:
                 del result[category]
+
+        # Which device holds the Bluetooth link. Left out while unknown, so a
+        # machine without BlueZ shows nothing rather than a guess.
+        bluetooth = result.get('bluetooth', {})
+        host = getattr(self, 'bluetooth_host', None)
+        if (host is not None and host.linked is not None
+                and bluetooth.get('bluetooth_connection', {}).get('value') == 'connected'):
+            bluetooth['bluetooth_device'] = {
+                'value': 'this_computer' if host.linked else 'other_device',
+                'type': 'label'}
 
         # If the online_status variable parsed to None (unknown byte offset in
         # YAML), substitute "online" so the GUI shows Connected while the
@@ -1220,6 +1232,7 @@ class DbusManager:
 
         self._status_watch = asyncio.create_task(self._watch_status(status_interface))
         self._health_watch = asyncio.create_task(self._watch_health(status_interface))
+        self._bluetooth_watch = asyncio.create_task(self._watch_bluetooth_host(status_interface))
 
     # The status is refreshed by threads deep in core.py, from several code
     # paths. Diffing the payload here, once a second, catches every one of
@@ -1239,6 +1252,25 @@ class DbusManager:
             except Exception as e:
                 self.log.debug(f"StatusChanged watcher: {e!r}")
             await asyncio.sleep(self.STATUS_WATCH_INTERVAL)
+
+    BLUETOOTH_WATCH_INTERVAL = 2.0
+
+    async def _watch_bluetooth_host(self, status_interface: 'ArctisManagerDbusStatusService') -> None:
+        """Ask BlueZ who is connected, only while the headset reports a link."""
+        host = status_interface.bluetooth_host
+        while not getattr(self, '_stopping', False):
+            try:
+                core = status_interface.core_engine
+                raw = (core.device_status or {}).get('bluetooth_connection')
+                state = parsed_status({'bluetooth_connection': raw},
+                                      core.device_config).get('bluetooth_connection')
+                if state == 'connected':
+                    await host.refresh()
+                else:
+                    host.clear()
+            except Exception as e:
+                self.log.debug(f"Bluetooth watcher: {e!r}")
+            await asyncio.sleep(self.BLUETOOTH_WATCH_INTERVAL)
 
     async def _watch_health(self, status_interface: 'ArctisManagerDbusStatusService') -> None:
         last: str | None = None
