@@ -249,10 +249,16 @@ impl Engine {
             let status = self.profile.status.as_ref();
             let request = status.into_iter().flat_map(|s| s.response_mapping.iter().filter_map(|m| m.reply_to));
             // Queued first: the reply may be read before write returns.
-            if let Some(r) = request.into_iter().find(|r| hex_bytes(*r) == frame) {
-                lock(&self.untagged).push_back(r);
-            }
-            d.write(frame)
+            let request = request.into_iter().find(|r| hex_bytes(*r) == frame);
+            lock(&self.untagged).extend(request);
+            d.write(frame).inspect_err(|_| {
+                // No reply will come: left queued, it would take the next
+                // request's (#507).
+                let mut pending = lock(&self.untagged);
+                if let Some(i) = pending.iter().rposition(|r| Some(*r) == request) {
+                    pending.remove(i);
+                }
+            })
         })
     }
 
@@ -754,9 +760,13 @@ impl Engine {
         self.hooks.feed(frame);
         self.absorb_readback(frame);
         let Some(status) = &self.profile.status else { return false };
-        let answers = lock(&self.untagged).pop_front().or_else(|| {
+        let (asked, answers) = {
+            let mut pending = lock(&self.untagged);
+            (!pending.is_empty(), asm_hidraw::pop_answered(&mut pending, self.product_id, frame))
+        };
+        let answers = answers.or_else(|| {
             // Not asked for here: the kernel driver did.
-            let kernels = status.is_untagged() && lock(&self.kernel_poll).interface == Some(interface);
+            let kernels = !asked && status.is_untagged() && lock(&self.kernel_poll).interface == Some(interface);
             kernels.then(|| asm_hidraw::kernel_request_answered(self.product_id, frame, status.request)).flatten()
         });
         let Some(values) = status.status_values(frame, answers) else { return false };

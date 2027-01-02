@@ -349,6 +349,48 @@ fn untagged_replies_are_told_apart() {
     assert_eq!(raw("headset_battery_charge"), Some(3), "an unsolicited frame answers nothing");
 }
 
+/// A base whose battery is at 50% (2, also the code for "offline").
+fn pro_wireless(link: Vec<Vec<u8>>) -> Rig {
+    let fake = Arc::<Fake>::default().answering(move |f| match f {
+        [0x41, 0xaa, ..] => link.clone(),
+        [0x40, 0xaa, ..] => vec![vec![2, 0, 0]],
+        [0x42, 0xaa, ..] => vec![vec![0, 0, 0]],
+        _ => vec![],
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let parts = parts(&named("arctis_pro_wireless.yaml"), dir.path());
+    let parts = Parts { device: Some(fake.clone()), product_id: 0x1290, ..parts };
+    let (engine, stop) = (Engine::new(parts), Arc::new(AtomicBool::new(false)));
+    let (e, s) = (engine.clone(), stop.clone());
+    std::thread::spawn(move || e.read_loop(&s));
+    Rig { engine, fake, dir, stop }
+}
+
+/// The battery's reply was read as the link state (#507).
+#[test]
+fn a_lost_request_does_not_shift_the_replies() {
+    let r = pro_wireless(vec![]);
+    let raw = |k| r.engine.raw_status(k).as_i64();
+    r.engine.request_status().unwrap();
+    eventually(|| !r.engine.raw_status("charge_slot_battery").is_null());
+    assert_eq!(raw("headset_power_status"), None);
+    assert_eq!(raw("headset_battery_charge"), Some(2));
+    assert_eq!(raw("charge_slot_battery"), Some(0));
+}
+
+#[test]
+fn an_unsent_request_does_not_shift_the_replies() {
+    let r = pro_wireless(vec![vec![4, 2, 0]]);
+    r.engine.request_status().unwrap();
+    eventually(|| !r.engine.raw_status("charge_slot_battery").is_null());
+    *r.fake.failing.lock().unwrap() = 1;
+    // Only the battery's request fails.
+    r.engine.request_extra_status().unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(r.engine.raw_status("headset_battery_charge").as_i64(), Some(2));
+    assert!(r.engine.online());
+}
+
 /// A headset the kernel driver polls as well.
 fn polled(p: &Arc<Profile>, polls: fn(i64, &str) -> Option<i64>) -> Rig {
     let dir = tempfile::tempdir().unwrap();

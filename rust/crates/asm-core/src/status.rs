@@ -95,6 +95,11 @@ impl Core {
             let old = st.mix.unwrap_or((100, 100));
             let read = |key, old| status.get(key).and_then(number).unwrap_or(old);
             let new = (read("media_mix", old.0), read("chat_mix", old.1));
+            // The dial never turns both sides off: the headset has nothing to
+            // report (seen on a Nova 5), and this would mute everything.
+            if new == (0, 0) {
+                return;
+            }
             if st.mix.is_some() && is_jitter(old.0, new.0) && is_jitter(old.1, new.1) {
                 return;
             }

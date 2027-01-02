@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::fs;
 use std::io;
 use std::os::fd::AsRawFd;
@@ -61,6 +62,8 @@ pub fn find(vid: i64, pid: i64, interface: i64) -> Option<Node> {
 
 /// Arctis Pro Wireless.
 const PRO_WIRELESS: i64 = 0x1290;
+/// Its request for the link to the headset.
+const LINK_STATE: i64 = 0x41aa;
 
 /// Whether only one may ask for the status: this base drops a request that
 /// comes while it answers another, and can stop answering until it is reset.
@@ -78,10 +81,31 @@ pub fn kernel_request_answered(product_id: i64, frame: &[u8], main: i64) -> Opti
     }
     // As the driver tells them apart.
     match frame.get(1)? {
-        0x02 => Some(0x41aa),
+        0x02 => Some(LINK_STATE),
         0x00 => Some(0x40aa),
         _ => None,
     }
+}
+
+/// Which of our own `pending` requests, oldest first, `frame` answers; it is
+/// taken off the queue. Replies come in order, but the Arctis Pro Wireless
+/// base may drop a request, and its battery reply then read as the link
+/// state: a battery at 50% is the code for "offline" (#507). Its link state is
+/// told by the second byte, so that one is never guessed.
+pub fn pop_answered(pending: &mut VecDeque<i64>, product_id: i64, frame: &[u8]) -> Option<i64> {
+    if product_id != PRO_WIRELESS || frame.len() < 2 {
+        return pending.pop_front();
+    }
+    let link_state = kernel_request_answered(product_id, frame, 0) == Some(LINK_STATE);
+    if link_state && !pending.contains(&LINK_STATE) {
+        return None;
+    }
+    while let Some(request) = pending.pop_front() {
+        if (request == LINK_STATE) == link_state {
+            return Some(request);
+        }
+    }
+    None
 }
 
 /// The interface on which the kernel driver hid-steelseries-arctis (Linux
